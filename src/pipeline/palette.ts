@@ -7,6 +7,8 @@ const MERGE_DELTA_E = 8;
 const SEED = 0x5eed;
 const MAX_ITERATIONS = 24;
 const MAX_DISTINCT = 128;
+const COMPRESS_TO = 64;
+const COMPRESS_ITERATIONS = 8;
 
 function srgbToLinear(v: number): number {
   const s = v / 255;
@@ -177,12 +179,74 @@ export function palette(img: RawImage, k = 5): string[] {
 }
 
 /**
+ * Weighted k-means in L*a*b* (seeded k-means++ start, fixed iterations): every bucket goes to
+ * exactly one centre, and a centre carries the summed weight and RGB of its members, so no
+ * weight is lost. `buckets` must already be in a deterministic order.
+ */
+function compress(buckets: Bucket[], k: number): Bucket[] {
+  const labs = buckets.map(labOf);
+  const rand = prng(SEED);
+  const centres: Vec[] = [labs[0]!]; // the heaviest bucket
+  const nearest = labs.map((p) => dist2(p, centres[0]!));
+  while (centres.length < Math.min(k, labs.length)) {
+    const total = buckets.reduce((sum, b, i) => sum + b.weight * nearest[i]!, 0);
+    if (total === 0) break;
+    let target = rand() * total;
+    let pick = 0;
+    for (; pick < labs.length - 1; pick++) {
+      target -= buckets[pick]!.weight * nearest[pick]!;
+      if (target <= 0) break;
+    }
+    centres.push(labs[pick]!);
+    for (let i = 0; i < labs.length; i++) nearest[i] = Math.min(nearest[i]!, dist2(labs[i]!, labs[pick]!));
+  }
+
+  const assign = new Int32Array(labs.length);
+  for (let iter = 0; iter <= COMPRESS_ITERATIONS; iter++) {
+    for (let i = 0; i < labs.length; i++) {
+      let best = 0;
+      let bestD = Infinity;
+      for (let c = 0; c < centres.length; c++) {
+        const d = dist2(labs[i]!, centres[c]!);
+        if (d < bestD) {
+          bestD = d;
+          best = c;
+        }
+      }
+      assign[i] = best;
+    }
+    if (iter === COMPRESS_ITERATIONS) break;
+    const sums = centres.map(() => ({ w: 0, v: [0, 0, 0] as Vec }));
+    for (let i = 0; i < labs.length; i++) {
+      const s = sums[assign[i]!]!;
+      const w = buckets[i]!.weight;
+      s.w += w;
+      for (let d = 0; d < 3; d++) s.v[d]! += labs[i]![d]! * w;
+    }
+    sums.forEach((s, c) => {
+      if (s.w > 0) centres[c] = [s.v[0] / s.w, s.v[1] / s.w, s.v[2] / s.w];
+    });
+  }
+
+  const out: Bucket[] = centres.map(() => ({ weight: 0, r: 0, g: 0, b: 0 }));
+  buckets.forEach((b, i) => {
+    const o = out[assign[i]!]!;
+    o.weight += b.weight;
+    o.r += b.r;
+    o.g += b.g;
+    o.b += b.b;
+  });
+  return out.filter((b) => b.weight > 0);
+}
+
+/**
  * The palette of a set of palettes: every colour votes with a weight that falls with its rank in
  * its own palette (first = 1, second = 1/2, …); close colours (ΔE76 < 8) pool their votes.
  */
 export function mergePalettes(palettes: string[][], k = 5): string[] {
-  // Identical colours pool first (what the nearest-pair merge would do at distance 0), and only
-  // the heaviest MAX_DISTINCT distinct colours reach the exact merge, which is cubic.
+  // Identical colours pool first (what the nearest-pair merge would do at distance 0). If more
+  // than MAX_DISTINCT remain, they are compressed to COMPRESS_TO weighted centres, so the exact
+  // merge (cubic) stays cheap and no vote loses its weight.
   const pooled = new Map<string, Bucket>();
   for (const p of palettes) {
     p.forEach((raw, rank) => {
@@ -200,10 +264,10 @@ export function mergePalettes(palettes: string[][], k = 5): string[] {
       }
     });
   }
-  const votes = [...pooled.entries()]
+  let votes = [...pooled.entries()]
     .sort(([ha, a], [hb, b]) => b.weight - a.weight || (ha < hb ? -1 : 1))
-    .slice(0, MAX_DISTINCT)
     .map(([, b]) => b);
+  if (votes.length > MAX_DISTINCT) votes = compress(votes, COMPRESS_TO);
   return mergeClose(votes)
     .slice(0, Math.max(0, k))
     .map((b) => toHex(...mean(b)));

@@ -81,13 +81,25 @@ describe('mergePalettes', () => {
     expect(mergePalettes([['#dc1e1e'], ['#dc1e1e', '#1e3cdc'], ['#dc1e1e']])).toEqual(['#dc1e1e', '#1e3cdc']);
   });
 
+  it('does not lose a shared colour whose hexes differ slightly across many palettes', () => {
+    // 140 images, each with its own unrelated dominant colour and a slightly different navy second
+    const palettes = Array.from({ length: 140 }, (_, i) => [
+      hex([(i * 47 + 100) % 256, (i * 89 + 30) % 256, (i * 131 + 200) % 256]),
+      hex([10 + (i % 5), 20 + (i % 7), 90 + (i % 6)]),
+    ]);
+    const merged = mergePalettes(palettes, 3);
+    expect(deltaE(merged[0]!, [12, 22, 92])).toBeLessThan(8);
+    expect(mergePalettes(palettes, 3)).toEqual(merged);
+    expect(mergePalettes([...palettes].reverse(), 3)).toEqual(mergePalettes([...palettes].reverse(), 3));
+  });
+
   it('stays fast on hundreds of palettes', () => {
     const palettes = Array.from({ length: 500 }, (_, i) =>
       Array.from({ length: 5 }, (_, j) => hex([(i * 37 + j * 51) % 256, (i * 91 + j * 17) % 256, (i * 13 + j * 71) % 256]))
     );
     const t = Date.now();
     expect(mergePalettes(palettes, 5).length).toBeLessThanOrEqual(5);
-    expect(Date.now() - t).toBeLessThan(5000);
+    expect(Date.now() - t).toBeLessThan(1500);
   });
 
   it('caps at k and handles empty input', () => {
