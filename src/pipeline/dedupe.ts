@@ -1,0 +1,72 @@
+import type { Ref } from '../core/types.js';
+import { areaReduce, type RawImage } from './image.js';
+
+/**
+ * 64-bit difference hash: 9×8 grayscale (area-averaged), one bit per horizontal neighbour pair,
+ * set when the left pixel is brighter than the right. 16 lowercase hex characters.
+ */
+export function dhash(img: RawImage): string {
+  const w = 9;
+  const h = 8;
+  // areaReduce only shrinks, so tiny images are first stretched by pixel repetition.
+  const small = areaReduce(upsampleTo(img, w, h), w, h);
+  const gray = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return 0.299 * small.data[i]! + 0.587 * small.data[i + 1]! + 0.114 * small.data[i + 2]!;
+  };
+  let bits = 0n;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      bits = (bits << 1n) | (gray(x, y) > gray(x + 1, y) ? 1n : 0n);
+    }
+  }
+  return bits.toString(16).padStart(16, '0');
+}
+
+function upsampleTo(img: RawImage, minW: number, minH: number): RawImage {
+  const fx = Math.max(1, Math.ceil(minW / img.width));
+  const fy = Math.max(1, Math.ceil(minH / img.height));
+  if (fx === 1 && fy === 1) return img;
+  const width = img.width * fx;
+  const height = img.height * fy;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const s = (Math.floor(y / fy) * img.width + Math.floor(x / fx)) * 4;
+      data.set(img.data.subarray(s, s + 4), (y * width + x) * 4);
+    }
+  }
+  return { width, height, data };
+}
+
+/** Number of differing bits between two dhashes. */
+export function hamming(a: string, b: string): number {
+  let bits = BigInt(`0x${a}`) ^ BigInt(`0x${b}`);
+  let n = 0;
+  while (bits) {
+    n += Number(bits & 1n);
+    bits >>= 1n;
+  }
+  return n;
+}
+
+/**
+ * Keeps the first occurrence of each look-alike. A ref is a repost when its dhash is within
+ * `threshold` bits of one already kept (default 6, inclusive). Refs without a dhash are always kept
+ * and never matched.
+ */
+export function dedupe(
+  refs: Ref[],
+  opts: { threshold?: number } = {}
+): { kept: Ref[]; reposts: { ref: Ref; of: string }[] } {
+  const threshold = opts.threshold ?? 6;
+  const kept: Ref[] = [];
+  const reposts: { ref: Ref; of: string }[] = [];
+  for (const ref of refs) {
+    const hash = ref.dhash;
+    const original = hash ? kept.find((k) => k.dhash && hamming(k.dhash, hash) <= threshold) : undefined;
+    if (original) reposts.push({ ref, of: original.key });
+    else kept.push(ref);
+  }
+  return { kept, reposts };
+}

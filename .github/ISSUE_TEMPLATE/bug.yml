@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in botticelli does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If a source (Pinterest, Are.na) stopped answering, use "Source broken" instead.
+        Never paste cookies, tokens or account data here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest script or call that shows it.
+      render: typescript
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: The full message. Remove anything private.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: botticelli version or commit
+      placeholder: "0.0.0 or a commit SHA"
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "node --version"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows, Other]
+    validations:
+      required: true

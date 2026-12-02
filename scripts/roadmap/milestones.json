@@ -1,0 +1,16 @@
+{
+  "title": "CHARTA ITINERIS",
+  "subtitle": "BOTTICELLI · MMXXVI",
+  "milestones": [
+    { "id": "M0", "la": "FVNDAMENTA", "en": "Foundation", "status": "done" },
+    { "id": "M1", "la": "PINTEREST", "en": "Pinterest adapter", "status": "done" },
+    { "id": "M2", "la": "CRIBRVM", "en": "Pipeline", "status": "done" },
+    { "id": "M3a", "la": "THESAVRVS", "en": "Library & cache", "status": "done" },
+    { "id": "M3b", "la": "SERVITOR", "en": "MCP server", "status": "done" },
+    { "id": "M4", "la": "VENATOR", "en": "Hunter & health", "status": "next" },
+    { "id": "M5", "la": "CLAVIS", "en": "Login", "status": "planned" },
+    { "id": "M6", "la": "ARE.NA", "en": "Second source", "status": "planned" },
+    { "id": "M7", "la": "EDITIO", "en": "First release", "status": "planned" }
+  ],
+  "later": { "la": "POSTEA", "en": "Cosmos and more" }
+}

@@ -1,6 +1,6 @@
 {
   "name": "botticelli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Visual reference engine for AI agents: search Pinterest (and more sources), filter out the noise, look at numbered contact sheets, save picks with their source and palette, build moodboards. MCP server.",
   "keywords": [
     "mcp",
@@ -12,22 +12,26 @@
     "are.na"
   ],
   "license": "MIT",
+  "author": "vkmtx",
   "type": "module",
   "bin": {
     "botticelli": "dist/server/index.js"
   },
   "files": [
-    "dist",
-    "src/sources/pinterest/endpoints.default.json"
+    "dist"
   ],
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
     "test": "vitest run",
-    "test:live": "vitest run --config vitest.live.config.ts"
+    "test:coverage": "vitest run --coverage --testTimeout=30000",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "wiki:sync": "node scripts/sync-wiki.mjs"
   },
   "repository": {
     "type": "git",
@@ -48,8 +52,10 @@
     "playwright-core": "^1.65.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^22.20.7",
     "@types/pngjs": "^6.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

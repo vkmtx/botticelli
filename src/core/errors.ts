@@ -36,10 +36,16 @@ export class NetworkError extends Error {
   }
 }
 
-/** A path, URL or input was refused for safety reasons (outside the library, unknown CDN host…). */
+/**
+ * A path, URL or input was refused for safety reasons (outside the library, unknown CDN host…).
+ * `final` says the input is a page of the Source that is not what was asked for (a board URL passed
+ * to `get`): callers must surface the reason, not reinterpret the input (for example as an image URL).
+ */
 export class RefusedError extends Error {
-  constructor(message: string) {
+  readonly final: boolean;
+  constructor(message: string, options: { final?: boolean } = {}) {
     super(message);
     this.name = 'RefusedError';
+    this.final = options.final ?? false;
   }
 }

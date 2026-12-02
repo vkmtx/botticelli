@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to botticelli are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Not yet built
+
+- The Hunter and `health` (M4, #5).
+- Optional Pinterest login (M5, #6).
+- The Are.na adapter (M6, #7).
+- The npm package (M7, #8).
+
+## [0.1.0] - 2026-12-02
+
+First release, on GitHub only (no npm package yet). It ships the Pinterest source, the pipeline, the Library and the MCP server with eight tools.
+
+### Added
+
+- **M0, foundation.** TypeScript and ESM toolchain, vitest, CI on Node 22 and 24, `CONTEXT.md`, ADRs 0001 to 0004, the domain types in `src/core/` (`Ref`, `Page`, `Capabilities`, the error classes) and the `Source` interface.
+- **M1, Pinterest adapter** (#1). Transport with timeout, retries and proxy support. Anonymous session. Endpoint registry with ordered Candidates, failover and persisted promotion. Shape-based pin extraction. `search`, `related`, `collection` and `get`. `pin.it` short links. Opaque cursors. Image and video download from `*.pinimg.com` with size limits.
+- **M2, pipeline** (#2). Filters with a default list of blocked shop and stock domains, dedupe by 64-bit dhash (Reposts within 6 bits), palette by k-means in L\*a\*b\*, palette merging, ranking, and a numbered contact sheet. Image decode, resize and encode in pure JS.
+- **M3a, Library and cache** (#3). Library store with a JSON Sidecar per image and `index.json`, board slugs, path confinement with symlink checks, exclusive file creation and atomic index writes. Disk cache with TTLs, a size cap and restricted permissions.
+- **M3b, MCP server** (#4). Eight tools over stdio: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` and `palette`. Session Handles (`#3` and a stable `p:3f9a`). `botticelli.config.json` for default filters, search size and the Library folder. Search pages cached for 24 hours and thumbnails for 7 days. A static Moodboard page for each Board.
+- **M9, visual identity** (#10). Mark, wordmark, emblem, banner, social preview and the Pigmenta palette.
+- Roadmap chart (*Charta Itineris*): a star chart with the milestones as medallions, rendered from `scripts/roadmap/milestones.json` by `scripts/roadmap/render.py`.
+- **M8, documentation** (#9). Guides in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, code owners, roadmap and glossary.
+
+### Changed
+
+- Pinterest adapter reimplemented (transport, session, extraction, source); behaviour unchanged, more regression tests.
+- CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
+- Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
+
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.1.0...dev
+[0.1.0]: https://github.com/vkmtx/botticelli/releases/tag/v0.1.0

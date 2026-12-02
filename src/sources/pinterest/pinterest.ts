@@ -1,0 +1,601 @@
+// The Pinterest source. It reads the JSON resources the website itself uses (ADR 0002):
+// no browser, no login. Which resource answers a capability is data (registry.ts), the
+// pins are found by shape (extract.ts), and the network rules live in transport.ts.
+import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
+import type {
+  Capabilities,
+  CollectionPage,
+  FetchedImage,
+  ImageSize,
+  Page,
+  PageOptions,
+  Ref,
+  Transport,
+} from '../../core/types.js';
+import type { Source } from '../types.js';
+import { CAPS, clip, extractRefs } from './extract.js';
+import { createRegistry, defaultRegistryFile, type Candidate } from './registry.js';
+import { createSession } from './session.js';
+import { createHttp, defaultTransport, sleep } from './transport.js';
+
+export interface PinterestOptions {
+  /** The network seam. Defaults to undici's fetch through the configured proxy. */
+  transport?: Transport;
+  /** Where learned endpoints are kept. Defaults to BOTTICELLI_ENDPOINTS_FILE or ~/.config. */
+  registryFile?: string;
+  /** Sent as Accept-Language. Defaults to en-US. */
+  locale?: string;
+}
+
+export interface FetchedVideo {
+  bytes: Uint8Array;
+  mimeType: string;
+  url: string;
+}
+
+export interface PinterestSource extends Source {
+  /** Download a video from the Pinterest CDN (MP4 or fragmented MP4, 200 MB at most). */
+  fetchVideo(url: string): Promise<FetchedVideo>;
+}
+
+const SOURCE = 'pinterest';
+const ORIGIN = 'https://www.pinterest.com';
+const USER_AGENT =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+const MAX_PAGES = 12;
+/** Waits before the 1st, 2nd and 3rd re-read of a page that came back empty-handed. */
+const REREAD_WAITS = [300, 600, 900];
+const MAX_SHORT_LINK_REQUESTS = 5;
+const EARLY_END_SHARE = 0.9;
+const IMAGE_LIMIT = 30 * 1024 * 1024;
+const VIDEO_LIMIT = 200 * 1024 * 1024;
+const RESOURCE_LIMIT = 64 * 1024 * 1024;
+const DEFAULT_LIMIT = { search: 20, related: 20, board: 25 };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
+
+// ---------------------------------------------------------------------------------------
+// Inputs: cursors, pin references, short links, boards
+// ---------------------------------------------------------------------------------------
+
+/** `bm` is the bookmark that fetches the page (none for the first one); `skip` counts the refs of that page already handed out. */
+interface Cursor {
+  bm?: string;
+  skip: number;
+}
+
+const encodeCursor = (c: Cursor): string => Buffer.from(JSON.stringify(c)).toString('base64url');
+
+function decodeCursor(raw: string): Cursor {
+  const refuse = () => new RefusedError('Not a cursor from this source. Pass `next` back unchanged.');
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+  } catch {
+    throw refuse();
+  }
+  if (!isObj(value)) throw refuse();
+  const { bm, skip } = value;
+  if (typeof skip !== 'number' || !Number.isInteger(skip) || skip < 0) throw refuse();
+  if (bm === undefined) return { skip };
+  if (typeof bm !== 'string' || bm === '') throw refuse();
+  return { bm, skip };
+}
+
+/** pinterest.com, its subdomains, and the regional domains (pinterest.fr, pinterest.co.uk, pinterest.com.mx…). */
+const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)*pinterest\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/;
+const isPinterestHost = (host: string) => PINTEREST_HOST.test(host);
+
+/** A URL, with or without scheme; null when the text does not look like one. */
+function asUrl(text: string): URL | null {
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return new URL(text);
+    if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]|$)/i.test(text)) return new URL(`https://${text}`);
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+function anonymousId(capability: 'related' | 'get'): CapabilityError {
+  return new CapabilityError(
+    SOURCE,
+    capability,
+    'this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id'
+  );
+}
+
+/** The numeric id in `/pin/<id>/` or `/pin/<slug>--<id>/`; undefined when the path is not a pin. */
+function pinIdIn(url: URL, capability: 'related' | 'get'): string | undefined {
+  const segment = /^\/pin\/([^/]+)/.exec(url.pathname)?.[1];
+  if (!segment) return undefined;
+  if (/^e1_/i.test(segment)) throw anonymousId(capability);
+  return /^(?:.*--)?(\d+)$/.exec(segment)?.[1];
+}
+
+const notAPin = (what: string, final = false) =>
+  new RefusedError(`${what} is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`, { final });
+
+interface Board {
+  username: string;
+  slug: string;
+  /** `/<user>/<board>/`, percent-encoded. */
+  path: string;
+}
+
+function parseBoard(input: string): Board {
+  const text = input.trim();
+  const bad = () =>
+    new RefusedError(`"${text}" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.`);
+  let parts: string[];
+  const url = asUrl(text);
+  if (url) {
+    if (!isPinterestHost(url.hostname.toLowerCase())) throw bad();
+    parts = url.pathname.split('/').filter(Boolean);
+  } else {
+    parts = text.split(/[/?#]/).filter(Boolean);
+    if (parts.length !== 2) throw bad();
+  }
+  const [rawUser, rawSlug] = parts;
+  if (!rawUser || !rawSlug) throw bad();
+  const decode = (s: string) => {
+    try {
+      return decodeURIComponent(s);
+    } catch {
+      return s;
+    }
+  };
+  const username = decode(rawUser);
+  const slug = decode(rawSlug);
+  return { username, slug, path: `/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/` };
+}
+
+// ---------------------------------------------------------------------------------------
+// CDN downloads
+// ---------------------------------------------------------------------------------------
+
+function cdnUrl(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new RefusedError(`"${raw}" is not a URL`);
+  }
+  if (url.protocol !== 'https:' || !url.hostname.toLowerCase().endsWith('.pinimg.com')) {
+    throw new RefusedError(`${raw} is not an https pinimg.com URL. Only the Pinterest CDN is allowed.`);
+  }
+  return url;
+}
+
+const RENDITION_LADDER: Record<ImageSize, string[]> = {
+  thumb: ['236x', '474x', '736x', 'originals'],
+  medium: ['474x', '736x', 'originals'],
+  large: ['736x', 'originals'],
+  original: ['originals'],
+};
+
+/** The URLs to try for a size, in order, ending with the URL as given. */
+function imageUrls(given: URL, size: ImageSize): string[] {
+  const parts = /^\/(?:originals|\d+x\d*(?:_RS)?)(\/.*)$/.exec(given.pathname);
+  const urls: string[] = [];
+  if (parts) {
+    for (const rendition of RENDITION_LADDER[size]) {
+      // resized renditions are always JPEG; an original keeps its own extension
+      const rest = rendition === 'originals' ? parts[1]! : parts[1]!.replace(/\.[A-Za-z0-9]+$/, '.jpg');
+      urls.push(`${given.origin}/${rendition}${rest}`);
+    }
+  }
+  urls.push(given.href);
+  return [...new Set(urls)];
+}
+
+const VIDEO_WIDTHS = [720, 540, 360];
+
+/** A `_720w.cmfv` stream also exists in smaller widths; try them when the big one is missing. */
+function videoUrls(given: URL): string[] {
+  const m = /_(\d+)w\.cmfv$/.exec(given.pathname);
+  const from = m ? VIDEO_WIDTHS.indexOf(Number(m[1])) : -1;
+  if (from < 0) return [given.href];
+  return VIDEO_WIDTHS.slice(from).map((w) => {
+    const u = new URL(given.href);
+    u.pathname = u.pathname.replace(/_\d+w\.cmfv$/, `_${w}w.cmfv`);
+    return u.href;
+  });
+}
+
+const mimeOf = (res: Response) => (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+
+// ---------------------------------------------------------------------------------------
+// The source
+// ---------------------------------------------------------------------------------------
+
+type Vars = Record<string, string>;
+
+/** What one resource call gave back. */
+interface Reply {
+  body: unknown;
+  /** The bookmark for the next page; absent at the end of the feed. */
+  next?: string;
+}
+
+/** Fill `{name}` placeholders in every string; a name with no variable stays as written. */
+function fill<T>(value: T, vars: Vars): T {
+  if (typeof value === 'string') {
+    return value.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(vars, name) ? vars[name]! : whole)) as T;
+  }
+  if (Array.isArray(value)) return value.map((v) => fill(v, vars)) as T;
+  if (isObj(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, vars)])) as T;
+  return value;
+}
+
+export function createPinterestSource(opts: PinterestOptions = {}): PinterestSource {
+  const http = createHttp(opts.transport ?? defaultTransport());
+  const registry = createRegistry({ file: opts.registryFile ?? defaultRegistryFile() });
+  const session = createSession();
+  const locale = opts.locale ?? 'en-US';
+
+  // ---- one resource call ----
+
+  async function attempt(candidate: Candidate, vars: Vars, bookmark: string | undefined): Promise<Reply> {
+    const sourceUrl = fill(candidate.sourceUrl, vars);
+    const options = fill(candidate.options, vars);
+    if (bookmark) options.bookmarks = [bookmark];
+    const query =
+      `source_url=${encodeURIComponent(sourceUrl)}` +
+      `&data=${encodeURIComponent(JSON.stringify({ options, context: {} }))}` +
+      `&_=${Date.now()}`;
+    const url = `${ORIGIN}/resource/${candidate.resource}/get/?${query}`;
+
+    const res = await http.send(
+      url,
+      {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'application/json, text/javascript, */*; q=0.01',
+          'Accept-Language': locale,
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Pinterest-AppState': 'active',
+          'X-Pinterest-PWS-Handler': candidate.handler,
+          'X-Pinterest-Source-Url': sourceUrl,
+          ...session.headers(),
+        },
+      },
+      2
+    );
+    session.absorb(res);
+    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
+
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    const answer = isObj(body) && isObj(body.resource_response) ? body.resource_response : undefined;
+    const error = isObj(answer?.error) ? answer.error : undefined;
+
+    if (!res.ok || error) {
+      const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
+      const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
+      throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
+    }
+    if (body === undefined) {
+      throw new SourceError(SOURCE, `${candidate.resource}: answered with a non-JSON body`, res.status);
+    }
+    if (!answer) {
+      throw new SourceError(SOURCE, `${candidate.resource}: the answer has no resource_response`, res.status);
+    }
+    const bookmarkOut = answer.bookmark;
+    return {
+      body,
+      next: typeof bookmarkOut === 'string' && bookmarkOut && bookmarkOut !== '-end-' ? bookmarkOut : undefined,
+    };
+  }
+
+  /**
+   * Ask the endpoints of a capability, in order, until one answers. Failover rules:
+   * only a SourceError moves on to the next endpoint (a NetworkError ends the call at once);
+   * `solo` (a cursor is in play) tries the first endpoint only; an endpoint that answers
+   * after an earlier one failed is promoted in the registry.
+   */
+  async function call(
+    capability: string,
+    vars: Vars,
+    bookmark: string | undefined,
+    solo: boolean,
+    check?: (reply: Reply) => void
+  ): Promise<{ candidate: Candidate; reply: Reply }> {
+    const known = registry.candidates(capability);
+    if (known.length === 0) throw new SourceError(SOURCE, `Pinterest ${capability}: no endpoint is registered`);
+    const tried = solo ? known.slice(0, 1) : known;
+
+    const failures: string[] = [];
+    let status: number | undefined;
+    for (const candidate of tried) {
+      try {
+        const reply = await attempt(candidate, vars, bookmark);
+        check?.(reply);
+        if (failures.length > 0) registry.promote(capability, candidate);
+        return { candidate, reply };
+      } catch (err) {
+        if (!(err instanceof SourceError)) throw err;
+        failures.push(err.message);
+        status = err.status ?? status;
+      }
+    }
+    const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
+    throw new SourceError(SOURCE, `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`, status);
+  }
+
+  // ---- paging ----
+
+  interface Walk {
+    capability: string;
+    vars: Vars;
+    opts: PageOptions;
+    defaultLimit: number;
+    /** Pins the board says it has; a feed that ends sooner is read again. */
+    expected?: number;
+    /** Refs without a board of their own belong to this one. */
+    collection?: Ref['collection'];
+  }
+
+  async function walk(w: Walk): Promise<Page> {
+    const limit = Number.isFinite(w.opts.limit) ? Math.max(1, Math.floor(w.opts.limit!)) : w.defaultLimit;
+    const media = w.opts.media ?? 'any';
+    const start: Cursor = w.opts.cursor ? decodeCursor(w.opts.cursor) : { skip: 0 };
+    const solo = Boolean(w.opts.cursor);
+
+    const wanted = (r: Ref) => media === 'any' || (media === 'video') === Boolean(r.video);
+    const out: Ref[] = [];
+    const seen = new Set<string>();
+    /** Keys of every distinct, non-promoted pin the walk has read, before the media filter. */
+    const distinct = new Set<string>();
+    let chosen: Candidate | undefined;
+
+    /** One page of refs, read again (fresh session when it has no bookmark) if it brought nothing new or ended too early. */
+    async function readPage(bm: string | undefined, skip: number) {
+      let best: { refs: Ref[]; raw: number; next?: string; fresh: number } | undefined;
+      for (let round = 0; ; round++) {
+        if (round > 0) {
+          await sleep(REREAD_WAITS[round - 1]!);
+          if (!bm) session.reset();
+        }
+        let reply: Reply;
+        if (chosen) {
+          reply = await attempt(chosen, w.vars, bm);
+        } else {
+          const first = await call(w.capability, w.vars, bm, solo);
+          chosen = first.candidate;
+          reply = first.reply;
+        }
+        const { refs: all, raw } = extractRefs(reply.body);
+        // `all` is before the media filter and already has no ads, typed objects or repeats within the page
+        for (const r of all) distinct.add(r.key);
+        const refs = all.filter(wanted).map((r) => (r.collection || !w.collection ? r : { ...r, collection: w.collection }));
+        const fresh = refs.slice(skip).filter((r) => !seen.has(r.key)).length;
+        const page = { refs, raw, next: reply.next, fresh };
+        if (!best || fresh >= best.fresh) best = page;
+
+        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
+        const replay = skip < refs.length && fresh === 0;
+        // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
+        // (the feed's size is the distinct, non-promoted pins read so far: not raw items, which count ads and
+        // replayed pages, and not the refs left by a media filter)
+        const early =
+          !w.opts.cursor &&
+          !reply.next &&
+          w.expected !== undefined &&
+          distinct.size < EARLY_END_SHARE * w.expected &&
+          out.length + fresh < limit;
+        if (!(replay || early) || round >= REREAD_WAITS.length) return best;
+      }
+    }
+
+    let bm = start.bm;
+    let skip = start.skip;
+    let next: Cursor | undefined;
+    for (let n = 0; n < MAX_PAGES; n++) {
+      const page = await readPage(bm, skip);
+
+      let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
+      for (; i < page.refs.length && out.length < limit; i++) {
+        const ref = page.refs[i]!;
+        if (!seen.has(ref.key)) {
+          seen.add(ref.key);
+          out.push(ref);
+        }
+      }
+      skip = 0;
+
+      if (i < page.refs.length) {
+        next = { bm, skip: i }; // the limit landed inside this page
+        break;
+      }
+      if (out.length >= limit) {
+        if (page.next) next = { bm: page.next, skip: 0 };
+        break;
+      }
+      if (page.raw === 0 || !page.next) break;
+      bm = page.next;
+      if (n === MAX_PAGES - 1) next = { bm, skip: 0 };
+    }
+    return { refs: out, ...(next ? { next: encodeCursor(next) } : {}) };
+  }
+
+  // ---- pin links ----
+
+  const navHeaders = { 'User-Agent': USER_AGENT, 'Accept-Language': locale };
+
+  /** Follow a pin.it link by hand: https only, pin.it or Pinterest hosts only, 5 requests at most. */
+  async function followShortLink(start: URL, capability: 'related' | 'get'): Promise<string> {
+    // Every refusal here is final: a pin.it link is a Pinterest page, never an image.
+    const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`, { final: true });
+    if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`, { final: true });
+    let current = start;
+    for (let n = 0; n < MAX_SHORT_LINK_REQUESTS; n++) {
+      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
+      const location = res.headers.get('location');
+      void res.body?.cancel().catch(() => {});
+      if (res.status < 300 || res.status >= 400 || !location) throw dead();
+
+      let next: URL;
+      try {
+        next = new URL(location, current);
+      } catch {
+        throw dead();
+      }
+      if (next.protocol !== 'https:') {
+        throw new RefusedError(`The short link ${start.href} redirects to a non-https address`, { final: true });
+      }
+      const host = next.hostname.toLowerCase();
+      if (host !== 'pin.it' && !isPinterestHost(host)) {
+        throw new RefusedError(`The short link ${start.href} redirects away from Pinterest (to ${host})`, { final: true });
+      }
+      const id = host === 'pin.it' ? undefined : pinIdIn(next, capability);
+      if (id) return id;
+      current = next;
+    }
+    throw dead();
+  }
+
+  async function pinId(input: string, capability: 'related' | 'get'): Promise<string> {
+    const text = input.trim();
+    if (/^\d+$/.test(text)) return text;
+    if (/^e1_/i.test(text)) throw anonymousId(capability);
+    const url = asUrl(text);
+    if (!url) throw notAPin(`"${text}"`);
+    const host = url.hostname.toLowerCase();
+    if (host === 'pin.it') return followShortLink(url, capability);
+    if (!isPinterestHost(host)) throw notAPin(text);
+    const id = pinIdIn(url, capability);
+    if (!id) throw notAPin(text, true); // a Pinterest page that is not a pin (a board, a profile)
+    return id;
+  }
+
+  // ---- downloads ----
+
+  async function download(
+    urls: string[],
+    accept: (type: string, url: string, res: Response) => Error | undefined,
+    limit: number
+  ) {
+    let last: SourceError | undefined;
+    for (const url of urls) {
+      const res = await http.send(
+        url,
+        { redirect: 'error', headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` } },
+        1
+      );
+      if (!res.ok) {
+        void res.body?.cancel().catch(() => {});
+        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}`, res.status);
+        continue;
+      }
+      const type = mimeOf(res);
+      const problem = accept(type, url, res);
+      if (problem) {
+        void res.body?.cancel().catch(() => {});
+        // a rendition that answers with the wrong kind of file is a failed rendition: try the next one
+        if (!(problem instanceof SourceError)) throw problem;
+        last = problem;
+        continue;
+      }
+      return { bytes: await http.read(res, url, limit), mimeType: type, url };
+    }
+    throw last ?? new SourceError(SOURCE, 'Nothing to download');
+  }
+
+  // ---- the Source ----
+
+  const source: PinterestSource = {
+    id: SOURCE,
+
+    capabilities(): Capabilities {
+      return { search: true, related: true, collection: true, get: true, visualSearch: false };
+    },
+
+    async search(query, pageOpts = {}) {
+      const q = query.trim();
+      if (!q) throw new RefusedError('A search needs a query');
+      return walk({
+        capability: 'search',
+        vars: { query: q, query_uri: encodeURIComponent(q) },
+        opts: pageOpts,
+        defaultLimit: DEFAULT_LIMIT.search,
+      });
+    },
+
+    async related(ref, pageOpts = {}) {
+      const pin = await pinId(ref, 'related');
+      return walk({ capability: 'related', vars: { pin }, opts: pageOpts, defaultLimit: DEFAULT_LIMIT.related });
+    },
+
+    async get(ref) {
+      const pin = await pinId(ref, 'get');
+      const { reply } = await call('pin', { pin }, undefined, false, (r) => {
+        if (extractRefs(r.body, { byId: true }).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
+      });
+      return extractRefs(reply.body, { byId: true }).refs[0]!;
+    },
+
+    async collection(input, pageOpts = {}): Promise<CollectionPage> {
+      const board = parseBoard(input);
+      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, false, (r) => {
+        const data = isObj(r.body) && isObj(r.body.resource_response) ? r.body.resource_response.data : undefined;
+        if (!isObj(data) || (typeof data.id !== 'string' && typeof data.id !== 'number')) {
+          throw new SourceError(SOURCE, 'BoardResource: the answer holds no board');
+        }
+      });
+      const data = (reply.body as { resource_response: { data: Record<string, unknown> } }).resource_response.data;
+      const info: CollectionPage['collection'] = { url: `${ORIGIN}${board.path}` };
+      const name = clip(tidy(data.name), CAPS.name);
+      const description = clip(tidy(data.description), CAPS.collectionDescription);
+      const owner = isObj(data.owner) ? tidy(data.owner.username) : undefined;
+      const count = typeof data.pin_count === 'number' ? data.pin_count : undefined;
+      if (name) info.name = name;
+      if (description) info.description = description;
+      if (count !== undefined) info.count = count;
+      if (owner) info.owner = owner;
+
+      const page = await walk({
+        capability: 'board',
+        vars: { username: board.username, slug: board.slug, board_path: board.path, board_id: String(data.id) },
+        opts: pageOpts,
+        defaultLimit: DEFAULT_LIMIT.board,
+        expected: count,
+        collection: name ? { name, url: info.url } : { url: info.url },
+      });
+      return { ...page, collection: info };
+    },
+
+    async fetchImage(url, size): Promise<FetchedImage> {
+      const given = cdnUrl(url);
+      return download(
+        imageUrls(given, size),
+        (type, at) => (type.startsWith('image/') ? undefined : new RefusedError(`${at} answered with ${type || 'no content type'}, not an image`)),
+        IMAGE_LIMIT
+      );
+    },
+
+    async fetchVideo(url): Promise<FetchedVideo> {
+      const given = cdnUrl(url);
+      if (given.pathname.endsWith('.m3u8')) {
+        throw new RefusedError(`${url} is an HLS playlist. Pass a single-file MP4 or .cmfv rendition.`);
+      }
+      return download(
+        videoUrls(given),
+        (type, at, res) =>
+          type.startsWith('video/')
+            ? undefined
+            : new SourceError(SOURCE, `${at} answered with ${type || 'no content type'}, not a video`, res.status),
+        VIDEO_LIMIT
+      );
+    },
+  };
+
+  // `visualSearch` is not defined: it needs a login (ADR 0004).
+  return source;
+}

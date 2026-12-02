@@ -1,0 +1,59 @@
+<p align="center"><img src="assets/brand/mark-transparent.png" width="72" alt="botticelli"></p>
+
+# Roadmap
+
+![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
+
+> **Status:** M0, M1, M2, M3a and M3b are done. M4 is next. M8 and M9 are in progress. The rest is planned. Dates are not promised.
+
+## In one minute
+
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The server has eight tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come login, Are.na and the first release.
+
+## Reading the chart
+
+The chart above is the roadmap. Each medallion on the gold band is a milestone, read from left to right:
+
+- **Gold** (*perfecta*): done.
+- **Vermilion ring** (*proxima*): next.
+- **Dashed** (*futura*): planned.
+
+The dotted trail toward the sun is what comes after v1. M8 (documentation) and M9 (visual identity) run alongside every milestone, so they are not stations on the band.
+
+The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone changes status, edit that file and run `python3 scripts/roadmap/render.py --font <path to Cinzel.ttf>` (needs ImageMagick 7).
+
+## Milestones
+
+| Milestone | Issue | Status | What it delivers |
+|---|---|---|---|
+| **M0** Foundation | no issue (done in the first commits) | done | Toolchain, CI, `CONTEXT.md`, ADRs 0001 to 0004, `core/` types, the `Source` interface |
+| **M1** Pinterest adapter | [#1](https://github.com/vkmtx/botticelli/issues/1) | done | Transport, session, endpoint registry with failover, shape-based extraction, `search`, `related`, `collection`, `get`, `pin.it`, cursors |
+| **M2** Pipeline | [#2](https://github.com/vkmtx/botticelli/issues/2) | done | Filters, dedupe by dhash, palette, numbered contact sheet, rank. Pure JS |
+| **M3a** Library and cache | [#3](https://github.com/vkmtx/botticelli/issues/3) | done | Library store with sidecars and `index.json`, path confinement, disk cache |
+| **M3b** MCP server | [#4](https://github.com/vkmtx/botticelli/issues/4) | done | Eight tools (`search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`), session handles, the config file, `moodboard.html`. `visual_search` and `health` come later |
+| **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | next | Headless-browser endpoint discovery and the `health` check |
+| **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
+| **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
+| **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | README in English and Portuguese, `npm publish botticelli`, per-project install |
+| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files. Portuguese translations still to come |
+| **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | in progress | Mark, banner, palette, plates |
+| Later | not filed | planned | A Cosmos adapter, after v1 |
+
+Order of work: M1, M2 and M3a could run in parallel. M3b needs all three. M4 needs M1. M5 shares the Pinterest adapter with M4. M6 needs M3b. M7 needs everything. M8 and M9 run alongside.
+
+The npm publish in M7 is confirmed with the owner before it happens.
+
+## Out of scope for v1
+
+- A web interface of its own.
+- Generating images.
+- An automatic daily health check. It would be an automation. It only enters if the owner asks.
+- A Cosmos adapter (later).
+
+## Troubleshooting / FAQ
+
+**Can I use it today?** Yes. Install the v0.1.0 release (or build from a clone) and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
+
+**Where is the live status?** In the [issues](https://github.com/vkmtx/botticelli/issues). This page is updated when a milestone closes.
+
+**Can I help?** Yes. Read [CONTRIBUTING.md](../CONTRIBUTING.md). A new Source adapter is a good first large contribution.
