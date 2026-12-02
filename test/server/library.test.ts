@@ -120,6 +120,25 @@ describe('deletion', () => {
   });
 });
 
+describe('repeat saves', () => {
+  it('returns the existing file without downloading again, even when the CDN is down', async () => {
+    const { client, source } = await setup();
+    const one = json<SaveResult>(await call(client, 'save', { refs: ['#1'], board: 'again' }));
+    const before = source.calls.fetchImage.length;
+    source.fetchImage = async () => {
+      throw new Error('CDN down');
+    };
+    const two = await call(client, 'save', { refs: ['#1'], board: 'again' });
+    expect(two.isError).toBeFalsy();
+    const out = json<SaveResult>(two);
+    expect(out.failed).toEqual([]);
+    expect(out.saved[0]!.path).toBe(one.saved[0]!.path);
+    expect(out.saved[0]!.sidecarPath).toBe(one.saved[0]!.sidecarPath);
+    expect(out.saved[0]!.bytes).toBe(one.saved[0]!.bytes);
+    expect(source.calls.fetchImage).toHaveLength(before);
+  });
+});
+
 describe('happy', () => {
   it('saves two Refs with palette and dhash, then writes the Moodboard', async () => {
     const { ctx, source, client } = await setup();

@@ -3,7 +3,7 @@
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { assertInside, boardSlug, saveRef, writeMoodboard } from '../../library/index.js';
+import { assertInside, boardSlug, listBoard, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   prepare,
   resolveRef,
@@ -27,6 +27,15 @@ export interface SaveOutcome {
 async function saveOne(ctx: ServerContext, board: string, input: string): Promise<SaveOutcome['saved'][number]> {
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
+  // Already in the Board: answer from the Library, so a repeat save needs no download.
+  const slug = boardSlug(board);
+  const existing = (await listBoard(ctx.root, board)).find(
+    (s) => s.ref?.source === ref.source && s.ref.key === ref.key
+  );
+  if (existing) {
+    const file = path.join(ctx.root, slug, path.basename(existing.file));
+    return { input, stable, path: file, sidecarPath: `${file}.json`, bytes: existing.bytes };
+  }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
   const prepared = (await prepare(ctx, [ref])).refs[0];
@@ -51,7 +60,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
     },
     async ({ refs, board }) => {
       try {
-        // Check the Board folder before downloading anything.
+        // Check the Library root and the Board folder before downloading anything.
         assertInside(ctx.root, path.join(ctx.root, boardSlug(board)));
       } catch (err) {
         return toolError(err);
