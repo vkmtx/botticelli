@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability (private)
+    url: https://github.com/vkmtx/botticelli/security/advisories/new
+    about: Path traversal, SSRF, cookie leakage. Do not open a public issue.
+  - name: Documentation
+    url: https://github.com/vkmtx/botticelli/blob/dev/docs/README.md
+    about: Guides, architecture and troubleshooting.

@@ -1,4 +1,4 @@
-<p align="center"><img src="./brand/banner.jpg" alt="botticelli — Sectio Referentiarum: a mountain of picture cards, noise at the bottom, gold at the top" width="820"></p>
+<p align="center"><img src="./docs/assets/brand/banner.jpg" alt="botticelli: a Renaissance star chart with a figure rising on a scallop shell, the west wind, the three Graces and Hermes" width="820"></p>
 
 # botticelli
 
@@ -6,9 +6,41 @@ Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (
 
 > **Status:** under construction. Nothing is published yet. See the [milestones](https://github.com/vkmtx/botticelli/issues).
 
+## What works today
+
+The library code works and is tested offline. The MCP server that exposes it to an agent is not built yet, so you cannot install botticelli as a server today.
+
+| Milestone | What it delivers | Status |
+|---|---|---|
+| M0 Foundation | Toolchain, CI, domain types, the `Source` interface, ADRs | built |
+| M1 Pinterest adapter ([#1](https://github.com/vkmtx/botticelli/issues/1)) | Search, related, boards, pin details, `pin.it`, cursors, endpoint registry with failover | built |
+| M2 Pipeline ([#2](https://github.com/vkmtx/botticelli/issues/2)) | Filters, dedupe, palette, numbered sheet, rank | built |
+| M3a Library and cache ([#3](https://github.com/vkmtx/botticelli/issues/3)) | Saved refs with sidecars, path safety, disk cache | built |
+| M3b MCP server ([#4](https://github.com/vkmtx/botticelli/issues/4)) | The tools, session handles, moodboard page | planned, next |
+| M4 Hunter and health ([#5](https://github.com/vkmtx/botticelli/issues/5)) | Self-repair when Pinterest changes | planned |
+| M5 Login ([#6](https://github.com/vkmtx/botticelli/issues/6)) | Optional cookie-file session | planned |
+| M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | A second source | planned |
+| M7 Release ([#8](https://github.com/vkmtx/botticelli/issues/8)) | `npm` package, install guide | planned |
+
+See the [roadmap](./docs/roadmap.md) for the full picture.
+
+## Documentation
+
+Start at [docs/README.md](./docs/README.md). The guides:
+
+- [Getting started](./docs/getting-started.md) and [Architecture](./docs/architecture.md)
+- [Tools](./docs/tools.md), [Sources](./docs/sources.md) and [Library and moodboards](./docs/library-and-moodboards.md)
+- [Resilience](./docs/resilience.md), [Login](./docs/login.md) and [Configuration](./docs/configuration.md)
+- [Privacy and terms](./docs/privacy-and-terms.md), [Glossary](./docs/glossary.md) and [Roadmap](./docs/roadmap.md)
+
+The same guides are mirrored in the [wiki](https://github.com/vkmtx/botticelli/wiki).
+
+Also:
+
 - Domain language: [CONTEXT.md](./CONTEXT.md)
 - Decisions: [docs/adr](./docs/adr)
-- Visual identity: [brand/](./brand/README.md)
+- Visual identity: [docs/brand.md](./docs/brand.md)
+- Contributing: [CONTRIBUTING.md](./CONTRIBUTING.md). Security: [SECURITY.md](./SECURITY.md). Changes: [CHANGELOG.md](./CHANGELOG.md)
 
 ## Credits
 

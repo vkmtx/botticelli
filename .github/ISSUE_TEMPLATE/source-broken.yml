@@ -1,0 +1,63 @@
+name: Source broken
+description: A source (Pinterest, Are.na) stopped answering or returns wrong results
+title: "[source broken] "
+labels: [source-broken]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sources change without notice. This form gives us what is needed to add a new endpoint Candidate.
+        **Never paste cookies, tokens, session ids or your account name.** We will not ask for them.
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source
+      options: [Pinterest, Are.na, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: capability
+    attributes:
+      label: Capability that failed
+      options: [search, related, collection, get, visualSearch, fetchImage, other]
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error text
+      description: The full message, including the part after "failed on every known endpoint". Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: Date and time it happened
+      description: With your time zone. Sources break on a day.
+      placeholder: "2026-12-02 14:30 UTC-3"
+    validations:
+      required: true
+  - type: dropdown
+    id: login
+    attributes:
+      label: Logged in or logged out
+      options: [Logged out, Logged in]
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: The call
+      description: The query, pin id, pin URL or board URL you used.
+  - type: input
+    id: version
+    attributes:
+      label: botticelli version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Did it work yesterday? Does it fail for every query or one? Did you set a proxy?
