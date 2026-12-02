@@ -19,6 +19,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Changed
 
 - Pinterest adapter reimplemented (transport, session, extraction, source); behaviour unchanged, more regression tests.
+- CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
+- Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
 ### Not yet built
 
