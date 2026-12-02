@@ -1,0 +1,56 @@
+{
+  "search": [
+    {
+      "resource": "BaseSearchResource",
+      "handler": "www/search/[scope].js",
+      "sourceUrl": "/search/pins/?q={query_uri}&rs=typed",
+      "options": { "query": "{query}", "scope": "pins", "rs": "typed", "redux_normalize_feed": true }
+    }
+  ],
+  "related": [
+    {
+      "resource": "RelatedPinFeedResource",
+      "handler": "www/pin/[id].js",
+      "sourceUrl": "/pin/{pin}/",
+      "options": { "pin": "{pin}", "field_set_key": "unauth_react", "source": "unknown", "top_level_source": "unknown", "top_level_source_depth": 1 }
+    },
+    {
+      "resource": "RelatedModulesResource",
+      "handler": "www/pin/[id].js",
+      "sourceUrl": "/pin/{pin}/",
+      "options": {
+        "pin_id": "{pin}",
+        "context_pin_ids": [],
+        "search_query": "",
+        "source": "deep_linking",
+        "top_level_source": "deep_linking",
+        "top_level_source_depth": 1,
+        "is_pdp": false
+      }
+    }
+  ],
+  "pin": [
+    {
+      "resource": "PinResource",
+      "handler": "www/pin/[id].js",
+      "sourceUrl": "/pin/{pin}/",
+      "options": { "id": "{pin}", "field_set_key": "detailed" }
+    }
+  ],
+  "board_info": [
+    {
+      "resource": "BoardResource",
+      "handler": "www/[username]/[slug].js",
+      "sourceUrl": "{board_path}",
+      "options": { "username": "{username}", "slug": "{slug}", "field_set_key": "detailed" }
+    }
+  ],
+  "board": [
+    {
+      "resource": "BoardFeedResource",
+      "handler": "www/[username]/[slug].js",
+      "sourceUrl": "{board_path}",
+      "options": { "board_id": "{board_id}", "board_url": "{board_path}", "page_size": 100, "field_set_key": "react_grid_pin" }
+    }
+  ]
+}
