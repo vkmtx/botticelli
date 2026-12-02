@@ -32,9 +32,12 @@ export const CAPS = { title: 140, description: 160, altText: 200, name: 280, col
 /** A pin looked up by id keeps a longer description (docs/tools.md: up to 2000 characters). */
 const LOOKUP_DESCRIPTION_CAP = 2000;
 
+/** Cut to `cap` characters, ending in an ellipsis. Counts code points, so a surrogate pair is never split. */
 export function clip(text: string | undefined, cap: number): string | undefined {
-  if (text === undefined || text.length <= cap) return text;
-  return `${text.slice(0, cap - 1).trimEnd()}…`;
+  if (text === undefined) return text;
+  const points = [...text];
+  if (points.length <= cap) return text;
+  return `${points.slice(0, cap - 1).join('').trimEnd()}…`;
 }
 
 /** The URL if it is https on a pinimg.com subdomain. */
