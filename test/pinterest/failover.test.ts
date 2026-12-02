@@ -8,7 +8,7 @@ import { CapabilityError, NetworkError, RefusedError, SourceError } from '../../
 import type { Transport } from '../../src/core/types.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
 import { createRegistry, DEFAULT_ENDPOINTS, type Candidate } from '../../src/sources/pinterest/registry.js';
-import { fixture, img, json, resourceName, rr, sentOptions, tmpFile } from './helpers.js';
+import { decodeCursor, encodeCursor, fixture, img, json, resourceName, rr, sentOptions, tmpFile } from './helpers.js';
 
 const OLD = DEFAULT_ENDPOINTS.related!.find((c) => c.resource === 'RelatedModulesResource')!;
 const NEW = DEFAULT_ENDPOINTS.related!.find((c) => c.resource === 'RelatedPinFeedResource')!;
@@ -162,7 +162,7 @@ describe('review minors', () => {
   // 2
   it('with a cursor only the first candidate is used, because bookmarks belong to one resource', async () => {
     const t = withDead({ DeadFeedResource: [json({ resource_response: { error: { message: 'gone' } } }, 404)], BaseSearchResource: [json(rr([pin('1')], 'bm2'))] });
-    const err = await t.src.search('cats', { cursor: 'bm1' }).catch((e: unknown) => e);
+    const err = await t.src.search('cats', { cursor: encodeCursor({ bm: 'bm1', skip: 0 }) }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(SourceError);
     expect(t.calls).toEqual(['DeadFeedResource']);
   });
@@ -212,7 +212,7 @@ describe('paging', () => {
 
     const first = await src.search('cats', { limit: 2 });
     expect(first.refs.map((r) => r.id)).toEqual(['1', '2']);
-    expect(first.next).toBe('bm2');
+    expect(decodeCursor(first.next)).toEqual({ bm: 'bm2', skip: 0 });
     expect(sentOptions(f.urls[0]!).bookmarks).toBeUndefined();
 
     const second = await src.search('cats', { limit: 2, cursor: first.next });
@@ -226,7 +226,77 @@ describe('paging', () => {
     const { src } = source(f.transport);
     const page = await src.search('cats', { limit: 3 });
     expect(page.refs.map((r) => r.id)).toEqual(['1', '2', '3']);
-    expect(page.next).toBe('b3');
+    // the limit landed inside page 2: resume there, after the one ref already returned
+    expect(decodeCursor(page.next)).toEqual({ bm: 'b2', skip: 1 });
+  });
+
+  it('resuming mid-page refetches that page and skips what was returned', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([pin('1'), pin('2')], 'b2')), json(rr([pin('3'), pin('4')], '-end-'))] });
+    const { src } = source(f.transport);
+    const first = await src.search('cats', { limit: 3 });
+    const second = await src.search('cats', { limit: 3, cursor: first.next });
+    expect(second.refs.map((r) => r.id)).toEqual(['4']);
+    expect(second.next).toBeUndefined();
+    expect(sentOptions(f.urls[2]!).bookmarks).toEqual(['b2']);
+  });
+
+  it.each(['not a cursor', '!!!', Buffer.from('{oops').toString('base64url'), Buffer.from('[]').toString('base64url'),
+    encodeCursor({ bm: 'x', skip: -1 }), encodeCursor({ bm: 'x', skip: 1.5 }), encodeCursor({ bm: '', skip: 0 }),
+    Buffer.from(JSON.stringify({ bm: 5, skip: 0 })).toString('base64url'), Buffer.from(JSON.stringify({ bm: 'x' })).toString('base64url'),
+  ])('a malformed cursor (%s) is refused before any request', async (cursor) => {
+    const f = fake({ BaseSearchResource: [json(rr([pin('1')], '-end-'))] });
+    const { src } = source(f.transport);
+    await expect(src.search('cats', { cursor })).rejects.toBeInstanceOf(RefusedError);
+    expect(f.calls).toEqual([]);
+  });
+
+  // 230 pins in pages of 100, ids 1..230
+  const feed230 = () => {
+    const pageOf = (n: number) => Array.from({ length: n === 2 ? 30 : 100 }, (_, i) => pin(String(n * 100 + i + 1)));
+    const reply = (url: string) => {
+      const bm = sentOptions(url).bookmarks?.[0] as string | undefined;
+      const n = bm ? Number(bm.slice(1)) : 0;
+      return json(rr(pageOf(n), n === 2 ? '-end-' : `p${n + 1}`));
+    };
+    return fake({ BaseSearchResource: [reply], BoardResource: [json(rr({ id: '9', name: 'B', pin_count: 230 }))], BoardFeedResource: [reply] });
+  };
+  const expected = Array.from({ length: 230 }, (_, i) => String(i + 1));
+
+  it.each([25, 7, 100, 230, 1000])('walking the whole feed with limit %i returns every ref once, in order', async (limit) => {
+    const { src } = source(feed230().transport);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 100; guard++) {
+      const page = await src.search('cats', { limit, cursor });
+      ids.push(...page.refs.map((r) => r.id!));
+      cursor = page.next;
+      if (!cursor) break;
+    }
+    expect(cursor).toBeUndefined();
+    expect(ids).toEqual(expected);
+  });
+
+  it('a limit that lands exactly on a page end resumes at the next bookmark', async () => {
+    const { src } = source(feed230().transport);
+    const page = await src.search('cats', { limit: 100 });
+    expect(page.refs).toHaveLength(100);
+    expect(decodeCursor(page.next)).toEqual({ bm: 'p1', skip: 0 });
+  });
+
+  it('a board with 230 pins walked in pieces returns every pin once, without early-end retries', async () => {
+    const f = feed230();
+    const { src } = source(f.transport);
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    for (let guard = 0; guard < 100; guard++) {
+      const page = await src.collection!('u/b', { limit: 25, cursor });
+      ids.push(...page.refs.map((r) => r.id!));
+      cursor = page.next;
+      if (!cursor) break;
+    }
+    expect(ids).toEqual(expected);
+    // one BoardFeedResource call per resumed piece (10 pieces), no retries on the short final page
+    expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(10);
   });
 
   it('retries a page that replays the previous one, then gives up cleanly', async () => {
@@ -314,16 +384,16 @@ describe('ref input', () => {
     expect(sentOptions(f.urls[0]!).pin).toBe(PIN_ID);
   });
 
-  it('follows a pin.it short link through the transport', async () => {
+  const redirect = (location: string, status = 302) => new Response(null, { status, headers: { location } });
+
+  it('follows a pin.it short link through the transport, one manual hop at a time', async () => {
     const f = feed();
     const hops: string[] = [];
     const transport: Transport = async (url, init) => {
       if (new URL(url).host === 'pin.it') {
         hops.push(url);
-        expect(init?.redirect).toBe('follow');
-        const res = new Response(null, { status: 200 });
-        Object.defineProperty(res, 'url', { value: `https://www.pinterest.com/pin/${PIN_ID}/?utm=x` });
-        return res;
+        expect(init?.redirect).toBe('manual');
+        return redirect(`https://www.pinterest.com/pin/${PIN_ID}/?utm=x`);
       }
       return f.transport(url, init);
     };
@@ -333,6 +403,63 @@ describe('ref input', () => {
     expect(ref.id).toBe(PIN_ID);
     expect(sentOptions(f.urls[0]!).id).toBe(PIN_ID);
   });
+
+  it('follows a pin.it chain of up to 5 hops, with relative locations', async () => {
+    const f = feed();
+    let n = 0;
+    const transport: Transport = async (url, init) => {
+      if (new URL(url).host === 'pin.it') {
+        n++;
+        return n < 3 ? redirect(`/hop${n}`) : redirect(`https://br.pinterest.com/pin/${PIN_ID}/`);
+      }
+      return f.transport(url, init);
+    };
+    const { src } = source(transport);
+    expect((await src.get!('https://pin.it/x')).id).toBe(PIN_ID);
+    expect(n).toBe(3);
+  });
+
+  it('refuses a short link that never leaves pin.it', async () => {
+    let n = 0;
+    const transport: Transport = async () => {
+      n++;
+      return redirect('/again');
+    };
+    const { src } = source(transport);
+    await expect(src.get!('https://pin.it/loop')).rejects.toBeInstanceOf(RefusedError);
+    expect(n).toBeLessThanOrEqual(5);
+  });
+
+  it.each([
+    ['a redirect to another host', 'https://evil.example/pin/123/'],
+    ['a redirect to a lookalike pinterest host', 'https://pinterest.attacker.test/pin/123/'],
+    ['a redirect to http', 'http://www.pinterest.com/pin/123/'],
+    ['a redirect to a non-http scheme', 'file:///etc/passwd'],
+  ])('refuses %s from pin.it', async (_n, location) => {
+    const seen: string[] = [];
+    const transport: Transport = async (url) => {
+      seen.push(url);
+      return redirect(location);
+    };
+    const { src } = source(transport);
+    await expect(src.get!('https://pin.it/x')).rejects.toBeInstanceOf(RefusedError);
+    expect(seen).toEqual(['https://pin.it/x']);
+  });
+
+  it('refuses a pin.it link over plain http without a request', async () => {
+    const f = feed();
+    const { src } = source(f.transport);
+    await expect(src.get!('http://pin.it/x')).rejects.toBeInstanceOf(RefusedError);
+    expect(f.calls).toEqual([]);
+  });
+
+  it.each(['https://pinterest.evil.com/pin/123/', 'https://pinterest.attacker.test/pin/123/', 'https://evilpinterest.com/pin/123/', 'https://www.pinterest.com.evil.test/pin/123/'])(
+    'refuses a lookalike host: %s',
+    async (url) => {
+      const { src } = source(feed().transport);
+      await expect(src.get!(url)).rejects.toBeInstanceOf(RefusedError);
+    }
+  );
 
   it('an anonymous e1_ id is a CapabilityError that explains why', async () => {
     const { src } = source(feed().transport);
@@ -380,7 +507,7 @@ describe('collection', () => {
         owner: 'awsmd_com',
       });
       expect(page.refs.map((r) => r.id)).toEqual(['1', '2']);
-      expect(page.next).toBe('b2');
+      expect(decodeCursor(page.next)).toEqual({ bm: 'b2', skip: 0 });
       expect(sentOptions(f.urls[0]!)).toMatchObject({ username: 'awsmd_com', slug: 'app-design' });
       expect(sentOptions(f.urls[1]!).board_id).toBe('555');
     }

@@ -43,6 +43,19 @@ describe('pinterest (live)', () => {
     expect(page.collection.owner).toBe('awsmd_com');
   });
 
+  it('a board walked in pieces through next loses nothing', async () => {
+    const pieces: string[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 3; i++) {
+      const page = await pinterest.collection!('awsmd_com/app-design', { limit: 40, cursor });
+      pieces.push(...page.refs.map((r) => r.key));
+      cursor = page.next;
+      expect(cursor).toBeTruthy();
+    }
+    expect(pieces).toHaveLength(120);
+    expect(new Set(pieces).size).toBe(120);
+  });
+
   it('get returns the pin', async () => {
     const ref = await pinterest.get!(`https://www.pinterest.com/pin/${PIN_ID}/`);
     expect(ref.id).toBe(PIN_ID);

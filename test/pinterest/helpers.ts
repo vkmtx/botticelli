@@ -22,3 +22,7 @@ export const rr = (data: unknown, bookmark?: string) => ({ resource_response: { 
 
 export const resourceName = (url: string) => new URL(url).pathname.split('/')[2] ?? '';
 export const sentOptions = (url: string) => JSON.parse(new URL(url).searchParams.get('data') ?? '{}').options;
+
+/** The public cursor: base64url(JSON { bm?: bookmark that fetches the page, skip: refs of it already returned }). */
+export const encodeCursor = (c: { bm?: string; skip: number }) => Buffer.from(JSON.stringify(c)).toString('base64url');
+export const decodeCursor = (cursor: string | undefined) => JSON.parse(Buffer.from(cursor ?? '', 'base64url').toString('utf8'));

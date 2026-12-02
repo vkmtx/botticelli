@@ -50,7 +50,10 @@ export interface PinterestSource extends Source {
 const MAX_PAGES = 12;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
 const SOURCE = 'pinterest';
+/** pinterest.com, br.pinterest.com, pinterest.fr, pinterest.co.uk, pinterest.com.mx … and nothing else. */
+const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)?pinterest\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -136,6 +139,32 @@ function parseBoard(input: string) {
   return { username, slug, path: `/${parts[0]}/${parts[1]}/` };
 }
 
+// ---------- cursor ----------
+
+/** Where the next call starts: the bookmark that fetches a page, and how many of its refs are done. */
+interface Cursor {
+  bm?: string;
+  skip: number;
+}
+
+const encodeCursor = (c: Cursor): string => Buffer.from(JSON.stringify(c)).toString('base64url');
+
+function decodeCursor(cursor: string | undefined): Cursor {
+  if (!cursor) return { skip: 0 };
+  const refuse = () => new RefusedError(`Not a cursor from this source: ${cursor.slice(0, 40)}`);
+  let c: unknown;
+  try {
+    c = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw refuse();
+  }
+  if (!c || typeof c !== 'object' || Array.isArray(c)) throw refuse();
+  const { bm, skip } = c as Record<string, unknown>;
+  if (!Number.isInteger(skip) || (skip as number) < 0) throw refuse();
+  if (bm !== undefined && (typeof bm !== 'string' || !bm)) throw refuse();
+  return bm === undefined ? { skip: skip as number } : { bm, skip: skip as number };
+}
+
 export function createPinterestSource(opts: PinterestOptions = {}): PinterestSource {
   const transport = opts.transport ?? defaultTransport();
   const http = createHttp({
@@ -168,7 +197,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let body: any;
     try {
       body = await res.json();
-    } catch {
+    } catch (err) {
+      // A body that stalled or was cut is the network's fault, not a reason to try another endpoint.
+      if (err instanceof NetworkError) throw err;
       throw new SourceError(SOURCE, `${name}: non-JSON response (HTTP ${res.status})`, res.status);
     }
     const r = body?.resource_response;
@@ -214,26 +245,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---------- paging ----------
 
-  // Returns how many unseen refs the page had (before the media filter), which is what
-  // tells a real next page apart from a replayed one.
-  function collect(refs: Ref[], out: Ref[], seen: Set<string>, limit: number, keep: (r: Ref) => boolean): number {
-    let fresh = 0;
-    for (const ref of refs) {
-      if (out.length >= limit) break;
-      if (seen.has(ref.imageUrl)) continue;
-      seen.add(ref.imageUrl);
-      fresh++;
-      if (keep(ref)) out.push(ref);
-    }
-    return fresh;
-  }
-
   // Paginates a resource until `limit` refs are collected or the feed ends.
-  // Pinterest now and then ignores the bookmark and replays page one marked "-end-";
-  // a page that adds nothing new, or an early "-end-" when `expected` says more exist,
-  // is retried with the same bookmark before giving up. The loop ends on the page's raw
-  // item count, not on how many refs survived extraction: a page of only ads still has a
-  // next page.
+  //
+  // The public cursor says where the next call starts: the bookmark that fetches a page and
+  // how many of that page's refs were already returned, so a page is never cut short and
+  // lost. Pinterest now and then ignores the bookmark and replays page one marked "-end-";
+  // a page that adds nothing new, or (on a call without cursor) an early "-end-" when
+  // `expected` says more exist, is retried before giving up. The loop ends on the page's
+  // raw item count, not on how many refs survived extraction: a page of only ads still has
+  // a next page.
   async function paged(
     fetchPage: (bookmark?: string) => Promise<{ extracted: Extracted; bookmark?: string }>,
     limit: number,
@@ -242,28 +262,47 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     media: MediaFilter
   ): Promise<Page> {
     const keep = MEDIA[media] ?? MEDIA.any;
+    const start = decodeCursor(cursor);
     const out: Ref[] = [];
     const seen = new Set<string>();
-    let next = cursor || undefined;
+    let bm = start.bm;
+    let skip = start.skip;
+    let next: Cursor | undefined = cursor ? start : undefined;
     let retries = 0;
-    for (let page = 0; page < MAX_PAGES && out.length < limit; page++) {
-      const { extracted, bookmark } = await fetchPage(next);
-      const fresh = collect(extracted.refs, out, seen, limit, keep);
-      const progress = fresh > 0 || (extracted.refs.length === 0 && extracted.raw > 0);
-      const endedEarly = media === 'any' && (!bookmark || bookmark === '-end-') && out.length < Math.min(limit, expected * 0.9);
-      if (((next && !progress) || endedEarly) && retries < 3) {
+    for (let page = 0; page < MAX_PAGES && out.length < limit; ) {
+      const { extracted, bookmark } = await fetchPage(bm);
+      const refs = extracted.refs;
+      let i = Math.min(skip, refs.length);
+      let fresh = 0;
+      for (; i < refs.length && out.length < limit; i++) {
+        const ref = refs[i]!;
+        if (seen.has(ref.imageUrl)) continue;
+        seen.add(ref.imageUrl);
+        fresh++;
+        if (keep(ref)) out.push(ref);
+      }
+      const more = bookmark && bookmark !== '-end-' ? bookmark : undefined;
+      const progress = fresh > 0 || (refs.length === 0 && extracted.raw > 0);
+      const endedEarly = !cursor && media === 'any' && !more && out.length < Math.min(limit, expected * 0.9);
+      if (((bm && !progress) || endedEarly) && retries < 3) {
         retries++;
         // A degraded session keeps serving the same short feed; start a fresh one.
-        if (!next) session.clear();
+        if (!bm) session.clear();
         await sleep(300 * retries);
-        page--;
         continue;
       }
       retries = 0;
-      next = bookmark && bookmark !== '-end-' ? bookmark : undefined;
-      if (!next || !extracted.raw) break;
+      page++;
+      if (i < refs.length) {
+        next = { bm, skip: i };
+        break;
+      }
+      next = more && extracted.raw ? { bm: more, skip: 0 } : undefined;
+      if (!next) break;
+      bm = more;
+      skip = 0;
     }
-    return next ? { refs: out, next } : { refs: out };
+    return next ? { refs: out, next: encodeCursor(next) } : { refs: out };
   }
 
   // ---------- ref input ----------
@@ -282,20 +321,29 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     }
     let url: URL;
     try {
-      url = new URL(/^https?:\/\//.test(s) ? s : `https://${s}`);
+      url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);
     } catch {
       throw new RefusedError(`Not a pin id or pin URL: ${s}`);
     }
-    if (url.hostname === 'pin.it') {
-      const res = await http.request(url.href, { redirect: 'follow' });
+    // A short link is followed by hand, one hop at a time, and every hop must stay on
+    // https and on pin.it or a real Pinterest host.
+    for (let hop = 0; url.hostname === 'pin.it'; hop++) {
+      if (url.protocol !== 'https:') throw new RefusedError(`Short links must use https: ${s}`);
+      if (hop >= MAX_REDIRECTS) throw new RefusedError(`The short link ${s} redirects too many times`);
+      const res = await http.request(url.href, { redirect: 'manual' });
       await res.body?.cancel();
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location) throw new RefusedError(`The short link ${s} did not lead to a pin`);
       try {
-        url = new URL(res.url);
+        url = new URL(location, url);
       } catch {
-        throw new RefusedError(`The short link ${s} did not lead anywhere`);
+        throw new RefusedError(`The short link ${s} redirects to an invalid address`);
+      }
+      if (url.protocol !== 'https:' || (url.hostname !== 'pin.it' && !PINTEREST_HOST.test(url.hostname))) {
+        throw new RefusedError(`The short link ${s} redirects away from Pinterest`);
       }
     }
-    if (!/(^|\.)pinterest\.[a-z.]+$/i.test(url.hostname)) throw new RefusedError(`Not a Pinterest pin URL: ${s}`);
+    if (!PINTEREST_HOST.test(url.hostname)) throw new RefusedError(`Not a Pinterest pin URL: ${s}`);
     const m = url.pathname.match(/\/pin\/(?:[^/]*--)?(\d+)/);
     if (!m) throw new RefusedError(`Could not find a pin id in ${s}`);
     return m[1]!;
@@ -308,7 +356,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const candidates = [...new Set([...RENDITIONS[size].map((s) => resizeUrl(u, s)), u])];
     let lastStatus = 0;
     for (const c of candidates) {
-      const res = await http.request(c, { headers: { Referer: `${BASE}/` } }, 1);
+      const res = await http.request(c, { headers: { Referer: `${BASE}/` }, redirect: 'error' }, 1);
       if (!res.ok) {
         await res.body?.cancel();
         lastStatus = res.status;
@@ -335,7 +383,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       : [u];
     let last: Response | undefined;
     for (const t of tries) {
-      const res = await http.request(t, { headers: { Referer: `${BASE}/` } }, 1);
+      const res = await http.request(t, { headers: { Referer: `${BASE}/` }, redirect: 'error' }, 1);
       if (res.ok && mimeOf(res).startsWith('video/')) {
         return { url: t, mimeType: mimeOf(res), bytes: await readCapped(res, MAX_VIDEO_BYTES, t) };
       }
