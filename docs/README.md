@@ -2,22 +2,22 @@
 
 # Documentation
 
-> **Status:** built for M0 to M3a, planned for the rest. Each page says which parts exist.
+> **Status:** built for M0 to M3b, planned for the rest. Each page says which parts exist.
 
 ## In one minute
 
-botticelli is an MCP server that gives AI agents a visual reference engine. It lets an AI agent dig through visual references, throw away the noise, look at what is left on one numbered picture, and save the good ones with where they came from. Today you can build and test the library code. The MCP server that exposes it to an agent is the next milestone. Start with [Getting started](./getting-started.md) if you want to run something, or [Architecture](./architecture.md) if you want to see how the parts fit.
+botticelli is an MCP server that gives AI agents a visual reference engine. It lets an AI agent dig through visual references, throw away the noise, look at what is left on one numbered picture, and save the good ones with where they came from. Today the MCP server works, with eight tools. You install it from a clone. The hunter and the `health` tool are the next milestone. Start with [Getting started](./getting-started.md) if you want to run something, or [Architecture](./architecture.md) if you want to see how the parts fit.
 
 | Guide | What it covers |
 |---|---|
-| [Getting started](./getting-started.md) | Requirements, build and test today, planned install |
+| [Getting started](./getting-started.md) | Requirements, build and test, install as an MCP server |
 | [Architecture](./architecture.md) | Modules, the `Source` interface, how a search flows, resilience layers |
-| [Tools](./tools.md) | The planned MCP tools: parameters, example calls, results |
+| [Tools](./tools.md) | The MCP tools: parameters, example calls, results |
 | [Sources](./sources.md) | What each source can do, logged out and logged in |
 | [Library and moodboards](./library-and-moodboards.md) | Saved refs on disk, sidecars, path safety, the cache, moodboards |
 | [Resilience](./resilience.md) | Endpoint registry, failover rules, shape-based extraction, hunter and health |
 | [Login](./login.md) | The optional Pinterest session (planned) |
-| [Configuration](./configuration.md) | Every environment variable and the planned config file |
+| [Configuration](./configuration.md) | Every environment variable and the project config file |
 | [Privacy and terms](./privacy-and-terms.md) | What is sent where, Pinterest's terms, reference use |
 | [Glossary](./glossary.md) | Every domain term, with an example |
 | [Roadmap](./roadmap.md) | Milestones M0 to M9, their issues and status |

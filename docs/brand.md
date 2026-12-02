@@ -2,7 +2,7 @@
 
 # Visual identity
 
-> **Status:** in progress (M9, #10). The mark, wordmark, banner, palette and plates are built; the moodboard theme comes with M3b.
+> **Status:** in progress (M9, #10). The mark, wordmark, banner, palette and plates are built; the moodboard theme is built (M3b).
 
 Renaissance star charts with Greek myth for the hero art, and hand-coloured scientific plates in the spirit of 17th–19th-century copperplate engravings: geological cross-sections, celestial charts and naturalist specimen plates. Aged paper, Latin inscriptions in Roman capitals. All artwork is original, made for this project and typeset by hand.
 
@@ -44,7 +44,7 @@ Use one or two saturated pigments per piece. Paper and sepia carry everything el
 
 - The art carries **no lettering**: words are always typeset afterwards, so they stay crisp and correct.
 - No anachronisms in the plates (no phones, screens or UI). The product appears as its metaphor: myth, star charts, specimens.
-- The moodboard HTML (M3b) and the wiki inherit Charta, Sepia and the one-red-rule accent.
+- The moodboard HTML and the wiki inherit Charta, Sepia and the one-red-rule accent.
 
 ## Files
 

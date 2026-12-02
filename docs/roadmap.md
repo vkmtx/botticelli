@@ -4,11 +4,11 @@
 
 ![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
 
-> **Status:** M0, M1, M2 and M3a are done. M3b is next. M8 and M9 are in progress. The rest is planned. Dates are not promised.
+> **Status:** M0, M1, M2, M3a and M3b are done. M4 is next. M8 and M9 are in progress. The rest is planned. Dates are not promised.
 
 ## In one minute
 
-botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline and the library are done. The next big piece is the MCP server (M3b), because until it exists an agent cannot use any of the rest. After that come the hunter, login, Are.na and the first release.
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The server has eight tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come login, Are.na and the first release.
 
 ## Reading the chart
 
@@ -30,8 +30,8 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M1** Pinterest adapter | [#1](https://github.com/vkmtx/botticelli/issues/1) | done | Transport, session, endpoint registry with failover, shape-based extraction, `search`, `related`, `collection`, `get`, `pin.it`, cursors |
 | **M2** Pipeline | [#2](https://github.com/vkmtx/botticelli/issues/2) | done | Filters, dedupe by dhash, palette, numbered contact sheet, rank. Pure JS |
 | **M3a** Library and cache | [#3](https://github.com/vkmtx/botticelli/issues/3) | done | Library store with sidecars and `index.json`, path confinement, disk cache |
-| **M3b** MCP server | [#4](https://github.com/vkmtx/botticelli/issues/4) | next | The ten tools, session handles, `moodboard.html` |
-| **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | planned | Headless-browser endpoint discovery and the `health` check |
+| **M3b** MCP server | [#4](https://github.com/vkmtx/botticelli/issues/4) | done | Eight tools (`search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`), session handles, the config file, `moodboard.html`. `visual_search` and `health` come later |
+| **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | next | Headless-browser endpoint discovery and the `health` check |
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
 | **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | README in English and Portuguese, `npm publish botticelli`, per-project install |
@@ -52,7 +52,7 @@ The npm publish in M7 is confirmed with the owner before it happens.
 
 ## Troubleshooting / FAQ
 
-**Can I use it today?** As a library from your own scripts: yes. As an MCP server: not yet. See [Getting started](./getting-started.md).
+**Can I use it today?** Yes. Build it from a clone and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
 
 **Where is the live status?** In the [issues](https://github.com/vkmtx/botticelli/issues). This page is updated when a milestone closes.
 
