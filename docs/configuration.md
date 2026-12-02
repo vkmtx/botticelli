@@ -14,7 +14,7 @@ botticelli reads four environment variables today: a proxy, a timeout, a folder 
 |---|---|---|---|
 | `BOTTICELLI_PROXY` | none | HTTP(S) proxy URL for every Pinterest request. Wins over the standard variables | `src/sources/pinterest/transport.ts:14` |
 | `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | none | Used when `BOTTICELLI_PROXY` is empty, in this order | `src/sources/pinterest/transport.ts:14` |
-| `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Must be a positive number. A bad value falls back to the default | `src/sources/pinterest/transport.ts:18` (default at line 10) |
+| `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Zero or a non-number falls back to the default. A negative value is not rejected today, so set a positive one | `src/sources/pinterest/transport.ts:18` (default at line 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:44` |
 

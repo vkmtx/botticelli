@@ -52,7 +52,7 @@ flowchart LR
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
 | **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | README in English and Portuguese, `npm publish botticelli`, per-project install |
-| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files |
+| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files. Portuguese translations still to come |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | in progress | Mark, banner, palette, plates |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
 

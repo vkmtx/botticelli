@@ -9,7 +9,7 @@
 // the root CONTRIBUTING, CHANGELOG, SECURITY and CODE_OF_CONDUCT. Home, _Sidebar and _Footer come
 // from docs/wiki/. Links are rewritten to wiki page names; images and other repo files point at
 // the `dev` branch on GitHub, because the wiki does not serve files from the main repo.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, normalize, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -60,6 +60,16 @@ function convert(text, fromFile) {
     .replace(/(!?\[[^\]]*\]\()([^)\s]+)(\))/g, (_, a, t, b) => a + rewrite(t, fromFile) + b)
     .replace(/(<img[^>]*\ssrc=")([^"]+)(")/g, (_, a, t, b) => a + rewrite(t, fromFile) + b)
     .replace(/(<a[^>]*\shref=")([^"]+)(")/g, (_, a, t, b) => a + rewrite(t, fromFile) + b);
+}
+
+// Drop wiki pages that no longer have a source, so renames and removals propagate.
+const expected = new Set([...pages.values()].filter((p) => p !== 'Home').map((p) => `${p}.md`));
+for (const f of readdirSync(join(root, 'docs/wiki'))) if (f.endsWith('.md')) expected.add(f);
+for (const f of readdirSync(out)) {
+  if (f.endsWith('.md') && !expected.has(f)) {
+    unlinkSync(join(out, f));
+    console.log(`removed ${f}`);
+  }
 }
 
 let written = 0;

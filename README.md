@@ -1,4 +1,4 @@
-<p align="center"><img src="./docs/assets/brand/banner.jpg" alt="botticelli — Sectio Referentiarum: a mountain of picture cards, noise at the bottom, gold at the top" width="820"></p>
+<p align="center"><img src="./docs/assets/brand/banner.jpg" alt="botticelli: a Renaissance star chart with a figure rising on a scallop shell, the west wind, the three Graces and Hermes" width="820"></p>
 
 # botticelli
 
@@ -33,7 +33,7 @@ Start at [docs/README.md](./docs/README.md). The guides:
 - [Resilience](./docs/resilience.md), [Login](./docs/login.md) and [Configuration](./docs/configuration.md)
 - [Privacy and terms](./docs/privacy-and-terms.md), [Glossary](./docs/glossary.md) and [Roadmap](./docs/roadmap.md)
 
-More notes live in the [wiki](https://github.com/vkmtx/botticelli/wiki).
+The same guides are mirrored in the [wiki](https://github.com/vkmtx/botticelli/wiki).
 
 Also:
 

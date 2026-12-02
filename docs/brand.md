@@ -2,7 +2,9 @@
 
 # Visual identity
 
-Hand-coloured scientific plates in the spirit of 17th–19th-century copperplate engravings: geological cross-sections, celestial charts and naturalist specimen plates. Aged paper, Latin inscriptions in Roman capitals. All artwork is original, generated for this project (OpenAI gpt-image-2.5, Dec 2026) and typeset by hand. It is not taken from any brand.
+> **Status:** built (M9, #10).
+
+Renaissance star charts with Greek myth for the hero art, and hand-coloured scientific plates in the spirit of 17th–19th-century copperplate engravings: geological cross-sections, celestial charts and naturalist specimen plates. Aged paper, Latin inscriptions in Roman capitals. All artwork is original, generated for this project (OpenAI gpt-image-2.5, Dec 2026) and typeset by hand. It is not taken from any brand.
 
 ## The system
 
@@ -11,8 +13,8 @@ Hand-coloured scientific plates in the spirit of 17th–19th-century copperplate
 | **Mark** | `mark.png` (1024²), `mark-512.png`, `favicon-64.png` | A scallop shell whose ribs are the pigments of the palette. Used for the avatar, favicon and small sizes. |
 | **Lockup** | `wordmark.png` (860×260), `mark-transparent.png` | Mark + BOTTICELLI in Cinzel over the vermilion rule. Used for headers, slides and docs covers. The wordmark is typeset, never generated. |
 | **Emblem** | `emblem.jpg` | The rich version: each rib is a picture strip with an engraved vignette, the many references that make one whole. Used for the wiki home and docs covers. |
-| **Banner** | `banner.jpg` | *Sectio Referentiarum*: a mountain made of stacked picture cards. Templates and reposts crumble at the bottom, selected images and palettes are the middle strata, and a seam of gold sits at the summit. That is the product: dig through the noise, keep the gold. |
-| **Social preview** | `social-preview.jpg` (1280×640) | Repository social card. Set it in GitHub → Settings → Social preview. |
+| **Banner** | `banner.jpg` | *Caelum Botticellianum*: a Renaissance star chart over which the myth plays out. A figure rises on the scallop shell (the mark), the west wind blows her in, the three Graces dance and Hermes, the messenger, carries her out. Read as the product: from the whole sky of images, the one worth keeping arrives and is delivered to you. The title is typeset in the ribbon. |
+| **Social preview** | `social-preview.jpg` (1280×640) | A title page: the wordmark on paper at the left, the star-chart plate at the right. Set it in GitHub → Settings → Social preview. |
 | **Plates** | `assets/plates/tab-*.jpg`, `roadmap.jpg` | Naturalist specimen plates, one per guide (TAB. I Architectura, II Cribrum, III Resilientia, IV Thesaurus) plus the Charta Itineris roadmap. The art carries only numerals; the caption and legend are typeset in Cinzel underneath. |
 
 ## Palette — *Pigmenta*
@@ -41,7 +43,7 @@ Use one or two saturated pigments per piece. Paper and sepia carry everything el
 ## Rules
 
 - Generated art carries **no generated lettering**: words are always typeset afterwards, so they stay crisp and correct.
-- No anachronisms in the plates (no phones, screens or UI). The product appears as its metaphor: strata, orbits, specimens.
+- No anachronisms in the plates (no phones, screens or UI). The product appears as its metaphor: myth, star charts, specimens.
 - The moodboard HTML (M3b) and the wiki inherit Charta, Sepia and the one-red-rule accent.
 
 ## Files
@@ -50,4 +52,4 @@ All assets live in `docs/assets/brand/` and `docs/assets/plates/`. They are kept
 
 ## Process
 
-Art is generated with the OpenAI Images API (`gpt-image-2.5`, medium quality), using a shared style prompt: copperplate engraving, hand-tinted watercolour, aged laid paper, no lettering. Text is composited with ImageMagick and Cinzel. The approved system is B1 + C2 + C1, chosen on 2026-12-02.
+Art is generated with the OpenAI Images API (`gpt-image-2.5`, medium quality), using a shared style prompt: copperplate engraving, hand-tinted watercolour, aged laid paper, no lettering. Text is composited with ImageMagick and Cinzel. The approved system is C2 (mark) + C1 (plates) + the star chart with Greek figures (banner), chosen on 2026-12-02. The first banner, a geological section of a mountain of picture cards, was replaced at the owner's request; it remains in git history.

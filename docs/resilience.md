@@ -108,7 +108,7 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 | Silence between body chunks | The same value. A long download is fine while bytes keep arriving |
 | Failure | A `NetworkError` that names the host. It mentions `BOTTICELLI_PROXY` when no proxy is set |
 
-`BOTTICELLI_TIMEOUT_MS` must be a positive number. Anything else uses the default.
+Set `BOTTICELLI_TIMEOUT_MS` to a positive number. Zero or a non-number falls back to the default; a negative value is not rejected today.
 
 ## Hunter and health (planned, M4)
 

@@ -19,7 +19,7 @@ botticelli is a visual reference engine for AI agents, delivered as an MCP serve
 | Find where saved images go, and how moodboards work | [Library and moodboards](../library-and-moodboards.md) |
 | Know why it keeps working when Pinterest changes | [Resilience](../resilience.md) |
 | Tune it | [Configuration](../configuration.md) |
-| Use your own Pinterest login | [Login](../login.md) |
+| Use your own Pinterest login (planned, M5) | [Login](../login.md) |
 | Check what is sent where | [Privacy and terms](../privacy-and-terms.md) |
 | Look up a word | [Glossary](../glossary.md) |
 | Contribute | [Contributing](../../CONTRIBUTING.md) |
