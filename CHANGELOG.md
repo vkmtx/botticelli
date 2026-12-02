@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to botticelli are recorded here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow [Semantic Versioning](https://semver.org/). Nothing has been released yet.
+
+## [Unreleased]
+
+### Added
+
+- **M0, foundation.** TypeScript and ESM toolchain, vitest, CI on Node 22 and 24, `CONTEXT.md`, ADRs 0001 to 0004, the domain types in `src/core/` (`Ref`, `Page`, `Capabilities`, the error classes) and the `Source` interface.
+- **M1, Pinterest adapter** (#1). Transport with timeout, retries and proxy support. Anonymous session. Endpoint registry with ordered Candidates, failover and persisted promotion. Shape-based pin extraction. `search`, `related`, `collection` and `get`. `pin.it` short links. Opaque cursors. Image and video download from `*.pinimg.com` with size limits.
+- **M2, pipeline** (#2). Filters with a default list of blocked shop and stock domains, dedupe by 64-bit dhash (Reposts within 6 bits), palette by k-means in L\*a\*b\*, palette merging, ranking, and a numbered contact sheet. Image decode, resize and encode in pure JS.
+- **M3a, Library and cache** (#3). Library store with a JSON Sidecar per image and `index.json`, board slugs, path confinement with symlink checks, exclusive file creation and atomic index writes. Disk cache with TTLs, a size cap and restricted permissions.
+- **M9, visual identity** (#10). Mark, wordmark, emblem, banner, social preview and the Pigmenta palette.
+- **M8, documentation** (#9). Guides in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, code owners, roadmap and glossary.
+
+### Not yet built
+
+- The MCP server and its tools (M3b, #4).
+- The Hunter and `health` (M4, #5).
+- Optional Pinterest login (M5, #6).
+- The Are.na adapter (M6, #7).
+- The npm release (M7, #8).
+
+[Unreleased]: https://github.com/vkmtx/botticelli/commits/dev
