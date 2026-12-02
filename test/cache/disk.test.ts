@@ -163,6 +163,43 @@ describe('prune', () => {
   });
 });
 
+describe('minor hardening', () => {
+  it('a non-finite TTL does not store a broken entry', async () => {
+    const cache = createDiskCache({ dir, now });
+    await cache.setJson('ns', 'forever', 'v', Number.POSITIVE_INFINITY);
+    clock += 10 * 365 * 24 * 3600 * 1000;
+    expect(await cache.getJson('ns', 'forever')).toBe('v');
+    await cache.setJson('ns', 'never', 'v', Number.NEGATIVE_INFINITY);
+    expect(await cache.getJson('ns', 'never')).toBeUndefined();
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    await cache.setJson('ns', 'nan', 'v', Number.NaN);
+    expect(await cache.getJson('ns', 'nan')).toBeUndefined();
+  });
+
+  it('prune removes orphaned temp files but leaves fresh ones', async () => {
+    const cache = createDiskCache({ dir, now });
+    await cache.setBytes('ns', 'k', new Uint8Array(1), 1000);
+    const orphan = path.join(dir, 'ns', 'abc.json.deadbeef.tmp');
+    const fresh = path.join(dir, 'ns', 'def.json.cafebabe.tmp');
+    await writeFile(orphan, 'x');
+    await writeFile(fresh, 'x');
+    const old = Date.now() / 1000 - 3600;
+    await utimes(orphan, old, old);
+    await cache.prune();
+    expect(await filesIn('ns')).toContain(path.basename(fresh));
+    expect(await filesIn('ns')).not.toContain(path.basename(orphan));
+  });
+
+  it.skipIf(process.platform === 'win32')('entries are private to the user', async () => {
+    const cache = createDiskCache({ dir: path.join(dir, 'private'), now });
+    await cache.setJson('ns', 'k', 1, 1000);
+    const nsDir = path.join(dir, 'private', 'ns');
+    expect((await stat(nsDir)).mode & 0o077).toBe(0);
+    const [file] = await readdir(nsDir);
+    expect((await stat(path.join(nsDir, file!))).mode & 0o077).toBe(0);
+  });
+});
+
 describe('failure tolerance', () => {
   it('acts as a miss and logs to stderr instead of throwing on I/O errors', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);

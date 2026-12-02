@@ -189,6 +189,77 @@ describe('saveRef confinement', () => {
   });
 });
 
+describe('hostile library contents', () => {
+  const secretSidecar = { ref: { source: 'x', key: 'leak' }, file: 's', mimeType: 'image/png', bytes: 1, savedAt: 'now', imageUrl: 'u' };
+
+  async function plantIndex(files: string[]) {
+    await saveRef({ root, board: 'b', ref: makeRef('real'), image: makeImage() });
+    const indexFile = path.join(root, 'index.json');
+    const index = await readJson(indexFile);
+    index.boards.b.files.push(...files);
+    await writeFile(indexFile, JSON.stringify(index));
+  }
+
+  it('listBoard never reads a sidecar outside the library through a traversal entry', async () => {
+    await writeFile(path.join(tmp, 'secret.json'), JSON.stringify(secretSidecar));
+    await plantIndex(['../../secret', '/nope/../../secret', 'sub/../../../secret']);
+    const list = await listBoard(root, 'b');
+    expect(list.map((s) => s.ref.key)).toEqual(['real']);
+  });
+
+  it('listBoard skips an entry whose sidecar is a symlink out of the library', async () => {
+    await writeFile(path.join(tmp, 'secret.json'), JSON.stringify(secretSidecar));
+    await plantIndex(['link']);
+    await symlink(path.join(tmp, 'secret.json'), path.join(root, 'b', 'link.json'));
+    const list = await listBoard(root, 'b');
+    expect(list.map((s) => s.ref.key)).toEqual(['real']);
+  });
+
+  it('the duplicate check does not trust a planted traversal entry either', async () => {
+    await writeFile(path.join(tmp, 'secret.json'), JSON.stringify(secretSidecar));
+    await plantIndex(['../../secret']);
+    const saved = await saveRef({ root, board: 'b', ref: makeRef('leak', { source: 'x' }), image: makeImage() });
+    expect(path.dirname(saved.path)).toBe(path.join(root, 'b'));
+    expect(path.basename(saved.path)).toMatch(/^\d+_leak\.jpg$/);
+  });
+
+  it('a dangling symlink on the sidecar name does not make saveRef write outside the library', async () => {
+    const outsideFile = path.join(tmp, 'outside.txt');
+    const boardDir = path.join(root, 'b');
+    await mkdir(boardDir, { recursive: true });
+    await symlink(outsideFile, path.join(boardDir, '01_k1.png.json'));
+    const saved = await saveRef({
+      root,
+      board: 'b',
+      ref: makeRef('k1'),
+      image: makeImage({ mimeType: 'image/png' }),
+    });
+    expect(path.basename(saved.path)).toBe('01_k1-2.png');
+    await expect(readFile(outsideFile)).rejects.toThrow();
+    expect((await readJson(saved.sidecarPath)).file).toBe('01_k1-2.png');
+    // The image saved under the contested name was rolled back.
+    expect(await readdir(boardDir)).not.toContain('01_k1.png');
+  });
+});
+
+describe('board names that collide with Object.prototype', () => {
+  it.each(['Constructor', '__proto__', 'toString', 'hasOwnProperty'])('saves and lists a board named %s', async (name) => {
+    const a = await saveRef({ root, board: name, ref: makeRef('a'), image: makeImage() });
+    const b = await saveRef({ root, board: name, ref: makeRef('b'), image: makeImage() });
+    expect(path.basename(b.path)).toBe('02_b.jpg');
+    expect((await listBoard(root, name)).map((s) => s.ref.key)).toEqual(['a', 'b']);
+    const again = await saveRef({ root, board: name, ref: makeRef('a'), image: makeImage() });
+    expect(again).toEqual(a);
+    expect((await listBoards(root)).map((e) => e.files)).toEqual([['01_a.jpg', '02_b.jpg']]);
+    const onDisk = JSON.parse(await readFile(path.join(root, 'index.json'), 'utf8'));
+    expect(Object.keys(onDisk.boards)).toHaveLength(1);
+  });
+
+  it('an unknown board named like a prototype member lists as empty', async () => {
+    expect(await listBoard(root, 'constructor')).toEqual([]);
+  });
+});
+
 describe('index.json', () => {
   it('stays consistent across several saves and boards', async () => {
     await saveRef({ root, board: 'Moody Rooms', ref: makeRef('a'), image: makeImage() });

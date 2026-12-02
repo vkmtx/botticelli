@@ -25,6 +25,7 @@ export interface DiskCache {
 
 const DEFAULT_MAX_BYTES = 200 * 1024 * 1024;
 const PRUNE_EVERY_MS = 60_000;
+const ORPHAN_TMP_MS = 60_000;
 const HEADER_BYTES = 8;
 const NAMESPACE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -55,8 +56,8 @@ export function createDiskCache(opts: DiskCacheOptions = {}): DiskCache {
   async function write(file: string, data: string | Uint8Array): Promise<void> {
     const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
     try {
-      await mkdir(path.dirname(file), { recursive: true });
-      await writeFile(tmp, data);
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(tmp, data, { mode: 0o600 });
       await rename(tmp, file);
     } catch (err) {
       await rm(tmp, { force: true }).catch(() => undefined);
@@ -90,8 +91,14 @@ export function createDiskCache(opts: DiskCacheOptions = {}): DiskCache {
       for (const ns of namespaces) {
         if (!ns.isDirectory()) continue;
         for (const name of await readdir(path.join(dir, ns.name))) {
-          if (!name.endsWith('.json') && !name.endsWith('.bin')) continue;
           const file = path.join(dir, ns.name, name);
+          if (name.endsWith('.tmp')) {
+            // A write that died half way: leave fresh ones (maybe in flight), drop old ones.
+            const s = await stat(file).catch(() => undefined);
+            if (s?.isFile() && Date.now() - s.mtimeMs > ORPHAN_TMP_MS) await rm(file, { force: true });
+            continue;
+          }
+          if (!name.endsWith('.json') && !name.endsWith('.bin')) continue;
           try {
             const s = await stat(file);
             if (s.isFile()) files.push({ file, size: s.size, mtimeMs: s.mtimeMs });
@@ -129,9 +136,12 @@ export function createDiskCache(opts: DiskCacheOptions = {}): DiskCache {
       const raw = await read(file);
       if (!raw) return undefined;
       try {
-        const entry = JSON.parse(raw.toString('utf8')) as { expiresAt?: unknown; value?: unknown } | null;
-        if (!entry || typeof entry.expiresAt !== 'number' || !('value' in entry)) throw new Error('bad shape');
-        if (now() >= entry.expiresAt) {
+        const entry = JSON.parse(raw.toString('utf8')) as { expiresAt?: number | null; value?: unknown } | null;
+        // `null` is how JSON spells an infinite expiry: the entry never expires.
+        if (!entry || (entry.expiresAt !== null && typeof entry.expiresAt !== 'number') || !('value' in entry)) {
+          throw new Error('bad shape');
+        }
+        if (entry.expiresAt !== null && now() >= entry.expiresAt) {
           await drop(file);
           return undefined;
         }
@@ -145,8 +155,11 @@ export function createDiskCache(opts: DiskCacheOptions = {}): DiskCache {
     async setJson(ns, key, value, ttlMs) {
       const file = entryPath(ns, key, 'json');
       try {
-        const text = JSON.stringify({ expiresAt: now() + ttlMs, value });
-        await write(file, text);
+        const expiresAt = now() + ttlMs;
+        if (Number.isNaN(expiresAt)) throw new Error(`invalid ttl ${ttlMs}`);
+        // JSON has no Infinity: +Infinity is stored as null (never expires), -Infinity as 0.
+        const stored = Number.isFinite(expiresAt) ? expiresAt : expiresAt > 0 ? null : 0;
+        await write(file, JSON.stringify({ expiresAt: stored, value }));
       } catch (err) {
         log(`cannot write ${file}`, err);
         return;

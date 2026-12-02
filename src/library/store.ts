@@ -82,7 +82,7 @@ async function readIndex(root: string): Promise<LibraryIndex> {
   try {
     text = await readFile(indexPath(root), 'utf8');
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, boards: {} };
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, boards: cleanBoards({}) };
     throw err;
   }
   let parsed: unknown;
@@ -92,10 +92,24 @@ async function readIndex(root: string): Promise<LibraryIndex> {
     throw new Error(`${indexPath(root)} is not valid JSON; fix or delete it before saving more refs`);
   }
   const boards = (parsed as Partial<LibraryIndex> | null)?.boards;
-  if (!boards || typeof boards !== 'object') {
+  if (!boards || typeof boards !== 'object' || Array.isArray(boards)) {
     throw new Error(`${indexPath(root)} has an unexpected shape; fix or delete it before saving more refs`);
   }
-  return { version: 1, boards };
+  return { version: 1, boards: cleanBoards(boards) };
+}
+
+/**
+ * Null-prototype map, so a board slug like `constructor` or `__proto__` is an ordinary key.
+ * Entries with an unexpected shape are dropped; non-string file names are ignored.
+ */
+function cleanBoards(raw: object): LibraryIndex['boards'] {
+  const boards: LibraryIndex['boards'] = Object.create(null);
+  for (const [slug, entry] of Object.entries(raw)) {
+    const { name, files } = (entry ?? {}) as { name?: unknown; files?: unknown };
+    if (typeof name !== 'string' || !Array.isArray(files)) continue;
+    boards[slug] = { name, files: files.filter((f): f is string => typeof f === 'string') };
+  }
+  return boards;
 }
 
 async function writeIndexAtomic(root: string, index: LibraryIndex): Promise<void> {
@@ -110,9 +124,16 @@ async function writeIndexAtomic(root: string, index: LibraryIndex): Promise<void
   }
 }
 
-async function readSidecar(boardDir: string, file: string): Promise<Sidecar | undefined> {
+/**
+ * index.json is plain data a user or another tool may edit, so a listed file name is never
+ * trusted: it must be a bare name, and its sidecar must resolve (symlinks included) inside
+ * the Library. Anything else is skipped.
+ */
+async function readSidecar(root: string, boardDir: string, file: string): Promise<Sidecar | undefined> {
+  if (!file || file === '.' || file === '..' || file !== path.basename(file) || file.includes('\\')) return undefined;
   try {
-    return JSON.parse(await readFile(path.join(boardDir, `${file}.json`), 'utf8')) as Sidecar;
+    const sidecarPath = assertInside(root, path.join(boardDir, `${file}.json`));
+    return JSON.parse(await readFile(sidecarPath, 'utf8')) as Sidecar;
   } catch {
     return undefined;
   }
@@ -160,8 +181,8 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
     const entry = (index.boards[slug] ??= { name: board, files: [] });
 
     for (const file of entry.files) {
-      const sidecar = await readSidecar(boardDir, file);
-      if (sidecar?.ref.source === ref.source && sidecar.ref.key === ref.key) {
+      const sidecar = await readSidecar(root, boardDir, file);
+      if (sidecar?.ref?.source === ref.source && sidecar.ref.key === ref.key) {
         return { path: path.join(boardDir, file), sidecarPath: path.join(boardDir, `${file}.json`), bytes: sidecar.bytes };
       }
     }
@@ -177,31 +198,39 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
     const last = Math.max(0, ...entry.files.map((f) => Number(/^(\d+)_/.exec(f)?.[1] ?? 0)));
     const base = `${String(last + 1).padStart(2, '0')}_${safeKey(ref.key)}`;
 
+    // Both files are created exclusively (O_EXCL never follows a symlink), so a planted file or
+    // dangling symlink on either name only moves us on to the next suffix.
     let file = '';
+    let filePath = '';
+    let sidecarPath = '';
+    let sidecar!: Sidecar;
     for (let n = 1; ; n++) {
       file = `${base}${n === 1 ? '' : `-${n}`}.${ext}`;
-      const sidecarTaken = await readFile(path.join(boardDir, `${file}.json`)).then(
-        () => true,
-        () => false
-      );
-      if (sidecarTaken) continue;
-      if (await createExclusive(path.join(boardDir, file), image.bytes)) break;
+      filePath = path.join(boardDir, file);
+      sidecarPath = `${filePath}.json`;
+      sidecar = {
+        ref,
+        file,
+        mimeType: image.mimeType,
+        bytes: image.bytes.byteLength,
+        savedAt: new Date().toISOString(),
+        ...(extra?.palette ? { palette: extra.palette } : {}),
+        ...(extra?.dhash ? { dhash: extra.dhash } : {}),
+        imageUrl: image.url,
+      };
+      if (!(await createExclusive(filePath, image.bytes))) continue;
+      let sidecarCreated = false;
+      try {
+        sidecarCreated = await createExclusive(sidecarPath, `${JSON.stringify(sidecar, null, 2)}\n`);
+      } catch (err) {
+        await rm(filePath, { force: true });
+        throw err;
+      }
+      if (sidecarCreated) break;
+      await rm(filePath, { force: true });
     }
 
-    const filePath = path.join(boardDir, file);
-    const sidecarPath = `${filePath}.json`;
-    const sidecar: Sidecar = {
-      ref,
-      file,
-      mimeType: image.mimeType,
-      bytes: image.bytes.byteLength,
-      savedAt: new Date().toISOString(),
-      ...(extra?.palette ? { palette: extra.palette } : {}),
-      ...(extra?.dhash ? { dhash: extra.dhash } : {}),
-      imageUrl: image.url,
-    };
     try {
-      await writeFile(sidecarPath, `${JSON.stringify(sidecar, null, 2)}\n`);
       entry.files.push(file);
       await writeIndexAtomic(root, index);
     } catch (err) {
@@ -222,7 +251,7 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
   if (!entry) return [];
   const sidecars: Sidecar[] = [];
   for (const file of entry.files) {
-    const sidecar = await readSidecar(boardDir, file);
+    const sidecar = await readSidecar(root, boardDir, file);
     if (sidecar) sidecars.push(sidecar);
   }
   return sidecars;
