@@ -15,6 +15,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Check the tag matches package.json
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version ($expected)" >&2
+            exit 1
+          fi
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
