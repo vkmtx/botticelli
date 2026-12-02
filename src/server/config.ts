@@ -1,0 +1,69 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { z } from 'zod';
+import { libraryRoot } from '../library/paths.js';
+
+export const CONFIG_FILE = 'botticelli.config.json';
+
+const FiltersSchema = z
+  .object({
+    minWidth: z.number().int().positive().optional(),
+    orientation: z.enum(['any', 'portrait', 'landscape', 'square']).optional(),
+    excludeLowRes: z.boolean().optional(),
+    media: z.enum(['any', 'image', 'video']).optional(),
+    blockDomains: z.array(z.string()).optional(),
+  })
+  .strict();
+
+const SearchSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(24),
+  })
+  .strict();
+
+/** `botticelli.config.json`: strict at every level, so a stray key (a cookie, a token) is an error. */
+export const ConfigSchema = z
+  .object({
+    library: z.string().min(1).optional(),
+    filters: FiltersSchema.default({}),
+    search: SearchSchema.default({ limit: 24 }),
+  })
+  .strict();
+
+export type BotticelliConfig = z.infer<typeof ConfigSchema>;
+
+function fail(detail: string): never {
+  throw new Error(`${CONFIG_FILE}: ${detail}`);
+}
+
+/**
+ * Reads `<cwd>/botticelli.config.json` (missing → all defaults) and resolves the Library root.
+ * Errors name the file and the dotted path of the first bad key; values are never echoed.
+ */
+export async function loadConfig(cwd: string): Promise<{ config: BotticelliConfig; root: string }> {
+  let text: string | undefined;
+  try {
+    text = await readFile(path.join(cwd, CONFIG_FILE), 'utf8');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') fail(`cannot read (${code ?? 'unknown error'})`);
+  }
+
+  let raw: unknown = {};
+  if (text !== undefined) {
+    try {
+      raw = JSON.parse(text);
+    } catch (err) {
+      fail(`invalid JSON: ${(err as Error).message}`);
+    }
+  }
+
+  const parsed = ConfigSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const where = issue && issue.path.length ? issue.path.map(String).join('.') : '(root)';
+    fail(`${where}: ${issue?.message ?? 'invalid'}`);
+  }
+  const config = parsed.data;
+  return { config, root: libraryRoot({ cwd, configured: config.library }) };
+}
