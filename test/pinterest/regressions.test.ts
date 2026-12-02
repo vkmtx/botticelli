@@ -77,6 +77,20 @@ describe('paging', () => {
     expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(1);
   });
 
+  // A
+  it.each(['video', 'image'] as const)('the early -end- re-read ignores a feed that ends normally under media: %s', async (media) => {
+    const video = (n: number) =>
+      pin(String(n), { videos: { video_list: { V_720P: { url: `https://v1.pinimg.com/videos/mc/720p/a/b/c/${n}.mp4` } } } });
+    const pins = Array.from({ length: 20 }, (_, i) => (i < 2 ? video(i + 1) : pin(String(i + 1))));
+    const f = fake({
+      BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 20 }))],
+      BoardFeedResource: [json(rr(pins, '-end-'))],
+    });
+    const page = await f.src.collection!('https://www.pinterest.com/u/b/', { limit: 25, media });
+    expect(page.refs).toHaveLength(media === 'video' ? 2 : 18);
+    expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(1);
+  });
+
   it('the early -end- re-read does not happen on a call with a cursor', async () => {
     const f = fake({
       BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 50 }))],
@@ -141,6 +155,21 @@ describe('extraction', () => {
     );
   });
 
+  // B
+  it('tags keep their punctuation and leave no fragments behind', () => {
+    expect(one({ description: 'Love this #ui, #ux, #web, #app, #design, #mobile' }).description).toBe(
+      'Love this #ui, #ux, #web, #app, #design,'
+    );
+    expect(one({ description: '#mid-century #boho #ux #app #web #mobile Living room' }).description).toBe(
+      'Living room #mid-century #boho #ux #app #web'
+    );
+  });
+
+  it('a # inside a word is not a tag', () => {
+    expect(one({ description: 'C# and F# #a #b #c #d #e' }).description).toBe('C# and F# #a #b #c #d #e');
+    expect(one({ description: 'C# F# #a #b #c #d #e #f' }).description).toBe('C# F# #a #b #c #d #e');
+  });
+
   it('five tags or fewer stay where they are', () => {
     expect(one({ description: '#ui Calm #ux dashboard #app #web #mobile' }).description).toBe('#ui Calm #ux dashboard #app #web #mobile');
     expect(one({ description: 'Calm dashboard #ui #ux' }).description).toBe('Calm dashboard #ui #ux');
@@ -194,6 +223,17 @@ describe('extraction', () => {
     const page = await f.src.collection!('u/b');
     expect(page.collection.name).toBe(`${'n'.repeat(279)}…`);
     expect(page.refs[0]!.collection?.name).toBe(`${'n'.repeat(279)}…`);
+  });
+});
+
+describe('collection description', () => {
+  // C
+  it('is capped at 280 characters with an ellipsis', async () => {
+    const f = fake({
+      BoardResource: [json(rr({ id: '9', name: 'B', description: 'd'.repeat(500) }))],
+      BoardFeedResource: [json(rr([pin('1')], '-end-'))],
+    });
+    expect((await f.src.collection!('u/b')).collection.description).toBe(`${'d'.repeat(279)}…`);
   });
 });
 

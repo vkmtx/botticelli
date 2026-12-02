@@ -377,8 +377,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
         const replay = skip < refs.length && fresh === 0;
         // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
+        // (fresh counts filtered refs only, so a media filter cannot tell the feed's own size)
         const early =
           !w.opts.cursor &&
+          media === 'any' &&
           !reply.next &&
           w.expected !== undefined &&
           out.length + fresh < Math.min(limit, EARLY_END_SHARE * w.expected);
@@ -540,7 +542,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const data = (reply.body as { resource_response: { data: Record<string, unknown> } }).resource_response.data;
       const info: CollectionPage['collection'] = { url: `${ORIGIN}${board.path}` };
       const name = clip(tidy(data.name), CAPS.name);
-      const description = tidy(data.description);
+      const description = clip(tidy(data.description), CAPS.collectionDescription);
       const owner = isObj(data.owner) ? tidy(data.owner.username) : undefined;
       const count = typeof data.pin_count === 'number' ? data.pin_count : undefined;
       if (name) info.name = name;

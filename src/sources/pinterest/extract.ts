@@ -28,7 +28,7 @@ const positive = (v: unknown): number | undefined => {
 };
 
 /** Field length caps; a longer text is cut so that it, ellipsis included, fits the cap. */
-export const CAPS = { title: 140, description: 160, altText: 200, name: 280 };
+export const CAPS = { title: 140, description: 160, altText: 200, name: 280, collectionDescription: 280 };
 /** A pin looked up by id keeps a longer description (docs/tools.md: up to 2000 characters). */
 const LOOKUP_DESCRIPTION_CAP = 2000;
 
@@ -83,7 +83,7 @@ function bestPicture(images: unknown): Picture | undefined {
  * out, keep the prose and put the first few tags after it.
  */
 function trimTagWall(text: string): string {
-  const tag = /(?<=^|\s)#[\p{L}\p{N}_]+/gu;
+  const tag = /(?<=^|\s)#[^\s#]+/g; // a `#` that starts the text or follows a space, then everything up to the next space or `#`
   const tags = text.match(tag) ?? [];
   if (tags.length <= KEPT_TAGS) return text;
   const prose = text.replace(tag, ' ').replace(/\s+/g, ' ').trim();
