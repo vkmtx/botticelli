@@ -23,6 +23,25 @@ describe('loadConfig — third-party input', () => {
     expect(root).toBe(path.resolve(cwd, '../elsewhere'));
   });
 
+  it('reports invalid JSON by position only, never quoting the file', async () => {
+    await writeConfig('{"cookie": _pinterest_sess=SECRETVALUE123}');
+    const err = await loadConfig(cwd).then(
+      () => undefined,
+      (e: Error) => e
+    );
+    expect(err?.message).toMatch(/invalid JSON/);
+    expect(err?.message).not.toMatch(/SECRET|_pinterest/);
+  });
+
+  it('points at the line and column of a syntax error', async () => {
+    await writeConfig('{\n  "library": "x",\n}');
+    const err = await loadConfig(cwd).then(
+      () => undefined,
+      (e: Error) => e
+    );
+    expect(err?.message).toBe(`${CONFIG_FILE}: invalid JSON at line 3, column 1`);
+  });
+
   it('rejects an unknown top-level key and names it', async () => {
     await writeConfig(JSON.stringify({ cookie: 'x' }));
     await expect(loadConfig(cwd)).rejects.toThrow(/botticelli\.config\.json: .*cookie/);

@@ -37,6 +37,17 @@ function fail(detail: string): never {
 }
 
 /**
+ * ` at line L, column C` from the `position N` of a JSON.parse error, or '' when the engine gives
+ * none. The rest of its message is dropped: on recent Node it quotes the file around the error.
+ */
+function jsonPosition(text: string, err: unknown): string {
+  const position = /\bposition (\d+)/.exec(err instanceof Error ? err.message : '')?.[1];
+  if (position === undefined) return '';
+  const before = text.slice(0, Number(position)).split('\n');
+  return ` at line ${before.length}, column ${(before.at(-1)?.length ?? 0) + 1}`;
+}
+
+/**
  * Reads `<cwd>/botticelli.config.json` (missing → all defaults) and resolves the Library root.
  * Errors name the file and the dotted path of the first bad key; values are never echoed.
  */
@@ -54,14 +65,14 @@ export async function loadConfig(cwd: string): Promise<{ config: BotticelliConfi
     try {
       raw = JSON.parse(text);
     } catch (err) {
-      fail(`invalid JSON: ${(err as Error).message}`);
+      fail(`invalid JSON${jsonPosition(text, err)}`);
     }
   }
 
   const parsed = ConfigSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const where = issue && issue.path.length ? issue.path.map(String).join('.') : '(root)';
+    const where = issue?.path.length ? issue.path.map(String).join('.') : '(root)';
     fail(`${where}: ${issue?.message ?? 'invalid'}`);
   }
   const config = parsed.data;
