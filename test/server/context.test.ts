@@ -1,0 +1,194 @@
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { CapabilityError, RefusedError } from '../../src/core/errors.js';
+import {
+  cachedSearch,
+  prepare,
+  requireCapability,
+  resolveRef,
+  SEARCH_TTL_MS,
+  sourceFor,
+  thumbnail,
+  THUMB_TTL_MS,
+  toolError,
+  toolResult,
+} from '../../src/server/context.js';
+import { cleanup, connect, fakeSource, makeCtx, makeRef } from './helpers.js';
+
+afterEach(cleanup);
+
+describe('third-party input', () => {
+  it('turns an off-CDN URL into an image Ref that the Source refuses to fetch', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    const ref = await resolveRef(ctx, '  https://evil.example/x.jpg ');
+    expect(ref).toEqual({
+      source: 'pinterest',
+      key: createHash('sha256').update('https://evil.example/x.jpg').digest('hex').slice(0, 16),
+      imageUrl: 'https://evil.example/x.jpg',
+    });
+    await expect(thumbnail(ctx, ref, 'thumb')).rejects.toBeInstanceOf(RefusedError);
+    expect(source.calls.fetchImage).toEqual([]);
+  });
+
+  it('registers a stable Handle for a Ref resolved from a string', async () => {
+    const ctx = await makeCtx({ sources: [fakeSource([makeRef('a')])] });
+    const ref = await resolveRef(ctx, 'https://evil.example/x.jpg');
+    expect(ctx.handles.resolve(ctx.handles.stableFor(ref))).toEqual(ref);
+  });
+
+  it('never runs a Handle-shaped string as anything but text', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    const ref = await resolveRef(ctx, '#1; rm -rf /');
+    expect(source.calls.get).toEqual(['#1; rm -rf /']);
+    expect(ref.imageUrl).toBe('#1; rm -rf /');
+  });
+
+  it('refuses an unknown Handle', async () => {
+    const ctx = await makeCtx();
+    await expect(resolveRef(ctx, '#3')).rejects.toBeInstanceOf(RefusedError);
+    await expect(resolveRef(ctx, 'p:ffff')).rejects.toBeInstanceOf(RefusedError);
+  });
+
+  it('toolError keeps the message and drops the cause, stack and headers', () => {
+    const err = new Error('pinterest answered 403', { cause: { headers: 'Cookie: secret' } });
+    (err as Error & { headers?: string }).headers = 'Cookie: secret';
+    const result = toolError(err);
+    const text = JSON.stringify(result);
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([{ type: 'text', text: 'pinterest answered 403' }]);
+    expect(text).not.toContain('secret');
+    expect(text).not.toMatch(/\bat \S+:\d+/);
+  });
+
+  it('toolError of a non-Error does not echo the value', () => {
+    const result = toolError({ cookie: 'secret' });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+});
+
+describe('cache', () => {
+  it('cachedSearch hits the Source once for the same args and again after 24 h', async () => {
+    let clock = 1_000_000;
+    const source = fakeSource([makeRef('a'), makeRef('b')]);
+    const ctx = await makeCtx({ sources: [source], now: () => clock });
+    const first = await cachedSearch(ctx, source, 'poster', { limit: 2 });
+    const second = await cachedSearch(ctx, source, 'poster', { limit: 2 });
+    expect(source.calls.search).toHaveLength(1);
+    expect(second).toEqual(first);
+    expect(first.refs.map((r) => r.key)).toEqual(['a', 'b']);
+
+    await cachedSearch(ctx, source, 'poster', { limit: 2, media: 'image' });
+    expect(source.calls.search).toHaveLength(2);
+
+    clock += SEARCH_TTL_MS + 1;
+    await cachedSearch(ctx, source, 'poster', { limit: 2 });
+    expect(source.calls.search).toHaveLength(3);
+  });
+
+  it('cachedSearch refuses a Source whose search Capability is off', async () => {
+    const source = fakeSource([], { capabilities: { search: false } });
+    const ctx = await makeCtx({ sources: [source] });
+    await expect(cachedSearch(ctx, source, 'x', { limit: 1 })).rejects.toBeInstanceOf(CapabilityError);
+  });
+
+  it('thumbnail fetches once and sniffs the mimeType on a hit', async () => {
+    const ref = makeRef('a');
+    const source = fakeSource([ref]);
+    const ctx = await makeCtx({ sources: [source] });
+    const a = await thumbnail(ctx, ref, 'thumb');
+    const b = await thumbnail(ctx, ref, 'thumb');
+    expect(source.calls.fetchImage).toEqual([{ url: ref.imageUrl, size: 'thumb' }]);
+    expect(b.mimeType).toBe('image/png');
+    expect(b.bytes).toEqual(a.bytes);
+    await thumbnail(ctx, ref, 'medium');
+    expect(source.calls.fetchImage).toHaveLength(2);
+  });
+
+  it('uses the planned TTLs', () => {
+    expect(SEARCH_TTL_MS).toBe(24 * 60 * 60 * 1000);
+    expect(THUMB_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000);
+  });
+});
+
+describe('sources and capabilities', () => {
+  it('sourceFor refuses an unknown Source', async () => {
+    const ctx = await makeCtx();
+    expect(sourceFor(ctx, 'pinterest').id).toBe('pinterest');
+    expect(() => sourceFor(ctx, 'arena')).toThrow(RefusedError);
+  });
+
+  it('requireCapability names the Source when the Capability is off or the method is absent', () => {
+    const off = fakeSource([], { capabilities: { related: false } });
+    expect(() => requireCapability(off, 'related')).toThrow(CapabilityError);
+    expect(() => requireCapability(off, 'related')).toThrow(/pinterest/);
+    const absent = fakeSource([], { omit: ['collection'] });
+    expect(() => requireCapability(absent, 'collection')).toThrow(CapabilityError);
+    expect(() => requireCapability(fakeSource([]), 'get')).not.toThrow();
+  });
+});
+
+describe('prepare', () => {
+  it('adds dhash and palette, keeps pixels and reports failed thumbnails', async () => {
+    const good = [makeRef('a'), makeRef('b'), makeRef('c')];
+    const bad = makeRef('x', { imageUrl: 'https://evil.example/x.jpg' });
+    const source = fakeSource([...good, bad]);
+    const ctx = await makeCtx({ sources: [source] });
+    const out = await prepare(ctx, [good[0]!, bad, good[1]!, good[2]!]);
+    expect(out.refs.map((r) => r.key)).toEqual(['a', 'b', 'c']);
+    for (const r of out.refs) {
+      expect(r.dhash).toMatch(/^[0-9a-f]{16}$/);
+      expect(r.palette!.length).toBeGreaterThan(0);
+      expect(out.pixels.get(r.key)?.width).toBeGreaterThan(0);
+    }
+    expect(out.failed).toHaveLength(1);
+    expect(out.failed[0]!.ref.key).toBe('x');
+    expect(out.failed[0]!.reason).toMatch(/^thumbnail: /);
+  });
+
+  it('keeps at most 6 thumbnail fetches in flight', async () => {
+    const refs = Array.from({ length: 20 }, (_, i) => makeRef(`k${i}`));
+    const source = fakeSource(refs);
+    const inner = source.fetchImage.bind(source);
+    let inFlight = 0;
+    let peak = 0;
+    source.fetchImage = async (url, size) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      try {
+        return await inner(url, size);
+      } finally {
+        inFlight--;
+      }
+    };
+    const ctx = await makeCtx({ sources: [source] });
+    const out = await prepare(ctx, refs);
+    expect(out.refs).toHaveLength(20);
+    expect(peak).toBeLessThanOrEqual(6);
+    expect(peak).toBeGreaterThan(1);
+  });
+});
+
+describe('results and server', () => {
+  it('toolResult puts pretty JSON first and the optional image second', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+    const result = toolResult({ refs: [] }, jpeg);
+    expect(result.content[0]).toEqual({ type: 'text', text: JSON.stringify({ refs: [] }, null, 2) });
+    expect(result.content[1]).toEqual({
+      type: 'image',
+      data: Buffer.from(jpeg).toString('base64'),
+      mimeType: 'image/jpeg',
+    });
+    expect(toolResult({ ok: true }).content).toHaveLength(1);
+  });
+
+  it('a connected client sees no tools yet', async () => {
+    const client = await connect(await makeCtx());
+    const { tools } = await client.listTools();
+    expect(tools).toEqual([]);
+    await client.close();
+  });
+});

@@ -1,0 +1,163 @@
+// Shared fixtures for the server tests: a fake Source, a temp ServerContext and an MCP Client
+// connected in memory. No live network.
+import { createHash } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createDiskCache } from '../../src/cache/disk.js';
+import { RefusedError } from '../../src/core/errors.js';
+import type {
+  Capabilities,
+  Capability,
+  CollectionInfo,
+  FetchedImage,
+  ImageSize,
+  PageOptions,
+  Ref,
+} from '../../src/core/types.js';
+import type { RawImage } from '../../src/pipeline/image.js';
+import { ConfigSchema } from '../../src/server/config.js';
+import type { ServerContext } from '../../src/server/context.js';
+import { createHandleSession } from '../../src/server/handles.js';
+import { createBotticelliServer } from '../../src/server/server.js';
+import type { Source } from '../../src/sources/types.js';
+import { make, pngBytes } from '../pipeline/helpers.js';
+
+export const CDN = 'https://i.example/';
+
+export function makeRef(key: string, over: Partial<Ref> = {}): Ref {
+  return {
+    source: 'pinterest',
+    key,
+    id: key,
+    pageUrl: `https://www.pinterest.com/pin/${key}/`,
+    imageUrl: `${CDN}${key}.jpg`,
+    width: 736,
+    height: 1104,
+    ...over,
+  };
+}
+
+/** A 72×64 image of random grey blocks seeded by `seed`: distinct seeds give distinct dhashes. */
+export function seededImage(seed: string, width = 72, height = 64): RawImage {
+  const bytes = createHash('sha256').update(seed).digest();
+  const cols = 9;
+  const rows = 8;
+  return make(width, height, (x, y) => {
+    const cell = Math.floor((y * rows) / height) * cols + Math.floor((x * cols) / width);
+    const v = bytes[cell % bytes.length]!;
+    const tint = bytes[(cell + 7) % bytes.length]!;
+    return [v, (v + tint) % 256, 255 - v];
+  });
+}
+
+export interface FakeSourceOptions {
+  id?: string;
+  /** Overrides of the default all-true (except visualSearch) Capabilities. */
+  capabilities?: Partial<Capabilities>;
+  /** Methods to leave out entirely. */
+  omit?: Capability[];
+  /** Image per imageUrl; anything else on the CDN gets `seededImage(url)`. */
+  images?: Record<string, RawImage>;
+  collection?: CollectionInfo;
+}
+
+export interface FakeSource extends Source {
+  calls: {
+    search: Array<{ query: string; opts?: PageOptions }>;
+    related: string[];
+    collection: string[];
+    get: string[];
+    /** URLs actually served (refused URLs never land here). */
+    fetchImage: Array<{ url: string; size: ImageSize }>;
+  };
+}
+
+export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSource {
+  const id = opts.id ?? 'pinterest';
+  const caps: Capabilities = {
+    search: true,
+    related: true,
+    collection: true,
+    get: true,
+    visualSearch: false,
+    ...opts.capabilities,
+  };
+  const calls: FakeSource['calls'] = { search: [], related: [], collection: [], get: [], fetchImage: [] };
+  const page = (o?: PageOptions) => {
+    const start = o?.cursor ? Number(o.cursor) : 0;
+    const end = start + (o?.limit ?? refs.length);
+    const out = refs.slice(start, end);
+    return end < refs.length ? { refs: out, next: String(end) } : { refs: out };
+  };
+  const find = (input: string) => refs.find((r) => r.key === input || r.id === input || r.pageUrl === input);
+
+  const source: FakeSource = {
+    id,
+    calls,
+    capabilities: () => ({ ...caps }),
+    async search(query, o) {
+      calls.search.push({ query, opts: o });
+      return page(o);
+    },
+    async related(ref, o) {
+      calls.related.push(ref);
+      return page(o);
+    },
+    async collection(url, o) {
+      calls.collection.push(url);
+      return { ...page(o), collection: opts.collection ?? { name: 'Fake board', url } };
+    },
+    async get(input) {
+      calls.get.push(input);
+      const ref = find(input);
+      if (!ref) throw new RefusedError(`${JSON.stringify(input)} is not a ${id} ref`);
+      return ref;
+    },
+    async fetchImage(url, size): Promise<FetchedImage> {
+      if (!url.startsWith(CDN)) throw new RefusedError(`Refusing to fetch ${url}: not a ${id} CDN host`);
+      calls.fetchImage.push({ url, size });
+      const image = opts.images?.[url] ?? seededImage(url);
+      return { bytes: pngBytes(image), mimeType: 'image/png', url };
+    },
+  };
+  for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
+  return source;
+}
+
+const tmpDirs: string[] = [];
+
+/** A ServerContext over a temp cache and Library root. `now` drives the cache clock. */
+export async function makeCtx(
+  over: Partial<ServerContext> & { now?: () => number } = {}
+): Promise<ServerContext & { tmp: string }> {
+  const tmp = await realpath(await mkdtemp(path.join(tmpdir(), 'botticelli-server-')));
+  tmpDirs.push(tmp);
+  const { now, ...rest } = over;
+  return {
+    tmp,
+    sources: [fakeSource([])],
+    config: ConfigSchema.parse({}),
+    root: path.join(tmp, 'refs'),
+    cache: createDiskCache({ dir: path.join(tmp, 'cache'), ...(now ? { now } : {}) }),
+    handles: createHandleSession(),
+    ...rest,
+  };
+}
+
+/** Removes every temp dir made by `makeCtx`. Call from `afterEach`. */
+export async function cleanup(): Promise<void> {
+  await Promise.all(tmpDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+}
+
+/** An MCP Client talking to `createBotticelliServer(ctx)` in memory. */
+export async function connect(ctx: ServerContext): Promise<Client> {
+  const server = createBotticelliServer(ctx);
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverSide);
+  const client = new Client({ name: 'botticelli-test', version: '0.0.0' });
+  await client.connect(clientSide);
+  return client;
+}
