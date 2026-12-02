@@ -12,19 +12,20 @@
     "are.na"
   ],
   "license": "MIT",
+  "author": "vkmtx",
   "type": "module",
   "bin": {
     "botticelli": "dist/server/index.js"
   },
   "files": [
-    "dist",
-    "src/sources/pinterest/endpoints.default.json"
+    "dist"
   ],
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
