@@ -2,7 +2,7 @@
 
 # Visual identity
 
-> **Status:** built (M9, #10).
+> **Status:** in progress (M9, #10). The mark, wordmark, banner, palette and plates are built; the moodboard theme comes with M3b.
 
 Renaissance star charts with Greek myth for the hero art, and hand-coloured scientific plates in the spirit of 17th–19th-century copperplate engravings: geological cross-sections, celestial charts and naturalist specimen plates. Aged paper, Latin inscriptions in Roman capitals. All artwork is original, generated for this project (OpenAI gpt-image-2.5, Dec 2026) and typeset by hand. It is not taken from any brand.
 
