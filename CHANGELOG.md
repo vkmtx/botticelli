@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - **M2, pipeline** (#2). Filters with a default list of blocked shop and stock domains, dedupe by 64-bit dhash (Reposts within 6 bits), palette by k-means in L\*a\*b\*, palette merging, ranking, and a numbered contact sheet. Image decode, resize and encode in pure JS.
 - **M3a, Library and cache** (#3). Library store with a JSON Sidecar per image and `index.json`, board slugs, path confinement with symlink checks, exclusive file creation and atomic index writes. Disk cache with TTLs, a size cap and restricted permissions.
 - **M9, visual identity** (#10). Mark, wordmark, emblem, banner, social preview and the Pigmenta palette.
+- Roadmap chart (*Charta Itineris*): a star chart with the milestones as medallions, rendered from `scripts/roadmap/milestones.json` by `scripts/roadmap/render.py`.
 - **M8, documentation** (#9). Guides in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, code owners, roadmap and glossary.
 
 ### Not yet built

@@ -10,7 +10,7 @@
     { "id": "M4", "la": "VENATOR", "en": "Hunter & health", "status": "planned" },
     { "id": "M5", "la": "CLAVIS", "en": "Login", "status": "planned" },
     { "id": "M6", "la": "ARE.NA", "en": "Second source", "status": "planned" },
-    { "id": "M7", "la": "EDITIO", "en": "Release v1", "status": "planned" }
+    { "id": "M7", "la": "EDITIO", "en": "First release", "status": "planned" }
   ],
   "later": { "la": "POSTEA", "en": "Cosmos and more" }
 }

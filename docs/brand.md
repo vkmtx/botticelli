@@ -15,7 +15,7 @@ Renaissance star charts with Greek myth for the hero art, and hand-coloured scie
 | **Emblem** | `emblem.jpg` | The rich version: each rib is a picture strip with an engraved vignette, the many references that make one whole. Used for the wiki home and docs covers. |
 | **Banner** | `banner.jpg` | *Caelum Botticellianum*: a Renaissance star chart over which the myth plays out. A figure rises on the scallop shell (the mark), the west wind blows her in, the three Graces dance and Hermes, the messenger, carries her out. Read as the product: from the whole sky of images, the one worth keeping arrives and is delivered to you. The title is typeset in the ribbon. |
 | **Social preview** | `social-preview.jpg` (1280×640) | A title page: the wordmark on paper at the left, the star-chart plate at the right. Set it in GitHub → Settings → Social preview. |
-| **Plates** | `assets/plates/tab-*.jpg`, `roadmap.jpg` | Naturalist specimen plates, one per guide (TAB. I Architectura, II Cribrum, III Resilientia, IV Thesaurus) plus the Charta Itineris roadmap (a star chart with the milestones as medallions on the zodiac band). The art carries only numerals; the caption and legend are typeset in Cinzel underneath. |
+| **Plates** | `assets/plates/tab-*.jpg`, `roadmap.jpg` | Naturalist specimen plates, one per guide (TAB. I Architectura, II Cribrum, III Resilientia, IV Thesaurus) plus the Charta Itineris roadmap (a star chart with the milestones as medallions on the zodiac band). On the specimen plates the art carries only numerals and the caption is typeset in Cinzel underneath; on the roadmap the labels sit in paper cartouches over the sky. |
 
 ## Palette — *Pigmenta*
 
@@ -30,14 +30,14 @@ Renaissance star charts with Greek myth for the hero art, and hand-coloured scie
 | Salvia | `#8E9F78` | Pigment |
 | Caeruleum | `#62809B` | Pigment, links |
 | Vermillio | `#B4432E` | The red rule: one accent per piece, like the meridian on a chart |
-| Aurum | `#C49A2C` | Gold leaf, reserved for "the selected" (the top stratum, the saved refs) |
+| Aurum | `#C49A2C` | Gold leaf, reserved for what is kept or achieved: the top stratum, the saved refs, the milestones already done |
 
 Use one or two saturated pigments per piece. Paper and sepia carry everything else.
 
 ## Type
 
 - **Display / inscriptions:** [Cinzel](https://fonts.google.com/specimen/Cinzel) (OFL), Roman inscriptional capitals. Latin labels use classical spelling (V for U, Æ ligature): `AVRVM`, `PALETTÆ`.
-- **Labels on artwork:** Cinzel 20 px in Sepia, with a 6 px Charta halo behind it, as in a period engraving.
+- **Labels on artwork:** Cinzel 20 px in Sepia, with a 6 px Charta halo behind it, as in a period engraving. On busy charts (the roadmap), labels go in Charta cartouches with a thin Sepia rule: Latin name 17 px, English gloss 13 px, both Sepia.
 - **Body (docs, moodboard):** a book serif in mixed case. Cinzel is never used for running text.
 
 ## Rules
