@@ -1,0 +1,9 @@
+{
+ "status": 412,
+ "resource_response": {
+  "error": {
+   "message": "Login required.",
+   "http_status": 412
+  }
+ }
+}

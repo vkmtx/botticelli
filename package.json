@@ -1,0 +1,56 @@
+{
+  "name": "botticelli",
+  "version": "0.0.0",
+  "description": "Visual reference engine for AI agents: search Pinterest (and more sources), filter out the noise, look at numbered contact sheets, save picks with their source and palette, build moodboards. MCP server.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "pinterest",
+    "moodboard",
+    "design-references",
+    "claude-code",
+    "are.na"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "botticelli": "dist/server/index.js"
+  },
+  "files": [
+    "dist",
+    "src/sources/pinterest/endpoints.default.json"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vkmtx/botticelli.git"
+  },
+  "homepage": "https://github.com/vkmtx/botticelli#readme",
+  "bugs": {
+    "url": "https://github.com/vkmtx/botticelli/issues"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "undici": "^8.14.0",
+    "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "playwright-core": "^1.65.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

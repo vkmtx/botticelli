@@ -1,0 +1,41 @@
+import type {
+  Capabilities,
+  CollectionPage,
+  FetchedImage,
+  ImageSize,
+  Page,
+  PageOptions,
+  Ref,
+  SourceId,
+} from '../core/types.js';
+
+/**
+ * A place refs come from (Pinterest, Are.na…). Adapters implement only what the source
+ * supports and report it through `capabilities()`; optional methods are absent when the
+ * adapter has no implementation at all, and throw CapabilityError when the implementation
+ * exists but is unavailable right now (for example it needs a login).
+ */
+export interface Source {
+  readonly id: SourceId;
+  capabilities(): Capabilities;
+
+  search(query: string, opts?: PageOptions): Promise<Page>;
+
+  /** "More like this". `ref` is a page URL, short link or the source's own id. */
+  related?(ref: string, opts?: PageOptions): Promise<Page>;
+
+  /** Refs inside a collection (Pinterest board, Are.na channel) given its URL or slug. */
+  collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
+
+  /** Full details of one ref from its page URL or id. */
+  get?(ref: string): Promise<Ref>;
+
+  /** Refs that look like a local image file. */
+  visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
+
+  /**
+   * Download an image of a ref at a given size. Only this source's CDN hosts are allowed;
+   * anything else throws RefusedError. Falls back to the nearest available rendition.
+   */
+  fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+}

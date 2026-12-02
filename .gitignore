@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.log
+.DS_Store
+.claude/
+.rumo/
+# local library of saved refs when testing inside the repo
+/refs/

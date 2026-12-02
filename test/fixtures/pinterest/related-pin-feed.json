@@ -1,0 +1,894 @@
+{
+ "status": 200,
+ "resource_response": {
+  "data": [
+   {
+    "type": "pin",
+    "id": "e1_AfqPShw-JSDYoN-CW7SXpsTGehT06Tm5gOS3ZlORDumXAZ-muEQ7",
+    "title": "",
+    "grid_title": "",
+    "description": " ",
+    "auto_alt_text": "three iphones with different advertisements on them",
+    "images": {
+     "orig": {
+      "width": 1080,
+      "height": 1080,
+      "url": "https://i.pinimg.com/originals/1b/af/0c/1baf0cffbe33990b8af9e00641a63bf5.jpg"
+     },
+     "736x": {
+      "width": 736,
+      "height": 736,
+      "url": "https://i.pinimg.com/736x/1b/af/0c/1baf0cffbe33990b8af9e00641a63bf5.jpg"
+     }
+    },
+    "dominant_color": "#f4f4f4",
+    "link": null,
+    "domain": "Uploaded by user",
+    "board": {
+     "name": "Идеи",
+     "url": "/yegor_arts/%D0%B8%D0%B4%D0%B5%D0%B8/"
+    },
+    "pinner": {
+     "username": "yegor_arts"
+    },
+    "created_at": "Sat, 22 Jun 2024 16:56:04 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjUzNzEwMTY0NDkxNzMyNzQ3NTc=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "video": {
+          "video_list": {
+           "V_HLSV3_MOBILE": {
+            "width": 1080,
+            "height": 1080,
+            "duration": 4233,
+            "url": "https://v1.pinimg.com/videos/iht/hls/b6/08/db/b608dbf44365b78e1d0f035ee0c039fc.m3u8",
+            "thumbnail": "https://i.pinimg.com/videos/thumbnails/originals/b6/08/db/b608dbf44365b78e1d0f035ee0c039fc.0000000.jpg",
+            "captions_urls": null,
+            "best_captions_url": null,
+            "block_id": "5371016224943698245",
+            "bitrates": null
+           }
+          },
+          "id": "5371016224943698245",
+          "bitrates": null
+         },
+         "block_type": 3
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 0,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "5371016449173274757",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "1baf0cffbe33990b8af9e00641a63bf5",
+      "showreel_data": null,
+      "root_user_id": "678214162542916208",
+      "root_pin_id": "e1_AfqPShw-JSDYoN-CW7SXpsTGehT06Tm5gOS3ZlORDumXAZ-muEQ7",
+      "is_editable": false,
+      "pin_title": "",
+      "canvas_aspect_ratio": 1,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 4233,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShxfit5bnuhvcXWOVUCRMbJi-FPtrDfZ7rxRtcf7Qo2EuM2F",
+    "title": "Loop: Habit Tracker App UI Design | Mobile App Case Study",
+    "grid_title": "Loop: Habit Tracker App UI Design | Mobile App Case Study",
+    "description": "Mobile UI design for Loop, a playful habit tracker app with a timer, stopwatch, notes and a completed-tasks view. Designed in Figma around a calm, casual “what’s cooking?” voice instead of guilt-trip streaks. Inspiration for habit app design, empty states, onboarding and mobile UI.",
+    "auto_alt_text": "the app is designed to look like it's been created for an upcoming game",
+    "images": {
+     "orig": {
+      "width": 1544,
+      "height": 2821,
+      "url": "https://i.pinimg.com/originals/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 1344,
+      "url": "https://i.pinimg.com/736x/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg"
+     }
+    },
+    "dominant_color": "#7c8794",
+    "link": null,
+    "domain": "Uploaded by user",
+    "board": {
+     "name": "Learn watercolor painting",
+     "url": "/tanejamehak39/learn-watercolor-painting/"
+    },
+    "pinner": {
+     "username": "tanejamehak39"
+    },
+    "created_at": "Tue, 13 Oct 2026 11:25:41 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjM5NDEyNjEzNDUyNDE4NzMzNDQ=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "block_style": {
+          "rotation": 0,
+          "x_coord": 0,
+          "corner_radius": 0,
+          "height": 100,
+          "width": 100,
+          "y_coord": 0
+         },
+         "type": "story_pin_image_block",
+         "image": {
+          "images": {
+           "originals": {
+            "url": "https://i.pinimg.com/originals/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg",
+            "width": 1544,
+            "height": 2821
+           },
+           "1200x": {
+            "url": "https://i.pinimg.com/1200x/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg",
+            "width": 1200,
+            "height": 2192
+           },
+           "474x": {
+            "url": "https://i.pinimg.com/474x/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg",
+            "width": 474,
+            "height": 866
+           },
+           "236x": {
+            "url": "https://i.pinimg.com/236x/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg",
+            "width": 236,
+            "height": 431
+           },
+           "736x": {
+            "url": "https://i.pinimg.com/736x/0d/9c/7b/0d9c7bb4c4f9e309625fe06340764767.jpg",
+            "width": 736,
+            "height": 1344
+           }
+          },
+          "dominant_color": "#7c8794"
+         },
+         "block_type": 2,
+         "image_signature": "0d9c7bb4c4f9e309625fe06340764767"
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 1,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "3941261345241873344",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "0d9c7bb4c4f9e309625fe06340764767",
+      "showreel_data": null,
+      "root_user_id": "599823381529056648",
+      "root_pin_id": "e1_AfqPShxfit5bnuhvcXWOVUCRMbJi-FPtrDfZ7rxRtcf7Qo2EuM2F",
+      "is_editable": false,
+      "pin_title": "Loop: Habit Tracker App UI Design | Mobile App Case Study",
+      "canvas_aspect_ratio": 0.5473236440978376,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 0,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShwvho_W-5UjSz0NP82lkQnQzSQoBf_H9HkoKGH_08x_r2wrcQ",
+    "title": "MindfulMe — Mental Health & Wellness Mobile App",
+    "grid_title": "MindfulMe — Mental Health & Wellness Mobile App",
+    "description": "A colorful, modern Mental Health & Wellness Mobile App designed to make everyday mental well-being feel simple, approachable, and engaging.\n\nThe concept focuses on mood tracking, guided meditation, anxiety relief, self-care, and personalized wellness content, with a clean mobile-first experience and a friendly visual language.\n\nI explored a vibrant pastel color system, rounded UI elements, soft illustrations, clear typography, and intuitive navigation to create a balance between emotional warmth and professional product design.\n\nDesigned with: UI/UX Design · Mobile App · Mental Health · Wellness · Visual Design · Design System\n\nInterested in working together? Feel free to get in touch for UI/UX, mobile app, and digital product design projects.",
+    "auto_alt_text": "two iphones with emojle on them, one showing how to use emojle",
+    "images": {
+     "orig": {
+      "width": 1536,
+      "height": 1024,
+      "url": "https://i.pinimg.com/originals/fa/21/52/fa215241e833aaaeb462ae5d8effb358.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 490,
+      "url": "https://i.pinimg.com/736x/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg"
+     }
+    },
+    "dominant_color": "#f5f1f2",
+    "link": null,
+    "domain": "Uploaded by user",
+    "board": {
+     "name": "UI Design",
+     "url": "/avaanderson_67/ui-design/"
+    },
+    "pinner": {
+     "username": "avaanderson_67"
+    },
+    "created_at": "Tue, 22 Sep 2026 11:00:09 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjM4ODAzMjg3ODAzNzU3MDY2ODg=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "block_style": {
+          "rotation": 0,
+          "x_coord": 0,
+          "corner_radius": 0,
+          "height": 100,
+          "width": 100,
+          "y_coord": 0
+         },
+         "type": "story_pin_image_block",
+         "image": {
+          "images": {
+           "originals": {
+            "url": "https://i.pinimg.com/originals/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg",
+            "width": 1536,
+            "height": 1024
+           },
+           "1200x": {
+            "url": "https://i.pinimg.com/1200x/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg",
+            "width": 1200,
+            "height": 800
+           },
+           "474x": {
+            "url": "https://i.pinimg.com/474x/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg",
+            "width": 474,
+            "height": 316
+           },
+           "236x": {
+            "url": "https://i.pinimg.com/236x/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg",
+            "width": 236,
+            "height": 157
+           },
+           "736x": {
+            "url": "https://i.pinimg.com/736x/fa/21/52/fa215241e833aaaeb462ae5d8effb358.jpg",
+            "width": 736,
+            "height": 490
+           }
+          },
+          "dominant_color": "#f5f1f2"
+         },
+         "block_type": 2,
+         "image_signature": "fa215241e833aaaeb462ae5d8effb358"
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 1,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "3880328780375706688",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "fa215241e833aaaeb462ae5d8effb358",
+      "showreel_data": null,
+      "root_user_id": "1123366838211253121",
+      "root_pin_id": "e1_AfqPShwvho_W-5UjSz0NP82lkQnQzSQoBf_H9HkoKGH_08x_r2wrcQ",
+      "is_editable": false,
+      "pin_title": "MindfulMe — Mental Health & Wellness Mobile App",
+      "canvas_aspect_ratio": 1.5,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 0,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShzyLDQ00CH9oSLdUIhsAuH2bsseeOqbOMvfKDTLjrE5KX5v",
+    "title": "",
+    "grid_title": "",
+    "description": "8 Web Design Trends 2026 | VistaPrint US",
+    "auto_alt_text": "three smartphones with different app icons on the screens and one showing an image of a dog",
+    "images": {
+     "orig": {
+      "width": 2048,
+      "height": 1536,
+      "url": "https://i.pinimg.com/originals/d3/62/d0/d362d030c17e5544d8c13e59658a14c4.jpg"
+     },
+     "736x": {
+      "width": 736,
+      "height": 552,
+      "url": "https://i.pinimg.com/736x/d3/62/d0/d362d030c17e5544d8c13e59658a14c4.jpg"
+     }
+    },
+    "dominant_color": "#d2d2ee",
+    "link": "https://www.vistaprint.com/hub/web-design-trends",
+    "domain": "vistaprint.com",
+    "board": {
+     "name": "UI/UX",
+     "url": "/willbillwill/uiux/"
+    },
+    "pinner": {
+     "username": "willbillwill"
+    },
+    "created_at": "Thu, 05 Feb 2026 16:32:03 +0000",
+    "story_pin_data": null,
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShzGOnIdyu7i7SGCnnMELx13oxzGGcO2A0lgQwVmwrwjtiXK0w",
+    "title": "Habitz | Domestika",
+    "grid_title": "Habitz | Domestika",
+    "description": " ",
+    "auto_alt_text": "an image of the app design for habittz",
+    "images": {
+     "orig": {
+      "width": 4525,
+      "height": 8180,
+      "url": "https://i.pinimg.com/originals/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg"
+     },
+     "736x": {
+      "width": 736,
+      "height": 1330,
+      "url": "https://i.pinimg.com/736x/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg"
+     }
+    },
+    "dominant_color": "#c5a7e9",
+    "link": "https://aiboosterhub.com/PLUZHxQA86028repinter",
+    "domain": "aiboosterhub.com",
+    "board": {
+     "name": "Shopping",
+     "url": "/montagueng/shopping/"
+    },
+    "pinner": {
+     "username": "montagueng"
+    },
+    "created_at": "Wed, 23 Sep 2026 10:16:51 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjM4ODMxNDA2OTg4MjA5ODE2OTY=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "block_style": {
+          "rotation": 0,
+          "x_coord": 0,
+          "corner_radius": 0,
+          "height": 100,
+          "width": 100,
+          "y_coord": 0
+         },
+         "type": "story_pin_image_block",
+         "image": {
+          "images": {
+           "originals": {
+            "url": "https://i.pinimg.com/originals/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg",
+            "width": 4525,
+            "height": 8180
+           },
+           "1200x": {
+            "url": "https://i.pinimg.com/1200x/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg",
+            "width": 1200,
+            "height": 2169
+           },
+           "474x": {
+            "url": "https://i.pinimg.com/474x/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg",
+            "width": 474,
+            "height": 856
+           },
+           "236x": {
+            "url": "https://i.pinimg.com/236x/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg",
+            "width": 236,
+            "height": 426
+           },
+           "736x": {
+            "url": "https://i.pinimg.com/736x/a1/e1/72/a1e17227240c70fccf112c7b39c8c84b.jpg",
+            "width": 736,
+            "height": 1330
+           }
+          },
+          "dominant_color": "#c5a7e9"
+         },
+         "block_type": 2,
+         "image_signature": "a1e17227240c70fccf112c7b39c8c84b"
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 1,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "3883140698820981696",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "a1e17227240c70fccf112c7b39c8c84b",
+      "showreel_data": null,
+      "root_user_id": "1106056127143370114",
+      "root_pin_id": "e1_AfqPShzGOnIdyu7i7SGCnnMELx13oxzGGcO2A0lgQwVmwrwjtiXK0w",
+      "is_editable": false,
+      "pin_title": "Habitz | Domestika",
+      "canvas_aspect_ratio": 0.5531784841075794,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 0,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShw07hBBzrAxOXFswaiG1XwMg4XWhcQmi4sywVWNFcpquThnkw",
+    "title": "",
+    "grid_title": "",
+    "description": "Instagram",
+    "auto_alt_text": "two smartphones with different colors and numbers on them, one is showing the number of people",
+    "images": {
+     "orig": {
+      "width": 1440,
+      "height": 1800,
+      "url": "https://i.pinimg.com/originals/4b/e7/d4/4be7d4f8670b5cc6608f1ba118ece19f.jpg"
+     },
+     "736x": {
+      "width": 736,
+      "height": 920,
+      "url": "https://i.pinimg.com/736x/4b/e7/d4/4be7d4f8670b5cc6608f1ba118ece19f.jpg"
+     }
+    },
+    "dominant_color": "#dfd9d8",
+    "link": "https://payhip.com/UINest/blog/news/watch-your-app-idea-take-shape-with-free-app-wireframe-templates/?lively-signup-onboarding-flow",
+    "domain": "payhip.com",
+    "board": {
+     "name": "Onboarding Ui",
+     "url": "/creuikitss/onboarding-ui/"
+    },
+    "pinner": {
+     "username": "creuikitss"
+    },
+    "created_at": "Fri, 16 Oct 2026 12:10:15 +0000",
+    "story_pin_data": null,
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShxsXDBOLDy3r-c0EHWAgbAV4vtYBzzv4cR4Cbbe3Ywq-di7fA",
+    "title": "Family App Splash iOS App",
+    "grid_title": "Family App Splash iOS App",
+    "description": "#ui #uidesign #webdesign #userinterface #userexperience #ux #uiux #uxdesign #udesigner\n#layoutdesign #graphicdesigner #adobeddesigner #appdesigner #mockupdesign #dribbbleshot #figmadesign #designinspiration #appdesign #mobiledesign #websitedesign #design #uidesigners #dribbble #figma #behance #websitedesigner #userinterface #userinterfaces #materialdesigners #designsystem",
+    "auto_alt_text": "an iphone with the crypto app displayed on it's back cover, next to a white background",
+    "images": {
+     "orig": {
+      "width": 1440,
+      "height": 1440,
+      "url": "https://i.pinimg.com/originals/95/51/72/9551728dbf9065fbf9b919366ecb02fc.jpg"
+     },
+     "736x": {
+      "width": 736,
+      "height": 736,
+      "url": "https://i.pinimg.com/736x/95/51/72/9551728dbf9065fbf9b919366ecb02fc.jpg"
+     }
+    },
+    "dominant_color": "#fffdff",
+    "link": "https://60fps.design/",
+    "domain": "60fps.design",
+    "board": {
+     "name": "Pins by you",
+     "url": "/60fpsdesign/_quick_creates/"
+    },
+    "pinner": {
+     "username": "60fpsdesign"
+    },
+    "created_at": "Mon, 10 Feb 2025 04:22:54 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjU0MTMxMzk4NjQzOTY4MTQ0ODg=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "video": {
+          "video_list": {
+           "V_HLSV3_MOBILE": {
+            "width": 1440,
+            "height": 1440,
+            "duration": 4367,
+            "url": "https://v1.pinimg.com/videos/iht/hls/8b/83/a1/8b83a1a4ef9c36305a43f5e014c1f72e_v2.m3u8",
+            "thumbnail": "https://i.pinimg.com/videos/thumbnails/originals/8b/83/a1/8b83a1a4ef9c36305a43f5e014c1f72e.0000000.jpg",
+            "captions_urls": null,
+            "best_captions_url": null,
+            "block_id": "5413139808797123458",
+            "bitrates": null
+           }
+          },
+          "id": "5413139808797123458",
+          "bitrates": null
+         },
+         "block_type": 3
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 0,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "5413139864396814488",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "9551728dbf9065fbf9b919366ecb02fc",
+      "showreel_data": null,
+      "root_user_id": "1110770833003097772",
+      "root_pin_id": "e1_AfqPShxsXDBOLDy3r-c0EHWAgbAV4vtYBzzv4cR4Cbbe3Ywq-di7fA",
+      "is_editable": false,
+      "pin_title": "Family App Splash iOS App",
+      "canvas_aspect_ratio": 1,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 4367,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShxALbTHzsJ-QAVG0xDI9iQUXQgUMCheI6Hi0MNJ0cJ3CsH0Vw",
+    "title": "Therapy App Design",
+    "grid_title": "Therapy App Design",
+    "description": " ",
+    "auto_alt_text": "three smartphones with different messages on them, one is being viewed from the top",
+    "images": {
+     "orig": {
+      "width": 752,
+      "height": 564,
+      "url": "https://i.pinimg.com/originals/c7/62/91/c762910e971508075a77eefc04a5970e.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 552,
+      "url": "https://i.pinimg.com/736x/c7/62/91/c762910e971508075a77eefc04a5970e.jpg"
+     }
+    },
+    "dominant_color": "#d8eff1",
+    "link": "https://www.behance.net/gallery/251355231/The-Future-of-User-Experience/?therapy-app-design",
+    "domain": "behance.net",
+    "board": {
+     "name": "Business Analytics Dashboard",
+     "url": "/future_studiouiux/business-analytics-dashboard/"
+    },
+    "pinner": {
+     "username": "future_studiouiux"
+    },
+    "created_at": "Mon, 22 Jun 2026 10:38:02 +0000",
+    "story_pin_data": null,
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShyGjV-GNxdlGlfvoMfzgi77lcgS8QHiVNTVxlXxx9mbwI0Q",
+    "title": "",
+    "grid_title": "Online Education Mobile App UI – Learn Anytime, Anywhere",
+    "description": " ",
+    "auto_alt_text": "three smartphone screens showing different activities for learning",
+    "images": {
+     "orig": {
+      "width": 3200,
+      "height": 2400,
+      "url": "https://i.pinimg.com/originals/dc/33/d2/dc33d27e074c1ddc767d1d7c19eb2826.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 552,
+      "url": "https://i.pinimg.com/736x/dc/33/d2/dc33d27e074c1ddc767d1d7c19eb2826.jpg"
+     }
+    },
+    "dominant_color": "#e5e3ec",
+    "link": "https://dribbble.com/shots/26290468-Online-Education-Mobile-App-UI-Learn-Anytime-Anywhere?utm_source=Clipboard_Shot&utm_campaign=mdimranhossanjakir&utm_content=Online%20Education%20Mobile%20App%20UI%20%E2%80%93%20Learn%20Anytime,%20Anywhere&utm_medium=Social_Share&utm_source=Pinterest_Shot&utm_campaign=mdimranhossanjakir&utm_content=Online%20Education%20Mobile%20App%20UI%20%E2%80%93%20Learn%20Anytime,%20Anywhere&utm_medium=Social_Share",
+    "domain": "dribbble.com",
+    "board": {
+     "name": "App UI",
+     "url": "/allashe/app-ui/"
+    },
+    "pinner": {
+     "username": "allashe"
+    },
+    "created_at": "Mon, 27 Oct 2025 16:37:30 +0000",
+    "story_pin_data": null,
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShzIhCqzA9m5r7IKENpaE40bNu4LuYjpjpM3Em_cK_XO1w9kiw",
+    "title": "6 Modern Mobile Login UI Designs for Your Next App",
+    "grid_title": "6 Modern Mobile Login UI Designs for Your Next App",
+    "description": "🚀 Looking for mobile login screen inspiration?\n\nThis collection showcases modern, user-friendly login screen designs featuring gradients, minimal layouts, dark mode interfaces, neumorphism, illustrations, and nature-inspired aesthetics.\n\nWhether you're designing a fintech app, social platform, SaaS product, or e-commerce application, these login UI concepts can help you create seamless first impressions and improve user engagement.\n\n✨ Featured Styles:\n• Gradient Login UI\n• Minimal Clean Design\n• Dark Mode Interface\n• Neumorphism UI\n• Nature-Inspired Design\n• Illustration-Based Login Screen",
+    "auto_alt_text": "the mobile app design is designed to look like it has been made with different colors and shapes",
+    "images": {
+     "orig": {
+      "width": 1024,
+      "height": 1536,
+      "url": "https://i.pinimg.com/originals/30/6d/8e/306d8ed842d197c34447a81976615549.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 1104,
+      "url": "https://i.pinimg.com/736x/30/6d/8e/306d8ed842d197c34447a81976615549.jpg"
+     }
+    },
+    "dominant_color": "#f4f3fc",
+    "link": null,
+    "domain": "Uploaded by user",
+    "board": {
+     "name": "Pins by you",
+     "url": "/sravanidesign26/_quick_creates/"
+    },
+    "pinner": {
+     "username": "sravanidesign26"
+    },
+    "created_at": "Fri, 05 Jun 2026 04:31:54 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjM1NjM1NDQ5MDg4NjUxODQ4OTY=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "block_style": {
+          "rotation": 0,
+          "x_coord": 0,
+          "corner_radius": 0,
+          "height": 100,
+          "width": 100,
+          "y_coord": 0
+         },
+         "type": "story_pin_image_block",
+         "image": {
+          "images": {
+           "originals": {
+            "url": "https://i.pinimg.com/originals/30/6d/8e/306d8ed842d197c34447a81976615549.jpg",
+            "width": 1024,
+            "height": 1536
+           },
+           "1200x": {
+            "url": "https://i.pinimg.com/1200x/30/6d/8e/306d8ed842d197c34447a81976615549.jpg",
+            "width": 1024,
+            "height": 1536
+           },
+           "474x": {
+            "url": "https://i.pinimg.com/474x/30/6d/8e/306d8ed842d197c34447a81976615549.jpg",
+            "width": 474,
+            "height": 711
+           },
+           "236x": {
+            "url": "https://i.pinimg.com/236x/30/6d/8e/306d8ed842d197c34447a81976615549.jpg",
+            "width": 236,
+            "height": 354
+           },
+           "736x": {
+            "url": "https://i.pinimg.com/736x/30/6d/8e/306d8ed842d197c34447a81976615549.jpg",
+            "width": 736,
+            "height": 1104
+           }
+          },
+          "dominant_color": "#f4f3fc"
+         },
+         "block_type": 2,
+         "image_signature": "306d8ed842d197c34447a81976615549"
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 1,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "3563544908865184896",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "306d8ed842d197c34447a81976615549",
+      "showreel_data": null,
+      "root_user_id": "1122592782025102109",
+      "root_pin_id": "e1_AfqPShzIhCqzA9m5r7IKENpaE40bNu4LuYjpjpM3Em_cK_XO1w9kiw",
+      "is_editable": false,
+      "pin_title": "6 Modern Mobile Login UI Designs for Your Next App",
+      "canvas_aspect_ratio": 0.6666666666666666,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 0,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShycZto4BDmQY48608ryr9fR8duT4JN5Q8scr9cXN-vMUCwrIA",
+    "title": "Ui ux for the time management app",
+    "grid_title": "Ui ux for the time management app",
+    "description": "It's an app to help people time manage + deep focus with pomodormo and different timer types, I am not sharing full flow yet, because I am testing it on real people, but I am concerned about the UI itself, I want the app to be appealing + gamified, but look like a clean modern product at the same time. (I am planning to draw icons by hand like I did with a streak icon, but using emojis right now)",
+    "auto_alt_text": "two screens showing different messages on the same screen, one with an emoticive expression",
+    "images": {
+     "orig": {
+      "width": 571,
+      "height": 795,
+      "url": "https://i.pinimg.com/originals/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg"
+     },
+     "736x": {
+      "width": 571,
+      "height": 795,
+      "url": "https://i.pinimg.com/736x/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg"
+     }
+    },
+    "dominant_color": "#cddaf4",
+    "link": "https://aiboosterhub.com/tmbEnEap51052repinter",
+    "domain": "aiboosterhub.com",
+    "board": {
+     "name": "Trending",
+     "url": "/jiciva3093/trending/"
+    },
+    "pinner": {
+     "username": "jiciva3093"
+    },
+    "created_at": "Thu, 19 Nov 2026 04:33:04 +0000",
+    "story_pin_data": {
+     "node_id": "U3RvcnlQaW5EYXRhOjQwNDc2OTc0NDgyOTkwNDEyMTY=",
+     "pages": [
+      {
+       "blocks": [
+        {
+         "block_style": {
+          "rotation": 0,
+          "x_coord": 0,
+          "corner_radius": 0,
+          "height": 100,
+          "width": 100,
+          "y_coord": 0
+         },
+         "type": "story_pin_image_block",
+         "image": {
+          "images": {
+           "originals": {
+            "url": "https://i.pinimg.com/originals/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg",
+            "width": 571,
+            "height": 795
+           },
+           "1200x": {
+            "url": "https://i.pinimg.com/1200x/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg",
+            "width": 571,
+            "height": 795
+           },
+           "474x": {
+            "url": "https://i.pinimg.com/474x/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg",
+            "width": 474,
+            "height": 659
+           },
+           "236x": {
+            "url": "https://i.pinimg.com/236x/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg",
+            "width": 236,
+            "height": 328
+           },
+           "736x": {
+            "url": "https://i.pinimg.com/736x/6a/8f/bd/6a8fbd8c893d016e3df1173cb961e592.jpg",
+            "width": 571,
+            "height": 795
+           }
+          },
+          "dominant_color": "#cddaf4"
+         },
+         "block_type": 2,
+         "image_signature": "6a8fbd8c893d016e3df1173cb961e592"
+        }
+       ]
+      }
+     ],
+     "page_count": 1,
+     "static_page_count": 1,
+     "is_deleted": false,
+     "has_affiliate_products": false,
+     "id": "4047697448299041216",
+     "type": "storypindata",
+     "metadata": {
+      "is_compatible": false,
+      "recipe_data": null,
+      "basics": null,
+      "pin_image_signature": "6a8fbd8c893d016e3df1173cb961e592",
+      "showreel_data": null,
+      "root_user_id": "1134414731047023435",
+      "root_pin_id": "e1_AfqPShycZto4BDmQY48608ryr9fR8duT4JN5Q8scr9cXN-vMUCwrIA",
+      "is_editable": false,
+      "pin_title": "Ui ux for the time management app",
+      "canvas_aspect_ratio": 0.7182389937106918,
+      "compatible_version": "0.16.0",
+      "version": "0.16.0",
+      "is_promotable": true,
+      "template_type": null,
+      "diy_data": null
+     },
+     "total_video_duration": 0,
+     "has_product_pins": false
+    },
+    "videos": null
+   },
+   {
+    "type": "story",
+    "id": "1230903750530883"
+   },
+   {
+    "type": "pin",
+    "id": "e1_AfqPShwHVFWRy-Rg0sjmoVb7w_AfSNyhP-f9Dyxz9NI9m7DzWHpI9w",
+    "title": "Optimisez votre productivité avec Habitz",
+    "grid_title": "Optimisez votre productivité avec Habitz",
+    "description": " ",
+    "auto_alt_text": "the app is designed to look like it has different emoticions",
+    "images": {
+     "orig": {
+      "width": 1024,
+      "height": 1536,
+      "url": "https://i.pinimg.com/originals/72/a7/97/72a7970f8ef8e07785c3a6a3c146deec.png"
+     },
+     "736x": {
+      "width": 736,
+      "height": 1104,
+      "url": "https://i.pinimg.com/736x/72/a7/97/72a7970f8ef8e07785c3a6a3c146deec.jpg"
+     }
+    },
+    "dominant_color": "#f4daf5",
+    "link": "https://saas-solutions-pro.fr/optimiser-productivite-habitz/",
+    "domain": "saas-solutions-pro.fr",
+    "board": {
+     "name": "Espaces de travail productifs",
+     "url": "/saassolutionsprofr/espaces-de-travail-productifs/"
+    },
+    "pinner": {
+     "username": "saassolutionsprofr"
+    },
+    "created_at": "Mon, 07 Sep 2026 19:01:07 +0000",
+    "story_pin_data": null,
+    "videos": null
+   }
+  ],
+  "bookmark": "Pz9DZ0FCQUFBQm9qZ1JDSWdJQUFJQUFBQU1BZ0FFQUFnQUJnQUFBQUFJQUFnQUFBQUNBQT09fDEyMzA5MDM3NTA1MzA4ODMqR1FMKnxjMDgyNDQ3OTg0ZmNkMTJhNjcwYjYzYmUwYTA0OTk0ZTc5N2VhOTViNTM5ZWE4OGFjOTUxM2ViYmUwMmYzNDc3fE5FV3w="
+ }
+}

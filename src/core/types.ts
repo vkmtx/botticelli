@@ -1,0 +1,111 @@
+// Domain types shared by every source, the pipeline, the library and the MCP server.
+// Vocabulary: see CONTEXT.md.
+
+/** Which source a ref came from. Open union so new adapters don't need a core change. */
+export type SourceId = 'pinterest' | 'arena' | (string & {});
+
+export type MediaFilter = 'any' | 'image' | 'video';
+
+export interface RefVideo {
+  /** A single-file rendition (MP4 or fragmented MP4) when one exists. */
+  url: string;
+  hls?: string;
+  width?: number;
+  height?: number;
+  seconds?: number;
+}
+
+/** Where a ref was found inside its source: a Pinterest board, an Are.na channel. */
+export interface RefCollection {
+  name?: string;
+  url: string;
+}
+
+/** One visual reference, normalised across sources. */
+export interface Ref {
+  source: SourceId;
+  /**
+   * Stable identity inside the source. A real id when the source gives one, otherwise a
+   * hash of the image URL. Two refs with the same `source` + `key` are the same ref.
+   */
+  key: string;
+  /** The source's own id, only when it can be looked up again (not Pinterest's e1_… ids). */
+  id?: string;
+  /** Public page of the ref on its source, when it has one. */
+  pageUrl?: string;
+  title?: string;
+  description?: string;
+  altText?: string;
+  /** Largest image URL available. */
+  imageUrl: string;
+  width?: number;
+  height?: number;
+  /** The largest available image is under 500px wide. */
+  lowRes?: boolean;
+  /** `#rrggbb` as reported by the source. */
+  dominantColor?: string;
+  /** Up to 5 `#rrggbb` colours, most dominant first. Filled by the pipeline. */
+  palette?: string[];
+  video?: RefVideo;
+  /** Where the image originally came from (the site the pin links to, for example). */
+  sourceLink?: string;
+  sourceDomain?: string;
+  collection?: RefCollection;
+  author?: string;
+  saves?: number;
+  /** YYYY-MM-DD */
+  createdAt?: string;
+  /** 64-bit difference hash of the thumbnail, 16 lowercase hex chars. Filled by the pipeline. */
+  dhash?: string;
+}
+
+/** A page of refs plus an opaque cursor for the next page (absent at the end). */
+export interface Page {
+  refs: Ref[];
+  next?: string;
+}
+
+export interface CollectionInfo {
+  name?: string;
+  url: string;
+  description?: string;
+  count?: number;
+  owner?: string;
+}
+
+export interface CollectionPage extends Page {
+  collection: CollectionInfo;
+}
+
+export interface PageOptions {
+  /** How many refs to return. Sources may return fewer at the end of a feed. */
+  limit?: number;
+  /** `next` from a previous page of the same call. */
+  cursor?: string;
+  media?: MediaFilter;
+}
+
+/** What a source can do right now (may depend on whether it is logged in). */
+export interface Capabilities {
+  search: boolean;
+  related: boolean;
+  collection: boolean;
+  get: boolean;
+  visualSearch: boolean;
+}
+
+export type Capability = keyof Capabilities;
+
+/** Image sizes every source maps onto its own CDN renditions. */
+export type ImageSize = 'thumb' | 'medium' | 'large' | 'original';
+
+export interface FetchedImage {
+  bytes: Uint8Array;
+  /** e.g. image/jpeg */
+  mimeType: string;
+  /** The URL that actually answered (after size fallbacks). */
+  url: string;
+}
+
+/** The network seam. Defaults to undici's fetch; tests pass a fake. */
+export type Transport = (url: string, init?: RequestInit) => Promise<Response>;
