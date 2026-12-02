@@ -115,11 +115,35 @@ export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared
   return out;
 }
 
+/** Hosts that serve pages, not images (Pinterest and its short links): a refusal there is final. */
+const PAGE_HOST = /^(?:[a-z0-9-]+\.)*pinterest\.[a-z.]+$|^pin\.it$/;
+
+function isPageUrl(input: string): boolean {
+  try {
+    const url = new URL(input);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && PAGE_HOST.test(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Only an http(s) URL on a non-page host may stand for an image: its Source's `fetchImage` decides. */
+function isImageUrl(input: string): boolean {
+  try {
+    const url = new URL(input);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !isPageUrl(input);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Agent input → Ref. A Handle comes from the session (unknown → RefusedError). Any other string
- * goes to `get` of the first Source with the `get` Capability; when that Source refuses it, the
- * string becomes an image Ref of that Source, so its `fetchImage` decides later whether the host
- * is allowed. The Ref is registered in the session, so `ctx.handles.stableFor(ref)` names it.
+ * goes to `get` of the first Source with the `get` Capability. When that Source refuses it and the
+ * string is an http(s) URL outside the Source's page hosts, it becomes an image Ref of that Source,
+ * so its `fetchImage` decides later whether the host is allowed; any other refusal (a board URL, a
+ * bad id) is rethrown with its own reason. The Ref is registered in the session, so
+ * `ctx.handles.stableFor(ref)` names it.
  */
 export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref> {
   const resolved = ctx.handles.resolve(input);
@@ -134,7 +158,7 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
     try {
       ref = await getter.get!(resolved);
     } catch (err) {
-      if (!(err instanceof RefusedError)) throw err;
+      if (!(err instanceof RefusedError) || !isImageUrl(resolved)) throw err;
     }
   }
   ref ??= {

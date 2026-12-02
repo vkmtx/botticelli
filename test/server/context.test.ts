@@ -40,9 +40,17 @@ describe('third-party input', () => {
   it('never runs a Handle-shaped string as anything but text', async () => {
     const source = fakeSource([makeRef('a')]);
     const ctx = await makeCtx({ sources: [source] });
-    const ref = await resolveRef(ctx, '#1; rm -rf /');
+    await expect(resolveRef(ctx, '#1; rm -rf /')).rejects.toBeInstanceOf(RefusedError);
     expect(source.calls.get).toEqual(['#1; rm -rf /']);
-    expect(ref.imageUrl).toBe('#1; rm -rf /');
+    expect(source.calls.fetchImage).toEqual([]);
+  });
+
+  it('keeps the real reason when a page URL of the Source is refused by get', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    for (const url of ['https://www.pinterest.com/someone/board/', 'https://pin.it/abc', 'https://br.pinterest.com/x']) {
+      await expect(resolveRef(ctx, url)).rejects.toThrow(/is not a pinterest ref/);
+    }
   });
 
   it('refuses an unknown Handle', async () => {
