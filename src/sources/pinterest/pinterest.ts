@@ -377,22 +377,24 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
         const replay = skip < refs.length && fresh === 0;
         // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
-        // (fresh counts filtered refs only, so a media filter cannot tell the feed's own size)
+        // (the feed's own size is its raw count, not the refs left by a media filter)
         const early =
           !w.opts.cursor &&
-          media === 'any' &&
           !reply.next &&
           w.expected !== undefined &&
-          out.length + fresh < Math.min(limit, EARLY_END_SHARE * w.expected);
+          rawBefore + raw < EARLY_END_SHARE * w.expected &&
+          out.length + fresh < limit;
         if (!(replay || early) || round >= REREAD_WAITS.length) return best;
       }
     }
 
+    let rawBefore = 0; // items the pages already read in this walk carried
     let bm = start.bm;
     let skip = start.skip;
     let next: Cursor | undefined;
     for (let n = 0; n < MAX_PAGES; n++) {
       const page = await readPage(bm, skip);
+      rawBefore += page.raw;
 
       let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
       for (; i < page.refs.length && out.length < limit; i++) {

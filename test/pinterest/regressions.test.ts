@@ -91,6 +91,25 @@ describe('paging', () => {
     expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(1);
   });
 
+  // A, second half: a real early end is still recovered under a media filter
+  it.each([
+    ['video', 10],
+    ['image', 40],
+  ] as const)('a real early -end- is re-read under media: %s, measured by the raw feed', async (media, expected) => {
+    const video = (n: number) =>
+      pin(String(n), { videos: { video_list: { V_720P: { url: `https://v1.pinimg.com/videos/mc/720p/a/b/c/${n}.mp4` } } } });
+    const all = Array.from({ length: 50 }, (_, i) => (i % 5 === 0 ? video(i + 1) : pin(String(i + 1))));
+    const f = fake({
+      BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 50 }))],
+      BoardFeedResource: [json(rr(all.slice(0, 5), '-end-')), json(rr(all, '-end-'))],
+    });
+    vi.useFakeTimers();
+    const p = f.src.collection!('https://www.pinterest.com/u/b/', { limit: 100, media });
+    await vi.runAllTimersAsync();
+    expect((await p).refs).toHaveLength(expected);
+    expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(2);
+  });
+
   it('the early -end- re-read does not happen on a call with a cursor', async () => {
     const f = fake({
       BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 50 }))],
