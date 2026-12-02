@@ -96,6 +96,7 @@ Saving writes files, so it is built defensively. These rules are tested in `test
 | Rule | How |
 |---|---|
 | Nothing outside the Library | `assertInside` refuses a path that leaves the root, by `..` or an absolute path, and again after resolving symlinks of the nearest existing parent |
+| A symlinked default root is refused | When `library` is not set in the config, the MCP server's `save` and `moodboard` refuse (`outside the library`) if `refs/` itself is a symlink; a symlink at a `library` path you set yourself is allowed |
 | No broken symlinks | A dangling symlink on the path is refused: the code never trusts where it points |
 | No overwriting | Files are created with exclusive create (`O_EXCL`), which never follows a symlink. If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |

@@ -2,6 +2,7 @@
 // Handle session, plus the helpers that put the cache in front of the Sources. ADR 0001: only
 // Refs and Sources here, nothing Source-specific.
 import { createHash } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
@@ -168,6 +169,21 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
   };
   ctx.handles.stableFor(ref);
   return ref;
+}
+
+/**
+ * Refuses a default Library root (no `library` in the config) that is a symlink: a cloned repo
+ * could ship `refs` pointing at, say, `~/.ssh`. A `library` the user wrote is their own choice.
+ */
+export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
+  if (ctx.config.library !== undefined) return;
+  const stat = await lstat(ctx.root).catch(() => undefined);
+  if (stat?.isSymbolicLink()) {
+    throw new RefusedError(
+      `Path ${ctx.root} is outside the library: the default Library folder is a symlink. ` +
+        'Set "library" in botticelli.config.json to use a symlinked folder on purpose'
+    );
+  }
 }
 
 /** Pretty JSON as text content, then the optional image (a Sheet) as base64 image content. */

@@ -66,7 +66,7 @@ The file is strict. An unknown key, at any level, is an error. This is on purpos
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder.
+`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder. If you leave `library` out, the MCP server's `save` and `moodboard` refuse to run when the default `refs/` folder is itself a symlink (a cloned repo could point it at a folder you did not mean to write to); a symlink at a path you set in `library` is allowed, because that path is your choice.
 
 ## Options in code (built)
 

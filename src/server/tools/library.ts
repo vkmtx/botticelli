@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { assertInside, boardSlug, listBoard, saveRef, writeMoodboard } from '../../library/index.js';
 import {
+  assertLibraryRoot,
   prepare,
   resolveRef,
   type ServerContext,
@@ -61,6 +62,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
     async ({ refs, board }) => {
       try {
         // Check the Library root and the Board folder before downloading anything.
+        await assertLibraryRoot(ctx);
         assertInside(ctx.root, path.join(ctx.root, boardSlug(board)));
       } catch (err) {
         return toolError(err);
@@ -88,6 +90,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
     },
     async ({ board }) => {
       try {
+        await assertLibraryRoot(ctx);
         return toolResult(await writeMoodboard(ctx.root, board));
       } catch (err) {
         return toolError(err);

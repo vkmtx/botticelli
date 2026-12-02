@@ -1,4 +1,5 @@
 import { mkdir, readdir, readFile, stat, symlink } from 'node:fs/promises';
+import { ConfigSchema } from '../../src/server/config.js';
 import path from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -78,6 +79,38 @@ describe('third-party input', () => {
     expect(text(r)).toMatch(/outside the library/);
     expect(await readdir(outside)).toEqual([]);
     expect(source.calls.fetchImage.filter((c) => c.size === 'original')).toEqual([]);
+  });
+
+  it('refuses save and moodboard when the default Library root is a symlink out of the project', async () => {
+    const { ctx, source, client } = await setup();
+    const outside = path.join(ctx.tmp, 'outside');
+    await mkdir(outside, { recursive: true });
+    await symlink(outside, ctx.root);
+    const r = await call(client, 'save', { refs: ['#1'], board: 'x' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/outside the library/);
+    const m = await call(client, 'moodboard', { board: 'x' });
+    expect(m.isError).toBe(true);
+    expect(text(m)).toMatch(/outside the library/);
+    expect(await readdir(outside)).toEqual([]);
+    expect(source.calls.fetchImage).toEqual([]);
+  });
+
+  it('allows a symlinked Library root the user set explicitly in the config', async () => {
+    const refs = [makeRef('a')];
+    const source = fakeSource(refs);
+    const base = await makeCtx();
+    const target = path.join(base.tmp, 'real-library');
+    const link = path.join(base.tmp, 'linked-library');
+    await mkdir(target, { recursive: true });
+    await symlink(target, link);
+    const ctx = await makeCtx({ sources: [source], root: link, config: ConfigSchema.parse({ library: link }) });
+    ctx.handles.number(refs);
+    const client = await connect(ctx);
+    const r = await call(client, 'save', { refs: ['#1'], board: 'x' });
+    expect(r.isError).toBeFalsy();
+    expect(json<SaveResult>(r).saved).toHaveLength(1);
+    expect(await readdir(path.join(target, 'x'))).toHaveLength(2);
   });
 
   it('keeps going after one failure', async () => {
