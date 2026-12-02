@@ -158,8 +158,9 @@ def main() -> None:
     ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args()
     data = json.loads((HERE / "milestones.json").read_text())
+    mvg_text = f"viewbox 0 0 {W} {H}\n" + build(data, args.font)  # validates before any temp file exists
     with tempfile.NamedTemporaryFile("w", suffix=".mvg", delete=False) as f:
-        f.write(f"viewbox 0 0 {W} {H}\n" + build(data, args.font))
+        f.write(mvg_text)
         mvg = f.name
     try:
         subprocess.run(["magick", str(SKY), "-resize", f"{W}x{H}!", "-draw", f"@{mvg}",
