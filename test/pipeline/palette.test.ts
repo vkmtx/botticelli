@@ -68,6 +68,15 @@ describe('mergePalettes', () => {
     expect(merged).toHaveLength(4);
   });
 
+  it('stays fast on hundreds of palettes', () => {
+    const palettes = Array.from({ length: 500 }, (_, i) =>
+      Array.from({ length: 5 }, (_, j) => hex([(i * 37 + j * 51) % 256, (i * 91 + j * 17) % 256, (i * 13 + j * 71) % 256]))
+    );
+    const t = Date.now();
+    expect(mergePalettes(palettes, 5).length).toBeLessThanOrEqual(5);
+    expect(Date.now() - t).toBeLessThan(1500);
+  });
+
   it('caps at k and handles empty input', () => {
     expect(mergePalettes([])).toEqual([]);
     expect(mergePalettes([[hex(RED), hex(BLUE), hex(GREEN)]], 2)).toHaveLength(2);

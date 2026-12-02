@@ -31,7 +31,15 @@ const LABEL_PAD = 3;
 export function renderSheet(tiles: SheetTile[], opts: SheetOptions = {}): Uint8Array {
   if (tiles.length === 0) throw new Error('renderSheet needs at least one tile');
   if (tiles.length > MAX_TILES) throw new Error(`renderSheet takes at most ${MAX_TILES} tiles, got ${tiles.length}`);
-  const { cellWidth = 236, cellHeight = 314, gap = 8, maxWidth = 1568, quality = 85 } = opts;
+  const { gap = 8, maxWidth = 1568, quality = 85 } = opts;
+  let cellWidth = opts.cellWidth ?? 236;
+  let cellHeight = opts.cellHeight ?? 314;
+  // A single column must still fit, so an oversized cell shrinks in proportion.
+  const widest = Math.max(1, maxWidth - 2 * gap);
+  if (cellWidth > widest) {
+    cellHeight = Math.max(1, Math.round((cellHeight * widest) / cellWidth));
+    cellWidth = widest;
+  }
 
   const fits = Math.max(1, Math.floor((maxWidth - gap) / (cellWidth + gap)));
   const columns = Math.max(1, Math.min(opts.columns ?? Math.ceil(Math.sqrt(tiles.length)), fits, tiles.length));

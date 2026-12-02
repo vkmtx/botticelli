@@ -60,9 +60,30 @@ interface Bucket {
 const mean = (b: Bucket): Vec => [b.r / b.weight, b.g / b.weight, b.b / b.weight];
 const labOf = (b: Bucket) => rgbToLab(...mean(b));
 
+/**
+ * One pass that pools each bucket into the first earlier one within ΔE76 8, so the exact merge
+ * below (cubic in the count) only ever sees a small list.
+ */
+function preBucket(buckets: Bucket[]): Bucket[] {
+  const out: { b: Bucket; lab: Vec }[] = [];
+  for (const src of buckets) {
+    const lab = labOf(src);
+    const home = out.find((o) => deltaE76(o.lab, lab) < MERGE_DELTA_E);
+    if (home) {
+      home.b.weight += src.weight;
+      home.b.r += src.r;
+      home.b.g += src.g;
+      home.b.b += src.b;
+    } else {
+      out.push({ b: { ...src }, lab });
+    }
+  }
+  return out.map((o) => o.b);
+}
+
 /** Merges buckets closer than ΔE76 8 (nearest pair first), then orders by weight, then hex. */
 function mergeClose(buckets: Bucket[]): Bucket[] {
-  const list = buckets.map((b) => ({ ...b }));
+  const list = preBucket(buckets);
   for (;;) {
     let best: [number, number] | undefined;
     let bestD = MERGE_DELTA_E;

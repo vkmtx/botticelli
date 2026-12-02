@@ -33,25 +33,30 @@ describe('renderSheet', () => {
   });
 
   it('draws the label box in each cell corner and the tile colour in the centre', () => {
-    const out = decode(renderSheet(tiles), 'image/jpeg');
-    tiles.forEach((_, i) => {
+    // Tiles fill the whole cell, so nothing but the label box can be near-black in the corner.
+    const filled = COLOURS.map((c, i) => ({ image: solid(236, 314, c), label: `#${i + 1}` }));
+    const out = decode(renderSheet(filled), 'image/jpeg');
+    filled.forEach((_, i) => {
       const col = i % 3;
       const row = Math.floor(i / 3);
       const x0 = 8 + col * (236 + 8);
       const y0 = 8 + row * (314 + 8);
-      let dark = 0;
+      // "#N" is 2 glyphs: the box is at least 2 * 6 * 3 px wide and 27px tall; probe just inside it.
+      let black = 0;
       let white = 0;
-      for (let y = y0; y < y0 + 30; y++) {
-        for (let x = x0; x < x0 + 50; x++) {
+      for (let y = y0 + 1; y < y0 + 26; y++) {
+        for (let x = x0 + 1; x < x0 + 34; x++) {
           const l = lum(pixel(out, x, y));
-          if (l < 40) dark++;
+          if (l < 15) black++;
           if (l > 215) white++;
         }
       }
-      expect(dark, `dark px in cell ${i}`).toBeGreaterThan(100);
-      expect(white, `white px in cell ${i}`).toBeGreaterThan(20);
+      expect(black, `black px in cell ${i}`).toBeGreaterThan(300);
+      expect(white, `white px in cell ${i}`).toBeGreaterThan(40);
+      // just right of and below the box the tile colour is back
       const [r, g, b] = pixel(out, x0 + 118, y0 + 157);
       expect(deltaE([r, g, b], COLOURS[i]!), `centre of cell ${i}`).toBeLessThan(8);
+      expect(deltaE(pixel(out, x0 + 100, y0 + 5).slice(0, 3) as unknown as Rgb, COLOURS[i]!)).toBeLessThan(8);
     });
   });
 
@@ -92,6 +97,16 @@ describe('renderSheet', () => {
       'image/jpeg'
     );
     expect([out.width, out.height]).toEqual([108, 128]);
+  });
+
+  it('a cell wider than maxWidth is scaled down so the cap holds', () => {
+    const out = decode(
+      renderSheet([{ image: solid(100, 100, RED), label: '#1' }], { cellWidth: 3000, cellHeight: 3000 }),
+      'image/jpeg'
+    );
+    expect(out.width).toBeLessThanOrEqual(1568);
+    expect(out.width).toBe(1568);
+    expect(out.height).toBe(1568); // the cell stays in proportion
   });
 
   it('throws on 0 tiles and on more than 36', () => {

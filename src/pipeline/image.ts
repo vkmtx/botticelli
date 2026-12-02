@@ -18,8 +18,15 @@ const MAX_MEMORY_MB = 256;
 function peekSize(bytes: Uint8Array, kind: 'jpeg' | 'png'): { width: number; height: number } | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (kind === 'png') {
-    // 8-byte signature, then the IHDR chunk: length, "IHDR", width, height.
-    if (bytes.length < 24) return undefined;
+    // 8-byte signature, then the IHDR chunk: length, "IHDR", width, height, depth, colour type,
+    // compression, filter, interlace. Offsets are only trusted once the chunk name checks out.
+    if (bytes.length < 29) throw new Error('Not a valid PNG: file too short');
+    if (bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) {
+      throw new Error('Not a valid PNG: first chunk is not IHDR');
+    }
+    // pngjs inflates interlaced images without an output cap, so a tiny file can allocate
+    // gigabytes. CDN thumbnails are not interlaced; refuse rather than risk it.
+    if (bytes[28] !== 0) throw new Error('Refusing interlaced PNG: it cannot be decoded within a memory bound');
     return { width: view.getUint32(16), height: view.getUint32(20) };
   }
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
@@ -78,6 +85,17 @@ function checkSize(w: number, h: number): void {
   }
 }
 
+/** Writes premultiplied-alpha floats (RGB already scaled by alpha/255, alpha 0-255) as straight RGBA. */
+function store(data: Uint8Array, o: number, r: number, g: number, b: number, a: number): void {
+  if (a > 0) {
+    const k = 255 / a;
+    data[o] = Math.min(255, Math.round(r * k));
+    data[o + 1] = Math.min(255, Math.round(g * k));
+    data[o + 2] = Math.min(255, Math.round(b * k));
+  }
+  data[o + 3] = Math.min(255, Math.round(a));
+}
+
 /** Per-axis weights for averaging the source pixels covered by each destination pixel. */
 function areaWeights(src: number, dst: number): { start: number; weights: number[] }[] {
   const scale = src / dst;
@@ -102,34 +120,48 @@ export function areaReduce(img: RawImage, w: number, h: number): RawImage {
   if (w === img.width && h === img.height) return img;
   const xs = areaWeights(img.width, w);
   const ys = areaWeights(img.height, h);
-  // Horizontal pass into floats, then vertical pass.
+  // Colour is averaged premultiplied by alpha, so transparent pixels don't drag it towards black.
+  // Horizontal pass into floats (premultiplied RGB, alpha), then the vertical pass.
   const tmp = new Float32Array(w * img.height * 4);
   for (let y = 0; y < img.height; y++) {
     for (let x = 0; x < w; x++) {
       const { start, weights } = xs[x]!;
-      for (let c = 0; c < 4; c++) {
-        let sum = 0;
-        for (let k = 0; k < weights.length; k++) sum += img.data[(y * img.width + start + k) * 4 + c]! * weights[k]!;
-        tmp[(y * w + x) * 4 + c] = sum;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (let k = 0; k < weights.length; k++) {
+        const i = (y * img.width + start + k) * 4;
+        const wa = (weights[k]! * img.data[i + 3]!) / 255;
+        r += img.data[i]! * wa;
+        g += img.data[i + 1]! * wa;
+        b += img.data[i + 2]! * wa;
+        a += weights[k]! * img.data[i + 3]!;
       }
+      const o = (y * w + x) * 4;
+      tmp[o] = r;
+      tmp[o + 1] = g;
+      tmp[o + 2] = b;
+      tmp[o + 3] = a;
     }
   }
   const data = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     const { start, weights } = ys[y]!;
     for (let x = 0; x < w; x++) {
-      for (let c = 0; c < 4; c++) {
-        let sum = 0;
-        for (let k = 0; k < weights.length; k++) sum += tmp[((start + k) * w + x) * 4 + c]! * weights[k]!;
-        data[(y * w + x) * 4 + c] = Math.round(sum);
+      const sum = [0, 0, 0, 0];
+      for (let k = 0; k < weights.length; k++) {
+        const i = ((start + k) * w + x) * 4;
+        for (let c = 0; c < 4; c++) sum[c]! += tmp[i + c]! * weights[k]!;
       }
+      store(data, (y * w + x) * 4, sum[0]!, sum[1]!, sum[2]!, sum[3]!);
     }
   }
   return { width: w, height: h, data };
 }
 
 /**
- * Bilinear resize to w×h. An axis that shrinks by 2× or more is area-averaged first, so strong
+ * Bilinear resize to w×h (premultiplied by alpha). An axis that shrinks by 2× or more is area-averaged first, so strong
  * downscaling doesn't alias; everything else is plain bilinear.
  */
 export function resize(img: RawImage, w: number, h: number): RawImage {
@@ -150,11 +182,24 @@ export function resize(img: RawImage, w: number, h: number): RawImage {
       const x0 = Math.floor(fx);
       const x1 = Math.min(pre.width - 1, x0 + 1);
       const tx = fx - x0;
-      for (let c = 0; c < 4; c++) {
-        const top = pre.data[(y0 * pre.width + x0) * 4 + c]! * (1 - tx) + pre.data[(y0 * pre.width + x1) * 4 + c]! * tx;
-        const bottom = pre.data[(y1 * pre.width + x0) * 4 + c]! * (1 - tx) + pre.data[(y1 * pre.width + x1) * 4 + c]! * tx;
-        data[(y * w + x) * 4 + c] = Math.round(top * (1 - ty) + bottom * ty);
+      const taps: [number, number][] = [
+        [(y0 * pre.width + x0) * 4, (1 - tx) * (1 - ty)],
+        [(y0 * pre.width + x1) * 4, tx * (1 - ty)],
+        [(y1 * pre.width + x0) * 4, (1 - tx) * ty],
+        [(y1 * pre.width + x1) * 4, tx * ty],
+      ];
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let a = 0;
+      for (const [i, wt] of taps) {
+        const wa = (wt * pre.data[i + 3]!) / 255;
+        r += pre.data[i]! * wa;
+        g += pre.data[i + 1]! * wa;
+        b += pre.data[i + 2]! * wa;
+        a += wt * pre.data[i + 3]!;
       }
+      store(data, (y * w + x) * 4, r, g, b, a);
     }
   }
   return { width: w, height: h, data };
