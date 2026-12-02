@@ -8,6 +8,12 @@
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22.19-339933" alt="Node.js >=22.19"></a>
 </p>
 
+<div align="center">
+
+English · [Português](README.pt-BR.md)
+
+</div>
+
 # botticelli
 
 Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (more sources coming), drop the noise (template shops, low-res thumbnails, reposts), look at the survivors on one numbered contact sheet, save the picks with their origin and palette, and build a moodboard.
