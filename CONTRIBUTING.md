@@ -4,7 +4,7 @@
 
 ## In one minute
 
-Branch from `dev` as `feat/…`, `fix/…` or `docs/…`. Write the test first and watch it fail. Make it pass. Run `npm run typecheck && npm test`. Update the docs and `CHANGELOG.md`. Open a pull request to `dev` with `Closes #N`. No live network in unit tests, no native dependencies, no secrets in the diff.
+Branch from `dev` as `feat/…`, `fix/…` or `docs/…`. Write the test first and watch it fail. Make it pass. Run `npm run typecheck && npm run lint && npm test`. Update the docs and `CHANGELOG.md`. Open a pull request to `dev` with `Closes #N`. No live network in unit tests, no native dependencies, no secrets in the diff.
 
 ## Setup
 
@@ -15,17 +15,18 @@ git clone https://github.com/vkmtx/botticelli.git
 cd botticelli
 git switch dev
 npm ci
-npm run typecheck && npm test
+npm run typecheck && npm run lint && npm test
 ```
 
 | Script | What it does |
 |---|---|
 | `npm run build` | Compile `src/` to `dist/` (`tsc -p tsconfig.build.json`) |
 | `npm run typecheck` | `tsc --noEmit` over `src`, `test` and config files |
+| `npm run lint` | Biome lint over the repo (lint only, no formatter) |
 | `npm test` | Offline suite (vitest). Never touches the network |
 | `npm run test:live` | Live canary against the real sources. Opt-in, by hand. Not run in CI |
 
-CI runs typecheck, test and build on Node 22 and 24 for every pull request and every push to `dev` and `main`.
+CI runs typecheck, lint, test and build on Node 22 and 24 for every pull request and every push to `dev` and `main`.
 
 ## Branch model
 
@@ -83,7 +84,7 @@ docs(library): explain sidecar fields
 A change is done when all of these are true:
 
 - [ ] Tests at the public seam cover the behaviour. They failed first.
-- [ ] `npm run typecheck` and `npm test` exit 0.
+- [ ] `npm run typecheck`, `npm run lint` and `npm test` exit 0.
 - [ ] The docs in `docs/` that describe the changed behaviour are updated. A built feature says `built (Mx)`. Planned work says `planned`.
 - [ ] `CHANGELOG.md` has an entry under `## [Unreleased]`.
 - [ ] A decision gets an ADR in `docs/adr/` (see below).

@@ -26,6 +26,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "wiki:sync": "node scripts/sync-wiki.mjs"
@@ -49,6 +50,7 @@
     "playwright-core": "^1.65.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^22.20.7",
     "@types/pngjs": "^6.0.5",
     "typescript": "^7.0.2",
