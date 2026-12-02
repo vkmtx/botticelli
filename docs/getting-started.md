@@ -6,7 +6,7 @@
 
 ## In one minute
 
-You need Node 22.19 or newer. Install the release tarball with `npm install -g`, then add the server to your agent with one `claude mcp add` line. Or clone and build it yourself. The npm package comes in M7, so there is no `npx botticelli` yet. You can also call the Pinterest source and the pipeline from your own scripts.
+You need Node 22.19 or newer. Download the release tarball and install it with `npm install -g`, then add the server to your agent with one `claude mcp add` line. Or clone and build it yourself. The npm package comes in M7, so there is no `npx botticelli` yet. You can also call the Pinterest source and the pipeline from your own scripts.
 
 ## Requirements
 
@@ -113,10 +113,11 @@ What to expect:
 
 > **Built (M3b, #4).** Install from the GitHub release or from a clone. The npm package (`npx botticelli`) is planned for M7 (#8) and does not exist yet.
 
-**From the release.** Install the tarball attached to the [v0.1.0 release](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0). It puts a `botticelli` command on your PATH. Then register it with your agent:
+**From the release.** Install the tarball attached to the [v0.1.0 release](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0). It puts a `botticelli` command on your PATH. Download the file first: npm 12 refuses to install a tarball straight from a URL unless you pass `--allow-remote=all`. Then register it with your agent:
 
 ```sh
-npm install -g https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
+npm install -g ./botticelli-0.1.0.tgz
 claude mcp add -s project botticelli -- botticelli
 ```
 
