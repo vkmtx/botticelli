@@ -121,7 +121,7 @@ npm install -g ./botticelli-0.1.0.tgz
 claude mcp add -s project botticelli -- botticelli
 ```
 
-On Windows PowerShell, download with `Invoke-WebRequest -Uri <the URL above> -OutFile botticelli-0.1.0.tgz`, or from the release page in a browser, then run the same `npm install -g` line. The tarball can be deleted after the install. It works with npm 10, 11 and 12.
+On Windows PowerShell, download with `Invoke-WebRequest -UseBasicParsing -Uri <the URL above> -OutFile botticelli-0.1.0.tgz`, or from the release page in a browser, then run the same `npm install -g` line. The tarball can be deleted after the install. It works with npm 10, 11 and 12.
 
 **From a clone.** Build once, then register the built file. Use the absolute path of your clone:
 

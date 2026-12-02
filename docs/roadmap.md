@@ -4,7 +4,7 @@
 
 ![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
 
-> **Status:** M0, M1, M2, M3a and M3b are done. M8 and M9 are done. v0.1.0 is released. M4 is next. The rest is planned. Dates are not promised.
+> **Status:** M0, M1, M2, M3a and M3b are done. M9 is done and M8 is in progress. v0.1.0 is released. M4 is next. The rest is planned. Dates are not promised.
 
 ## In one minute
 
@@ -35,7 +35,7 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
 | **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | README in English and Portuguese, `npm publish botticelli`, per-project install |
-| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | done | These docs, the wiki, contributing and community files, and a Portuguese README. The guides stay in English and are kept current with each milestone |
+| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. Portuguese versions of the guides still to come |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | done | Mark, banner, social preview, palette, plates, moodboard theme |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
 
