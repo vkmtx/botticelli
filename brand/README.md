@@ -7,6 +7,7 @@ Hand-coloured scientific plates in the spirit of 17th–19th-century copperplate
 | Piece | File | Role |
 |---|---|---|
 | **Mark** | `mark.png` (1024²), `mark-512.png`, `favicon-64.png` | A scallop shell whose ribs are the pigments of the palette. Used for the avatar, favicon and small sizes. |
+| **Lockup** | `wordmark.png` (860×260), `mark-transparent.png` | Mark + BOTTICELLI in Cinzel over the vermilion rule. Used for headers, slides and docs covers. The wordmark is typeset, never generated. |
 | **Emblem** | `emblem.jpg` | The rich version: each rib is a picture strip with an engraved vignette, the many references that make one whole. Used for the wiki home and docs covers. |
 | **Banner** | `banner.jpg` (typeset), `banner-blank.jpg` (empty cartouche) | *Sectio Referentiarum*: a mountain made of stacked picture cards. Templates and reposts crumble at the bottom, selected images and palettes are the middle strata, and a seam of gold sits at the summit. That is the product: dig through the noise, keep the gold. |
 | **Social preview** | `social-preview.jpg` (1280×640) | Repository social card. Set it in GitHub → Settings → Social preview. |
