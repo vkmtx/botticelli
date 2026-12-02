@@ -12,21 +12,23 @@
     "are.na"
   ],
   "license": "MIT",
+  "author": "vkmtx",
   "type": "module",
   "bin": {
     "botticelli": "dist/server/index.js"
   },
   "files": [
-    "dist",
-    "src/sources/pinterest/endpoints.default.json"
+    "dist"
   ],
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:live": "vitest run --config vitest.live.config.ts",
     "wiki:sync": "node scripts/sync-wiki.mjs"
   },
@@ -51,6 +53,7 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/pngjs": "^6.0.5",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
