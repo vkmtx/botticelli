@@ -52,7 +52,7 @@ The npm publish in M7 is confirmed with the owner before it happens.
 
 ## Troubleshooting / FAQ
 
-**Can I use it today?** Yes. Build it from a clone and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
+**Can I use it today?** Yes. Install the v0.1.0 release (or build from a clone) and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
 
 **Where is the live status?** In the [issues](https://github.com/vkmtx/botticelli/issues). This page is updated when a milestone closes.
 

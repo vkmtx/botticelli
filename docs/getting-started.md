@@ -17,7 +17,7 @@ You need Node 22.19 or newer. Install the release tarball with `npm install -g`,
 
 ## Build and test
 
-There is no published package yet. You build from a clone.
+To work on botticelli itself, build from a clone. To only use it, the [release tarball](#install-as-an-mcp-server) is enough.
 
 ```sh
 git clone https://github.com/vkmtx/botticelli.git

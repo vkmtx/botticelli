@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Not yet built
+
+- The Hunter and `health` (M4, #5).
+- Optional Pinterest login (M5, #6).
+- The Are.na adapter (M6, #7).
+- The npm package (M7, #8).
+
 ## [0.1.0] - 2026-12-02
 
 First release, on GitHub only (no npm package yet). It ships the Pinterest source, the pipeline, the Library and the MCP server with eight tools.
@@ -26,13 +33,6 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - Pinterest adapter reimplemented (transport, session, extraction, source); behaviour unchanged, more regression tests.
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
-
-### Not yet built
-
-- The Hunter and `health` (M4, #5).
-- Optional Pinterest login (M5, #6).
-- The Are.na adapter (M6, #7).
-- The npm package (M7, #8).
 
 [Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.1.0...dev
 [0.1.0]: https://github.com/vkmtx/botticelli/releases/tag/v0.1.0
