@@ -1,0 +1,393 @@
+// Endpoint failover and paging, offline: a fake transport replays real Pinterest responses
+// recorded on 2026-12-02, when RelatedModulesResource started answering "Login required" to
+// logged-out clients while RelatedPinFeedResource kept working.
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CapabilityError, NetworkError, RefusedError, SourceError } from '../../src/core/errors.js';
+import type { Transport } from '../../src/core/types.js';
+import { createPinterestSource } from '../../src/sources/pinterest/index.js';
+import { createRegistry, DEFAULT_ENDPOINTS, type Candidate } from '../../src/sources/pinterest/registry.js';
+import { fixture, img, json, resourceName, rr, sentOptions, tmpFile } from './helpers.js';
+
+const OLD = DEFAULT_ENDPOINTS.related!.find((c) => c.resource === 'RelatedModulesResource')!;
+const NEW = DEFAULT_ENDPOINTS.related!.find((c) => c.resource === 'RelatedPinFeedResource')!;
+const PIN_ID = '1128714725389331478';
+
+const pin = (id: string, hash = id, over: Record<string, unknown> = {}) => ({ type: 'pin', id, images: { orig: img(hash) }, ...over });
+
+type Reply = Response | ((url: string) => Response);
+/** Replies per resource name, in order; the last one repeats. Unknown resources answer 404. */
+function fake(table: Record<string, Reply[]>) {
+  const calls: string[] = [];
+  const urls: string[] = [];
+  const counts: Record<string, number> = {};
+  const transport: Transport = async (url) => {
+    const name = resourceName(url);
+    calls.push(name);
+    urls.push(url);
+    const list = table[name];
+    if (!list) return json({ resource_response: { error: { message: 'Not found' } } }, 404);
+    const i = Math.min(counts[name] ?? 0, list.length - 1);
+    counts[name] = (counts[name] ?? 0) + 1;
+    const r = list[i]!;
+    if (typeof r === 'function') return r(url);
+    // A fresh Response every time: cancelling a cloned (tee'd) body would wait for its twin.
+    return new Response(await r.clone().text(), { status: r.status, headers: r.headers });
+  };
+  return { transport, calls, urls };
+}
+
+const loginRequired = () => json(fixture('related-modules-login-required.json'), 412);
+const relatedFeed = () => json(fixture('related-pin-feed.json'));
+const source = (transport: Transport, file = tmpFile()) => ({
+  src: createPinterestSource({ transport, registryFile: file }),
+  file,
+});
+
+/** Writes a learned file so the given candidates are tried before the bundled ones. */
+function learned(table: Record<string, Candidate[]>) {
+  const file = tmpFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(table));
+  return file;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+describe('capabilities', () => {
+  it('reports what pinterest can do and has no visualSearch method', () => {
+    const { src } = source(fake({}).transport);
+    expect(src.id).toBe('pinterest');
+    expect(src.capabilities()).toEqual({ search: true, related: true, collection: true, get: true, visualSearch: false });
+    expect('visualSearch' in src).toBe(false);
+  });
+});
+
+describe('failover', () => {
+  it('when the first endpoint needs login, related refs come from the next one and it is promoted', async () => {
+    const f = fake({ RelatedModulesResource: [loginRequired()], RelatedPinFeedResource: [relatedFeed()] });
+    const file = learned({ related: [OLD] });
+    const { src } = source(f.transport, file);
+
+    const page = await src.related!(`https://www.pinterest.com/pin/${PIN_ID}/`, { limit: 10 });
+
+    expect(page.refs).toHaveLength(10);
+    expect(f.calls.slice(0, 2)).toEqual(['RelatedModulesResource', 'RelatedPinFeedResource']);
+    expect(createRegistry({ file }).candidates('related')[0]!.resource).toBe('RelatedPinFeedResource');
+  });
+
+  it('the request carries the pin id in the shape the chosen endpoint expects', async () => {
+    const f = fake({ RelatedPinFeedResource: [relatedFeed()] });
+    const { src } = source(f.transport);
+    await src.related!(PIN_ID, { limit: 5 });
+    expect(sentOptions(f.urls[0]!).pin).toBe(PIN_ID);
+  });
+
+  it('when every endpoint fails, the error names each one that was tried', async () => {
+    const f = fake({ RelatedModulesResource: [loginRequired()] });
+    const { src } = source(f.transport);
+    const err = await src.related!(PIN_ID).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect((err as SourceError).message).toMatch(/RelatedPinFeedResource: Not found/);
+    expect((err as SourceError).message).toMatch(/RelatedModulesResource: Login required/);
+    expect((err as SourceError).status).toBe(412);
+  });
+
+  it('a working first choice is not rewritten to disk', async () => {
+    const f = fake({ RelatedPinFeedResource: [relatedFeed()] });
+    const { src, file } = source(f.transport);
+    await src.related!(PIN_ID, { limit: 5 });
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  const pinData = { ...pin(PIN_ID, 'x'), title: 'Onboarding screens' };
+  const boardData = { id: '555', name: 'App design', pin_count: 12, owner: { username: 'awsmd_com' } };
+
+  it('pin details also fail over to the next registered endpoint', async () => {
+    const moved: Candidate = { resource: 'MovedPinResource', handler: 'www/pin/[id].js', sourceUrl: '/pin/{pin}/', options: { id: '{pin}' } };
+    const f = fake({ PinResource: [json(rr(pinData))] });
+    const file = learned({ pin: [moved] });
+    const { src } = source(f.transport, file);
+
+    const ref = await src.get!(PIN_ID);
+
+    expect(ref.title).toBe('Onboarding screens');
+    expect(f.calls).toEqual(['MovedPinResource', 'PinResource']);
+    expect(createRegistry({ file }).candidates('pin')[0]!.resource).toBe('PinResource');
+  });
+
+  it('board metadata fails over too before the board feed is read', async () => {
+    const moved: Candidate = { resource: 'MovedBoardResource', handler: 'www/[username]/[slug].js', sourceUrl: '{board_path}', options: { username: '{username}', slug: '{slug}' } };
+    const f = fake({ BoardResource: [json(rr(boardData))], BoardFeedResource: [json(rr([pinData], '-end-'))] });
+    const { src } = source(f.transport, learned({ board_info: [moved] }));
+
+    const page = await src.collection!('awsmd_com/app-design', { limit: 5 });
+
+    expect(page.collection.name).toBe('App design');
+    expect(page.refs).toHaveLength(1);
+    expect(f.calls.slice(0, 2)).toEqual(['MovedBoardResource', 'BoardResource']);
+  });
+});
+
+/** A source whose learned file puts a dead candidate first, so every call must fail over. */
+function withDead(table: Record<string, Reply[]>) {
+  const dead: Candidate = { resource: 'DeadFeedResource', handler: 'www/search/[scope].js', sourceUrl: '/search/pins/?q={query_uri}', options: { query: '{query}' } };
+  const file = learned({ search: [dead] });
+  const f = fake({ ...table });
+  return { ...f, src: createPinterestSource({ transport: f.transport, registryFile: file }), file };
+}
+
+describe('review minors', () => {
+  // 1
+  it('a network failure throws NetworkError at once and does not try the next candidate', async () => {
+    const calls: string[] = [];
+    const transport: Transport = async (url) => {
+      calls.push(resourceName(url));
+      throw Object.assign(new TypeError('fetch failed'), { cause: { message: 'getaddrinfo ENOTFOUND www.pinterest.com' } });
+    };
+    const src = createPinterestSource({ transport, registryFile: learned({ related: [OLD, NEW] }) });
+
+    const err = await src.related!(PIN_ID).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(NetworkError);
+    expect((err as NetworkError).host).toBe('www.pinterest.com');
+    expect((err as Error).message).toMatch(/ENOTFOUND/);
+    expect(calls).toHaveLength(1);
+  });
+
+  // 2
+  it('with a cursor only the first candidate is used, because bookmarks belong to one resource', async () => {
+    const t = withDead({ DeadFeedResource: [json({ resource_response: { error: { message: 'gone' } } }, 404)], BaseSearchResource: [json(rr([pin('1')], 'bm2'))] });
+    const err = await t.src.search('cats', { cursor: 'bm1' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SourceError);
+    expect(t.calls).toEqual(['DeadFeedResource']);
+  });
+
+  it('without a cursor the same failure fails over to the next candidate', async () => {
+    const t = withDead({ DeadFeedResource: [json({ resource_response: { error: { message: 'gone' } } }, 404)], BaseSearchResource: [json(rr([pin('1')], '-end-'))] });
+    const page = await t.src.search('cats', { limit: 1 });
+    expect(page.refs).toHaveLength(1);
+    expect(t.calls).toEqual(['DeadFeedResource', 'BaseSearchResource']);
+  });
+
+  it('later pages of one call stay on the endpoint that served the first page', async () => {
+    const t = withDead({
+      DeadFeedResource: [json({ resource_response: { error: { message: 'gone' } } }, 404)],
+      BaseSearchResource: [json(rr([pin('1')], 'bm2')), json(rr([pin('2')], '-end-'))],
+    });
+    const page = await t.src.search('cats', { limit: 5 });
+    expect(page.refs.map((r) => r.id)).toEqual(['1', '2']);
+    expect(t.calls).toEqual(['DeadFeedResource', 'BaseSearchResource', 'BaseSearchResource']);
+  });
+
+  // 3
+  it('a page of only promoted pins with a valid bookmark goes on to the next page', async () => {
+    const ad = (n: string) => pin(n, `ad${n}`, { is_promoted: true });
+    const f = fake({
+      BaseSearchResource: [json(rr([ad('1'), ad('2')], 'bm2')), json(rr([pin('3'), pin('4')], '-end-'))],
+    });
+    const { src } = source(f.transport);
+    const page = await src.search('cats', { limit: 5 });
+    expect(page.refs.map((r) => r.id)).toEqual(['3', '4']);
+    expect(f.calls).toEqual(['BaseSearchResource', 'BaseSearchResource']);
+  });
+
+  it('a page that carries nothing at all still ends the loop', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([], 'bm2'))] });
+    const { src } = source(f.transport);
+    const page = await src.search('cats', { limit: 5 });
+    expect(page.refs).toEqual([]);
+    expect(f.calls).toHaveLength(1);
+  });
+});
+
+describe('paging', () => {
+  it('uses the bookmark as cursor and sends it back as bookmarks', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([pin('1'), pin('2')], 'bm2')), json(rr([pin('3')], '-end-'))] });
+    const { src } = source(f.transport);
+
+    const first = await src.search('cats', { limit: 2 });
+    expect(first.refs.map((r) => r.id)).toEqual(['1', '2']);
+    expect(first.next).toBe('bm2');
+    expect(sentOptions(f.urls[0]!).bookmarks).toBeUndefined();
+
+    const second = await src.search('cats', { limit: 2, cursor: first.next });
+    expect(second.refs.map((r) => r.id)).toEqual(['3']);
+    expect(second.next).toBeUndefined();
+    expect(sentOptions(f.urls[1]!).bookmarks).toEqual(['bm2']);
+  });
+
+  it('collects across pages until the limit', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([pin('1'), pin('2')], 'b2')), json(rr([pin('3'), pin('4')], 'b3'))] });
+    const { src } = source(f.transport);
+    const page = await src.search('cats', { limit: 3 });
+    expect(page.refs.map((r) => r.id)).toEqual(['1', '2', '3']);
+    expect(page.next).toBe('b3');
+  });
+
+  it('retries a page that replays the previous one, then gives up cleanly', async () => {
+    vi.useFakeTimers();
+    const f = fake({ BaseSearchResource: [json(rr([pin('1')], 'b2')), json(rr([pin('1')], '-end-'))] });
+    const { src } = source(f.transport);
+    const p = src.search('cats', { limit: 5 });
+    await vi.runAllTimersAsync();
+    const page = await p;
+    expect(page.refs.map((r) => r.id)).toEqual(['1']);
+    expect(page.next).toBeUndefined();
+    // first page, then the replay tried again 3 times
+    expect(f.calls).toHaveLength(5);
+  });
+
+  it('an early "-end-" on a board that has more pins is retried with a fresh session', async () => {
+    vi.useFakeTimers();
+    const boardData = { id: '555', name: 'B', pin_count: 4 };
+    const f = fake({
+      BoardResource: [json(rr(boardData))],
+      BoardFeedResource: [json(rr([pin('1')], '-end-')), json(rr([pin('1'), pin('2'), pin('3'), pin('4')], '-end-'))],
+    });
+    const { src } = source(f.transport);
+    const p = src.collection!('https://www.pinterest.com/u/b/', { limit: 25 });
+    await vi.runAllTimersAsync();
+    const page = await p;
+    expect(page.refs).toHaveLength(4);
+  });
+
+  it('media filters keep only videos or only images', async () => {
+    const vid = pin('2', 'v', { videos: { video_list: { V_720P: { url: 'https://v1.pinimg.com/videos/mc/720p/a/b/c/x.mp4' } } } });
+    const body = json(rr([pin('1'), vid], '-end-'));
+    const a = source(fake({ BaseSearchResource: [body] }).transport).src;
+    expect((await a.search('x', { media: 'video' })).refs.map((r) => r.id)).toEqual(['2']);
+    const b = source(fake({ BaseSearchResource: [body] }).transport).src;
+    expect((await b.search('x', { media: 'image' })).refs.map((r) => r.id)).toEqual(['1']);
+  });
+});
+
+describe('transport behaviour', () => {
+  it('retries a 429 and then succeeds', async () => {
+    vi.useFakeTimers();
+    const f = fake({ BaseSearchResource: [json({}, 429), json(rr([pin('1')], '-end-'))] });
+    const { src } = source(f.transport);
+    const p = src.search('cats', { limit: 1 });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await p).refs).toHaveLength(1);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it('sends the session cookie and csrf token back after the first response', async () => {
+    const seen: Record<string, string>[] = [];
+    let n = 0;
+    const transport: Transport = async (_url, init) => {
+      seen.push((init?.headers ?? {}) as Record<string, string>);
+      const res = json(rr([pin(String(++n))], 'bm'));
+      if (n === 1) {
+        res.headers.append('set-cookie', 'csrftoken=tok123; Path=/');
+        res.headers.append('set-cookie', '_pinterest_sess=abc; Path=/; HttpOnly');
+      }
+      return res;
+    };
+    const { src } = source(transport);
+    await src.search('cats', { limit: 2 });
+    expect(seen[0]!.Cookie).toBeUndefined();
+    expect(seen[1]!.Cookie).toBe('csrftoken=tok123; _pinterest_sess=abc');
+    expect(seen[1]!['X-CSRFToken']).toBe('tok123');
+  });
+});
+
+describe('ref input', () => {
+  const feed = () => fake({ RelatedPinFeedResource: [relatedFeed()], PinResource: [json(rr(pin(PIN_ID)))] });
+
+  it.each([
+    ['numeric id', PIN_ID],
+    ['pinterest.com url', `https://www.pinterest.com/pin/${PIN_ID}/`],
+    ['regional domain', `https://br.pinterest.com/pin/${PIN_ID}/`],
+    ['regional tld', `https://www.pinterest.com.mx/pin/${PIN_ID}`],
+    ['slugged url', `https://www.pinterest.com/pin/some-title--${PIN_ID}/`],
+    ['without scheme', `pinterest.fr/pin/${PIN_ID}/`],
+  ])('related accepts a %s', async (_n, input) => {
+    const f = feed();
+    const { src } = source(f.transport);
+    await src.related!(input, { limit: 1 });
+    expect(sentOptions(f.urls[0]!).pin).toBe(PIN_ID);
+  });
+
+  it('follows a pin.it short link through the transport', async () => {
+    const f = feed();
+    const hops: string[] = [];
+    const transport: Transport = async (url, init) => {
+      if (new URL(url).host === 'pin.it') {
+        hops.push(url);
+        expect(init?.redirect).toBe('follow');
+        const res = new Response(null, { status: 200 });
+        Object.defineProperty(res, 'url', { value: `https://www.pinterest.com/pin/${PIN_ID}/?utm=x` });
+        return res;
+      }
+      return f.transport(url, init);
+    };
+    const { src } = source(transport);
+    const ref = await src.get!('https://pin.it/4abcDEF');
+    expect(hops).toEqual(['https://pin.it/4abcDEF']);
+    expect(ref.id).toBe(PIN_ID);
+    expect(sentOptions(f.urls[0]!).id).toBe(PIN_ID);
+  });
+
+  it('an anonymous e1_ id is a CapabilityError that explains why', async () => {
+    const { src } = source(feed().transport);
+    for (const call of [() => src.related!('e1_AfqPShw-JSDYoN'), () => src.get!('e1_AfqPShw-JSDYoN')]) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(CapabilityError);
+      expect((err as CapabilityError).source).toBe('pinterest');
+      expect((err as Error).message).toMatch(/anonymous/i);
+    }
+  });
+
+  it('refuses things that are not pins', async () => {
+    const { src } = source(feed().transport);
+    await expect(src.related!('https://www.pinterest.com/awsmd_com/app-design/')).rejects.toBeInstanceOf(RefusedError);
+    await expect(src.get!('https://evil.example/pin/123/')).rejects.toBeInstanceOf(RefusedError);
+    await expect(src.get!('hello world')).rejects.toBeInstanceOf(RefusedError);
+  });
+
+  it('get returns the pin with its full description', async () => {
+    const long = 'word '.repeat(100);
+    const f = fake({ PinResource: [json(rr({ ...pin(PIN_ID), description: long }))] });
+    const { src } = source(f.transport);
+    const ref = await src.get!(PIN_ID);
+    expect(ref.key).toBe(PIN_ID);
+    expect(ref.description!.length).toBeGreaterThan(160);
+  });
+});
+
+describe('collection', () => {
+  const boardData = { id: '555', name: 'App design', description: ' UI  ideas ', pin_count: 12, owner: { username: 'awsmd_com' } };
+  const make = () =>
+    fake({ BoardResource: [json(rr(boardData))], BoardFeedResource: [json(rr([pin('1'), pin('2')], 'b2'))] });
+
+  it.each([['full url', 'https://www.pinterest.com/awsmd_com/app-design/'], ['user/board', 'awsmd_com/app-design'], ['no scheme', 'pinterest.com/awsmd_com/app-design']])(
+    'accepts a board as %s',
+    async (_n, input) => {
+      const f = make();
+      const { src } = source(f.transport);
+      const page = await src.collection!(input, { limit: 2 });
+      expect(page.collection).toEqual({
+        name: 'App design',
+        url: 'https://www.pinterest.com/awsmd_com/app-design/',
+        description: 'UI ideas',
+        count: 12,
+        owner: 'awsmd_com',
+      });
+      expect(page.refs.map((r) => r.id)).toEqual(['1', '2']);
+      expect(page.next).toBe('b2');
+      expect(sentOptions(f.urls[0]!)).toMatchObject({ username: 'awsmd_com', slug: 'app-design' });
+      expect(sentOptions(f.urls[1]!).board_id).toBe('555');
+    }
+  );
+
+  it('rejects input that is not a board', async () => {
+    const { src } = source(make().transport);
+    await expect(src.collection!('awsmd_com')).rejects.toBeInstanceOf(RefusedError);
+  });
+});
