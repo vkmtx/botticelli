@@ -1,156 +1,242 @@
-// Finds pins anywhere in a Pinterest response by their shape rather than by a fixed path, so
-// a change to the wrapper keys ("results", "data", modules…) doesn't break parsing, and
-// normalises them to Refs.
+// Shape-based extraction: any object that looks like a pin is a pin, wherever the response
+// buried it. Nothing here depends on the name of a wrapper key, so a reshuffled response
+// still parses. Pins become Refs; ads and non-pin objects are dropped.
 import { createHash } from 'node:crypto';
 import type { Ref, RefVideo } from '../../core/types.js';
 
-export const BASE = 'https://www.pinterest.com';
+const MAX_DEPTH = 40;
+/** Renditions of a pin image, best first. */
+const RENDITIONS = ['orig', '736x', '564x', '474x', '236x'];
+const LOW_RES_BELOW = 500;
+const KEPT_TAGS = 5;
+const PINTEREST = 'https://www.pinterest.com';
 
-/** Originals no wider than this were only ever uploaded as a thumbnail. */
-export const LOW_RES_WIDTH = 500;
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
-type Json = Record<string, any>;
-
-export interface Extracted {
-  refs: Ref[];
-  /**
-   * Items the page actually carried: pins (promoted and duplicate ones included) plus typed
-   * objects that were skipped (stories, boards…). Paging stops on this, not on `refs.length`,
-   * so a page made only of ads does not look like the end of the feed.
-   */
-  raw: number;
+/** Collapse whitespace; undefined when nothing is left. */
+function tidy(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const s = v.replace(/\s+/g, ' ').trim();
+  return s || undefined;
 }
 
-export const clean = (s: unknown, max = 280): string | undefined => {
-  if (!s || typeof s !== 'string') return undefined;
-  const t = s.replace(/\s+/g, ' ').trim();
-  if (!t) return undefined;
-  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
-};
-
-// Hashtag walls ("#ui #ux #design …") waste tokens; keep the prose and the first few tags.
-function tidyTags(s: string | undefined): string | undefined {
-  if (!s) return s;
-  const tags = s.match(/#[^\s#]+/g) ?? [];
-  if (tags.length <= 5) return s;
-  const prose = s.replace(/#[^\s#]+/g, '').replace(/\s+/g, ' ').trim();
-  return `${prose} ${tags.slice(0, 5).join(' ')}`.trim();
+/** The URL if it is https on a pinimg.com subdomain. */
+function cdnUrl(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && u.hostname.endsWith('.pinimg.com') ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-function pickImage(images: Json | undefined, ...keys: string[]): { url: string; width?: number; height?: number } | undefined {
-  for (const k of keys) if (images?.[k]?.url) return images[k];
+function idOf(v: unknown): string | undefined {
+  if (typeof v === 'string' && v) return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   return undefined;
 }
 
-// Video pins carry their streams either on p.videos (regular video pins, usually HLS only)
-// or on story_pin_data blocks (idea pins, usually with MP4 renditions). Prefer a 720p MP4.
-// HLS-only pins still have a single-file rendition next to the playlist:
-//   mc/hls/<path>.m3u8  -> mc/720p/<path>.mp4
-//   iht/hls/<path>.m3u8 -> iht/hls/<path>_720w.cmfv (fragmented MP4, video track only)
-const MP4_KEYS = ['V_720P', 'V_EXP7', 'V_EXP6', 'V_EXP5', 'V_EXP4', 'V_EXP3'];
-
-export function pickVideo(p: Json): RefVideo | undefined {
-  const lists = [
-    p.videos?.video_list,
-    ...((p.story_pin_data?.pages as Json[] | undefined) ?? []).flatMap((pg) =>
-      ((pg?.blocks as Json[] | undefined) ?? []).map((b) => b?.video?.video_list)
-    ),
-  ].filter(Boolean) as Json[];
-  if (!lists.length) return undefined;
-  const all = lists
-    .flatMap((vl) => Object.entries(vl).map(([key, v]): Json => ({ key, ...(v as Json) })))
-    .filter((v) => v.url);
-  const mp4 = MP4_KEYS.map((k) => all.find((v) => v.key === k)).find(Boolean) ?? all.find((v) => /\.mp4($|\?)/.test(v.url));
-  const hls = all.find((v) => /\.m3u8($|\?)/.test(v.url));
-  const derived = hls?.url
-    .replace(/\/videos\/mc\/hls\/(.+)\.m3u8$/, '/videos/mc/720p/$1.mp4')
-    .replace(/\/videos\/iht\/hls\/(.+)\.m3u8$/, '/videos/iht/hls/$1_720w.cmfv');
-  const best = mp4 ?? hls;
-  if (!best) return undefined;
-  const url: string | undefined = mp4?.url ?? (derived !== hls?.url ? derived : undefined) ?? hls?.url;
-  if (!url) return undefined;
-  return strip({
-    url,
-    hls: hls?.url as string | undefined,
-    width: best.width as number | undefined,
-    height: best.height as number | undefined,
-    seconds: best.duration ? Math.round(best.duration / 1000) : undefined,
-  }) as RefVideo;
+interface Picture {
+  url: string;
+  width?: number;
+  height?: number;
 }
 
-function strip<T extends object>(obj: T): T {
-  for (const k of Object.keys(obj) as (keyof T)[]) {
-    if (obj[k] === undefined || obj[k] === null || (obj[k] as unknown) === '') delete obj[k];
+function bestPicture(images: unknown): Picture | undefined {
+  if (!isObj(images)) return undefined;
+  const make = (v: unknown): Picture | undefined => {
+    if (!isObj(v)) return undefined;
+    const url = cdnUrl(v.url);
+    return url ? { url, width: num(v.width), height: num(v.height) } : undefined;
+  };
+  for (const name of RENDITIONS) {
+    const hit = make(images[name]);
+    if (hit) return hit;
   }
-  return obj;
+  // An unknown rendition name: take the widest one that has a usable URL.
+  return Object.values(images)
+    .map(make)
+    .filter((p): p is Picture => !!p)
+    .sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
 }
 
-function isoDay(v: unknown): string | undefined {
-  if (!v) return undefined;
-  const d = new Date(v as string | number);
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString().slice(0, 10);
+/** "Calm UI #a #b … #z": keep the prose and the first few tags of a trailing wall of tags. */
+function trimTagWall(text: string): string {
+  const words = text.split(' ');
+  let wall = words.length;
+  while (wall > 0 && /^#\S+$/.test(words[wall - 1]!)) wall--;
+  return words.length - wall > KEPT_TAGS ? words.slice(0, wall + KEPT_TAGS).join(' ') : text;
 }
 
-export function normalizePin(p: Json | null | undefined): Ref | null {
-  if (!p || p.type !== 'pin' || p.is_promoted) return null;
-  const orig = pickImage(p.images, 'orig', '736x', '564x', '474x', '236x');
-  if (!orig) return null;
-  const numeric = /^\d+$/.test(String(p.id));
-  const saves = p.aggregated_pin_data?.aggregated_stats?.saves ?? p.repin_count;
-  const lowRes = Number(orig.width) > 0 && Number(orig.width) < LOW_RES_WIDTH;
+function dateOf(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const ms = Date.parse(v);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString().slice(0, 10);
+}
+
+interface Stream {
+  key: string;
+  url: string;
+  width?: number;
+  height?: number;
+  seconds?: number;
+}
+
+/** Every `video_list` of a pin: plain video pins keep it under `videos`, story pins in their blocks. */
+function streamsOf(pin: Obj): Stream[] {
+  const lists: unknown[] = [];
+  if (isObj(pin.videos)) lists.push(pin.videos.video_list);
+  const pages = isObj(pin.story_pin_data) ? pin.story_pin_data.pages : undefined;
+  for (const page of Array.isArray(pages) ? pages : []) {
+    const blocks = isObj(page) ? page.blocks : undefined;
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      if (isObj(block) && isObj(block.video)) lists.push(block.video.video_list);
+    }
+  }
+  const out: Stream[] = [];
+  for (const list of lists) {
+    if (!isObj(list)) continue;
+    for (const [key, entry] of Object.entries(list)) {
+      if (!isObj(entry)) continue;
+      const url = cdnUrl(entry.url);
+      if (!url) continue;
+      const ms = num(entry.duration);
+      out.push({
+        key,
+        url,
+        width: num(entry.width),
+        height: num(entry.height),
+        seconds: ms === undefined ? undefined : Math.round(ms / 1000),
+      });
+    }
+  }
+  return out;
+}
+
+const pathOf = (url: string) => new URL(url).pathname;
+
+/** A single-file rendition that Pinterest serves next to an HLS playlist, when we know the pattern. */
+function sideBySide(hls: string): string {
+  const u = new URL(hls);
+  if (u.pathname.includes('/videos/mc/hls/')) {
+    u.pathname = u.pathname.replace('/videos/mc/hls/', '/videos/mc/720p/').replace(/\.m3u8$/, '.mp4');
+    return u.href;
+  }
+  if (u.pathname.includes('/videos/iht/hls/')) {
+    u.pathname = u.pathname.replace(/\.m3u8$/, '_720w.cmfv');
+    return u.href;
+  }
+  return hls;
+}
+
+function videoOf(pin: Obj): RefVideo | undefined {
+  const streams = streamsOf(pin);
+  const playlist = streams.find((s) => pathOf(s.url).endsWith('.m3u8'));
+  const files = streams.filter((s) => pathOf(s.url).endsWith('.mp4'));
+  const file =
+    files.find((s) => pathOf(s.url).includes('/720p/')) ??
+    [...files].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
+
+  const chosen = file ?? playlist;
+  if (!chosen) return undefined;
+  const video: RefVideo = { url: file ? file.url : sideBySide(playlist!.url) };
+  if (playlist) video.hls = playlist.url;
+  if (chosen.width !== undefined) video.width = chosen.width;
+  if (chosen.height !== undefined) video.height = chosen.height;
+  if (chosen.seconds !== undefined) video.seconds = chosen.seconds;
+  return video;
+}
+
+function collectionOf(board: unknown): Ref['collection'] {
+  if (!isObj(board) || typeof board.url !== 'string') return undefined;
+  const url = board.url.startsWith('/') ? `${PINTEREST}${board.url}` : board.url.startsWith('https://') ? board.url : undefined;
+  if (!url) return undefined;
+  const name = tidy(board.name);
+  return name ? { name, url } : { url };
+}
+
+function toRef(pin: Obj, id: string, picture: Picture): Ref {
+  const numeric = /^\d+$/.test(id);
   const ref: Ref = {
     source: 'pinterest',
-    key: numeric ? String(p.id) : createHash('sha1').update(orig.url).digest('hex').slice(0, 16),
-    id: numeric ? String(p.id) : undefined,
-    pageUrl: numeric ? `${BASE}/pin/${p.id}/` : undefined,
-    title: clean(p.title || p.grid_title, 140),
-    description: clean(tidyTags(clean(p.description, 100_000)), 160),
-    altText: clean(p.auto_alt_text || p.seo_alt_text, 200),
-    imageUrl: orig.url,
-    width: orig.width,
-    height: orig.height,
-    lowRes: lowRes || undefined,
-    dominantColor: p.dominant_color,
-    video: pickVideo(p),
-    sourceLink: p.link || undefined,
-    sourceDomain: p.domain && p.domain !== 'Uploaded by user' ? p.domain : undefined,
-    collection: p.board?.url ? strip({ name: p.board.name as string | undefined, url: `${BASE}${p.board.url}` }) : undefined,
-    author: p.pinner?.username || undefined,
-    saves: Number.isFinite(saves) && saves > 0 ? saves : undefined,
-    createdAt: isoDay(p.created_at),
+    key: numeric ? id : createHash('sha1').update(picture.url).digest('hex').slice(0, 16),
+    imageUrl: picture.url,
   };
-  return strip(ref);
+  const set = <K extends keyof Ref>(name: K, value: Ref[K] | undefined) => {
+    if (value !== undefined) ref[name] = value as Ref[K];
+  };
+
+  if (numeric) {
+    ref.id = id;
+    ref.pageUrl = `${PINTEREST}/pin/${id}/`;
+  }
+  set('title', tidy(pin.title) ?? tidy(pin.grid_title));
+  const description = tidy(pin.description);
+  set('description', description && trimTagWall(description));
+  set('altText', tidy(pin.auto_alt_text) ?? tidy(pin.alt_text));
+  set('width', picture.width);
+  set('height', picture.height);
+  if (picture.width !== undefined && picture.width < LOW_RES_BELOW) ref.lowRes = true;
+  if (typeof pin.dominant_color === 'string' && /^#[0-9a-f]{6}$/i.test(pin.dominant_color)) {
+    ref.dominantColor = pin.dominant_color.toLowerCase();
+  }
+  set('video', videoOf(pin));
+  if (typeof pin.link === 'string' && /^https?:\/\//i.test(pin.link)) ref.sourceLink = pin.link;
+  const domain = tidy(pin.domain);
+  if (domain && !/^uploaded by user$/i.test(domain)) ref.sourceDomain = domain;
+  set('collection', collectionOf(pin.board));
+  const pinner = isObj(pin.pinner) ? pin.pinner : isObj(pin.native_creator) ? pin.native_creator : undefined;
+  set('author', tidy(pinner?.username));
+  const stats = isObj(pin.aggregated_pin_data) ? pin.aggregated_pin_data.aggregated_stats : undefined;
+  set('saves', num(pin.repin_count) ?? (isObj(stats) ? num(stats.saves) : undefined));
+  set('createdAt', dateOf(pin.created_at));
+  return ref;
 }
 
-const isPinImage = (v: Json | undefined) => typeof v?.url === 'string' && /^https:\/\/[^/]*pinimg\.com\//.test(v.url);
-const looksLikePin = (o: Json) =>
-  (o.type === undefined || o.type === 'pin') && o.id !== undefined && Object.values(o.images ?? {}).some((v) => isPinImage(v as Json));
-
-export function extractRefs(body: unknown): Extracted {
+/**
+ * Walk a response body and return every pin as a Ref, plus `raw`: how many items the page
+ * carried, counting ads, repeats and typed objects that were skipped. Callers page on `raw`,
+ * so a page made only of ads does not look like the end of the feed.
+ */
+export function extractRefs(body: unknown): { refs: Ref[]; raw: number } {
   const refs: Ref[] = [];
   const seen = new Set<string>();
   let raw = 0;
-  const walk = (node: unknown, depth: number): void => {
-    if (!node || typeof node !== 'object' || depth > 40) return;
-    if (!Array.isArray(node)) {
-      const o = node as Json;
-      if (looksLikePin(o)) {
+
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > MAX_DEPTH || typeof node !== 'object' || node === null) return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    const obj = node as Obj;
+    const id = idOf(obj.id);
+    const type = typeof obj.type === 'string' && obj.type ? obj.type.toLowerCase() : undefined;
+
+    if (id !== undefined) {
+      if (type !== undefined && type !== 'pin') {
+        raw++; // a story, board, user…: an item of the page, not a result, and nothing inside it counts
+        return;
+      }
+      const picture = bestPicture(obj.images);
+      if (picture || type === 'pin') {
         raw++;
-        const ref = normalizePin({ ...o, type: 'pin' });
-        if (ref && !seen.has(ref.imageUrl)) {
-          seen.add(ref.imageUrl);
-          refs.push(ref);
+        if (picture && !obj.is_promoted) {
+          const ref = toRef(obj, id, picture);
+          if (!seen.has(ref.key)) {
+            seen.add(ref.key);
+            refs.push(ref);
+          }
         }
         return;
       }
-      // Story modules, boards, users… carry pins of their own that are not results.
-      if (typeof o.type === 'string' && o.type !== 'pin') {
-        raw++;
-        return;
-      }
     }
-    for (const v of Array.isArray(node) ? node : Object.values(node)) walk(v, depth + 1);
+    for (const value of Object.values(obj)) visit(value, depth + 1);
   };
-  walk(body, 0);
+
+  visit(body, 0);
   return { refs, raw };
 }

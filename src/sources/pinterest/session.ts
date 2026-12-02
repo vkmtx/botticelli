@@ -1,34 +1,54 @@
-// Pinterest ties pagination bookmarks to the anonymous session cookie, so keep one jar for
-// www.pinterest.com and send it back on every resource call, with the CSRF token it issued.
+// The cookie jar of one Pinterest source. Pinterest hands out a csrf token and a session
+// cookie on the first answer and expects both back (the token also as a header) afterwards.
 
 export interface Session {
-  /** Store the cookies a response set. */
-  remember(res: Response): void;
-  /** `Cookie` and `X-CSRFToken` headers for the next call (empty before the first response). */
+  /** Cookie and CSRF headers to add to the next request. Empty before the first answer. */
   headers(): Record<string, string>;
-  /** Forget the session: a degraded one keeps serving the same short feed. */
-  clear(): void;
+  /** Remember the cookies an answer sets. */
+  absorb(res: Response): void;
+  /** Forget everything. A degraded session keeps serving the same short feed. */
+  reset(): void;
 }
 
 export function createSession(): Session {
   const jar = new Map<string, string>();
+
+  const gone = (attrs: string[]): boolean =>
+    attrs.some((attr) => {
+      const [k = '', v = ''] = attr.split('=').map((s) => s.trim());
+      const key = k.toLowerCase();
+      if (key === 'max-age') return Number(v) <= 0;
+      if (key === 'expires') {
+        const when = Date.parse(v);
+        return !Number.isNaN(when) && when <= Date.now();
+      }
+      return false;
+    });
+
   return {
-    remember(res) {
-      for (const c of res.headers.getSetCookie?.() ?? []) {
-        const pair = c.split(';')[0] ?? '';
-        const i = pair.indexOf('=');
-        if (i > 0) jar.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
+    headers() {
+      if (jar.size === 0) return {};
+      const out: Record<string, string> = {
+        Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+      };
+      const csrf = jar.get('csrftoken');
+      if (csrf) out['X-CSRFToken'] = csrf;
+      return out;
+    },
+
+    absorb(res) {
+      for (const line of res.headers.getSetCookie()) {
+        const [pair = '', ...attrs] = line.split(';');
+        const eq = pair.indexOf('=');
+        if (eq < 1) continue;
+        const name = pair.slice(0, eq).trim();
+        const value = pair.slice(eq + 1).trim();
+        if (!value || gone(attrs)) jar.delete(name);
+        else jar.set(name, value);
       }
     },
-    headers() {
-      if (!jar.size) return {};
-      const csrf = jar.get('csrftoken');
-      return {
-        Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; '),
-        ...(csrf ? { 'X-CSRFToken': csrf } : {}),
-      };
-    },
-    clear() {
+
+    reset() {
       jar.clear();
     },
   };

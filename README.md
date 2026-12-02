@@ -42,9 +42,9 @@ Also:
 - Visual identity: [docs/brand.md](./docs/brand.md)
 - Contributing: [CONTRIBUTING.md](./CONTRIBUTING.md). Security: [SECURITY.md](./SECURITY.md). Changes: [CHANGELOG.md](./CHANGELOG.md)
 
-## Credits
+## Notice
 
-The Pinterest adapter derives from [sunkimk/pinterest-mcp](https://github.com/sunkimk/pinterest-mcp) (MIT). Not affiliated with Pinterest. Downloaded images are for reference only. Respect the creators.
+Not affiliated with Pinterest. Downloaded images are for reference only. Respect the creators.
 
 ## License
 
