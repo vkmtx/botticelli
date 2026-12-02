@@ -2,11 +2,11 @@
 
 # Getting started
 
-> **Status:** build, test and the MCP server are built (M0 to M3b). You install the server from a clone today. The npm package is planned (M7, #8). This page says which is which.
+> **Status:** build, test and the MCP server are built (M0 to M3b). v0.1.0 is out as a GitHub release. The npm package is planned (M7, #8). This page says which is which.
 
 ## In one minute
 
-You need Node 22.19 or newer. Clone, `npm ci`, `npm run build`, then add the built server to your agent with one `claude mcp add` line. The npm package comes in M7, so there is no `npx botticelli` yet. You can also call the Pinterest source and the pipeline from your own scripts.
+You need Node 22.19 or newer. Install the release tarball with `npm install -g`, then add the server to your agent with one `claude mcp add` line. Or clone and build it yourself. The npm package comes in M7, so there is no `npx botticelli` yet. You can also call the Pinterest source and the pipeline from your own scripts.
 
 ## Requirements
 
@@ -111,9 +111,16 @@ What to expect:
 
 ## Install as an MCP server
 
-> **Built (M3b, #4).** Install from a clone. The npm package (`npx botticelli`) is planned for M7 (#8) and does not exist yet.
+> **Built (M3b, #4).** Install from the GitHub release or from a clone. The npm package (`npx botticelli`) is planned for M7 (#8) and does not exist yet.
 
-Build once, then register the server with your agent. Use the absolute path of your clone:
+**From the release.** Install the tarball attached to the [v0.1.0 release](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0). It puts a `botticelli` command on your PATH. Then register it with your agent:
+
+```sh
+npm install -g https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
+claude mcp add -s project botticelli -- botticelli
+```
+
+**From a clone.** Build once, then register the built file. Use the absolute path of your clone:
 
 ```sh
 npm run build

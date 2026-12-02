@@ -1,6 +1,6 @@
 {
   "name": "botticelli",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Visual reference engine for AI agents: search Pinterest (and more sources), filter out the noise, look at numbered contact sheets, save picks with their source and palette, build moodboards. MCP server.",
   "keywords": [
     "mcp",
