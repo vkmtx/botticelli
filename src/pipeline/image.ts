@@ -15,20 +15,8 @@ export const MAX_DIMENSION = 4096;
 const MAX_MEMORY_MB = 256;
 
 /** Reads the pixel size from the header without decoding, so oversized images are refused cheaply. */
-function peekSize(bytes: Uint8Array, kind: 'jpeg' | 'png'): { width: number; height: number } | undefined {
+function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (kind === 'png') {
-    // 8-byte signature, then the IHDR chunk: length, "IHDR", width, height, depth, colour type,
-    // compression, filter, interlace. Offsets are only trusted once the chunk name checks out.
-    if (bytes.length < 29) throw new Error('Not a valid PNG: file too short');
-    if (bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) {
-      throw new Error('Not a valid PNG: first chunk is not IHDR');
-    }
-    // pngjs inflates interlaced images without an output cap, so a tiny file can allocate
-    // gigabytes. CDN thumbnails are not interlaced; refuse rather than risk it.
-    if (bytes[28] !== 0) throw new Error('Refusing interlaced PNG: it cannot be decoded within a memory bound');
-    return { width: view.getUint32(16), height: view.getUint32(20) };
-  }
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
   let i = 2;
   while (i + 9 < bytes.length) {
@@ -50,6 +38,47 @@ function peekSize(bytes: Uint8Array, kind: 'jpeg' | 'png'): { width: number; hei
   return undefined;
 }
 
+const CHUNKS_ALLOWED = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND']);
+
+/**
+ * Walks the whole PNG chunk list by lengths, without inflating anything, and only then lets
+ * pngjs see the file. pngjs re-parses every IHDR it meets and inflates interlaced images with
+ * no output cap, so the guard must hold for the entire file: exactly one IHDR, first, not
+ * interlaced, within the size limit; every chunk inside the buffer; the list ends at IEND; no
+ * critical chunk we don't know.
+ */
+function scanPng(bytes: Uint8Array, view: DataView): { width: number; height: number; end: number } {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 8 || signature.some((v, i) => bytes[i] !== v)) throw new Error('Not a valid PNG: bad signature');
+  let size: { width: number; height: number } | undefined;
+  let first = true;
+  let end = 0;
+  for (let o = 8; o < bytes.length && !end; ) {
+    if (o + 12 > bytes.length) throw new Error('Not a valid PNG: truncated chunk header');
+    const length = view.getUint32(o);
+    if (length > bytes.length - o - 12) throw new Error('Not a valid PNG: truncated chunk');
+    const type = String.fromCharCode(bytes[o + 4]!, bytes[o + 5]!, bytes[o + 6]!, bytes[o + 7]!);
+    if (first && type !== 'IHDR') throw new Error('Not a valid PNG: first chunk is not IHDR');
+    first = false;
+    if (type === 'IHDR') {
+      if (size) throw new Error('Refusing PNG with more than one IHDR chunk');
+      if (length !== 13) throw new Error('Not a valid PNG: bad IHDR length');
+      size = { width: view.getUint32(o + 8), height: view.getUint32(o + 12) };
+      guardSize(size);
+      // pngjs inflates interlaced images without an output cap, so a tiny file can allocate
+      // gigabytes. CDN thumbnails are not interlaced; refuse rather than risk it.
+      if (bytes[o + 8 + 12] !== 0) throw new Error('Refusing interlaced PNG: it cannot be decoded within a memory bound');
+    } else if (!CHUNKS_ALLOWED.has(type) && (bytes[o + 4]! & 0x20) === 0) {
+      throw new Error(`Refusing PNG with unknown critical chunk "${type}"`);
+    }
+    o += 12 + length;
+    if (type === 'IEND') end = o;
+  }
+  if (!size) throw new Error('Not a valid PNG: first chunk is not IHDR');
+  if (!end) throw new Error('Not a valid PNG: no IEND chunk');
+  return { ...size, end };
+}
+
 function guardSize(size: { width: number; height: number } | undefined): void {
   if (size && (size.width > MAX_DIMENSION || size.height > MAX_DIMENSION)) {
     throw new Error(`Image is ${size.width}×${size.height}; refusing to decode anything over ${MAX_DIMENSION}×${MAX_DIMENSION}`);
@@ -60,7 +89,7 @@ function guardSize(size: { width: number; height: number } | undefined): void {
 export function decode(bytes: Uint8Array, mimeType: string): RawImage {
   const type = mimeType.split(';')[0]!.trim().toLowerCase();
   if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/pjpeg') {
-    guardSize(peekSize(bytes, 'jpeg'));
+    guardSize(peekJpegSize(bytes));
     const img = jpeg.decode(bytes, {
       useTArray: true,
       formatAsRGBA: true,
@@ -71,8 +100,9 @@ export function decode(bytes: Uint8Array, mimeType: string): RawImage {
     return { width: img.width, height: img.height, data: new Uint8Array(img.data) };
   }
   if (type === 'image/png') {
-    guardSize(peekSize(bytes, 'png'));
-    const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    // pngjs only ever sees what the walk vetted: anything after IEND is cut off.
+    const { end } = scanPng(bytes, new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    const png = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, end));
     guardSize(png);
     return { width: png.width, height: png.height, data: new Uint8Array(png.data) };
   }

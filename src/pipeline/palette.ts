@@ -6,6 +6,7 @@ const SAMPLE = 64;
 const MERGE_DELTA_E = 8;
 const SEED = 0x5eed;
 const MAX_ITERATIONS = 24;
+const MAX_DISTINCT = 128;
 
 function srgbToLinear(v: number): number {
   const s = v / 255;
@@ -60,30 +61,9 @@ interface Bucket {
 const mean = (b: Bucket): Vec => [b.r / b.weight, b.g / b.weight, b.b / b.weight];
 const labOf = (b: Bucket) => rgbToLab(...mean(b));
 
-/**
- * One pass that pools each bucket into the first earlier one within ΔE76 8, so the exact merge
- * below (cubic in the count) only ever sees a small list.
- */
-function preBucket(buckets: Bucket[]): Bucket[] {
-  const out: { b: Bucket; lab: Vec }[] = [];
-  for (const src of buckets) {
-    const lab = labOf(src);
-    const home = out.find((o) => deltaE76(o.lab, lab) < MERGE_DELTA_E);
-    if (home) {
-      home.b.weight += src.weight;
-      home.b.r += src.r;
-      home.b.g += src.g;
-      home.b.b += src.b;
-    } else {
-      out.push({ b: { ...src }, lab });
-    }
-  }
-  return out.map((o) => o.b);
-}
-
 /** Merges buckets closer than ΔE76 8 (nearest pair first), then orders by weight, then hex. */
 function mergeClose(buckets: Bucket[]): Bucket[] {
-  const list = preBucket(buckets);
+  const list = buckets.map((b) => ({ ...b }));
   for (;;) {
     let best: [number, number] | undefined;
     let bestD = MERGE_DELTA_E;
@@ -201,14 +181,29 @@ export function palette(img: RawImage, k = 5): string[] {
  * its own palette (first = 1, second = 1/2, …); close colours (ΔE76 < 8) pool their votes.
  */
 export function mergePalettes(palettes: string[][], k = 5): string[] {
-  const votes: Bucket[] = [];
+  // Identical colours pool first (what the nearest-pair merge would do at distance 0), and only
+  // the heaviest MAX_DISTINCT distinct colours reach the exact merge, which is cubic.
+  const pooled = new Map<string, Bucket>();
   for (const p of palettes) {
-    p.forEach((hex, rank) => {
+    p.forEach((raw, rank) => {
+      const hex = raw.toLowerCase();
       const w = 1 / (rank + 1);
       const [r, g, b] = parseHex(hex);
-      votes.push({ weight: w, r: r * w, g: g * w, b: b * w });
+      const into = pooled.get(hex);
+      if (into) {
+        into.weight += w;
+        into.r += r * w;
+        into.g += g * w;
+        into.b += b * w;
+      } else {
+        pooled.set(hex, { weight: w, r: r * w, g: g * w, b: b * w });
+      }
     });
   }
+  const votes = [...pooled.entries()]
+    .sort(([ha, a], [hb, b]) => b.weight - a.weight || (ha < hb ? -1 : 1))
+    .slice(0, MAX_DISTINCT)
+    .map(([, b]) => b);
   return mergeClose(votes)
     .slice(0, Math.max(0, k))
     .map((b) => toHex(...mean(b)));

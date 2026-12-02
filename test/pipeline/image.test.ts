@@ -2,6 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { decode, encodeJpeg, resize } from '../../src/pipeline/image.js';
 import { BLACK, BLUE, deltaE, halves, hGradient, make, pixel, pngBytes, RED, solid, WHITE } from './helpers.js';
 
+/** Splits a PNG into [type, whole chunk bytes] (length, type, data, crc). */
+function pngChunks(bytes: Uint8Array): { type: string; raw: Uint8Array }[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out: { type: string; raw: Uint8Array }[] = [];
+  for (let o = 8; o < bytes.length; ) {
+    const len = view.getUint32(o);
+    out.push({ type: String.fromCharCode(...bytes.subarray(o + 4, o + 8)), raw: bytes.slice(o, o + 12 + len) });
+    o += 12 + len;
+  }
+  return out;
+}
+
+function pngFrom(chunks: Uint8Array[], withSignature: Uint8Array): Uint8Array {
+  const parts = [withSignature.slice(0, 8), ...chunks];
+  const out = new Uint8Array(parts.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of parts) {
+    out.set(c, o);
+    o += c.length;
+  }
+  return out;
+}
+
 describe('image', () => {
   it('a JPEG round trip keeps the dimensions and the colours', () => {
     const bytes = encodeJpeg(solid(97, 61, RED));
@@ -49,6 +72,56 @@ describe('image', () => {
     const bytes = pngBytes(solid(1, 1, RED));
     bytes.set([0x66, 0x6f, 0x6f, 0x21], 12); // "foo!"
     expect(() => decode(bytes, 'image/png')).toThrow(/IHDR/);
+  });
+
+  describe('PNG chunk walk', () => {
+    const base = pngBytes(solid(4, 4, RED));
+    const chunks = pngChunks(base);
+    const ihdr = chunks.find((c) => c.type === 'IHDR')!.raw;
+    const rest = chunks.filter((c) => c.type !== 'IHDR').map((c) => c.raw);
+    const interlacedIhdr = ihdr.slice();
+    interlacedIhdr[8 + 12] = 1; // interlace byte of the IHDR data
+
+    it('still decodes a normal PNG rebuilt from its chunks', () => {
+      expect(decode(pngFrom([ihdr, ...rest], base), 'image/png').width).toBe(4);
+    });
+
+    it('refuses a second IHDR, even when the first one looks harmless', () => {
+      expect(() => decode(pngFrom([ihdr, interlacedIhdr, ...rest], base), 'image/png')).toThrow(/IHDR/);
+      expect(() => decode(pngFrom([ihdr, ...rest.slice(0, 1), ihdr, ...rest.slice(1)], base), 'image/png')).toThrow(/IHDR/);
+    });
+
+    it('refuses an IHDR that is not the first chunk', () => {
+      expect(() => decode(pngFrom([...rest.slice(0, 1), ihdr, ...rest.slice(1)], base), 'image/png')).toThrow(/IHDR/);
+    });
+
+    it('refuses a chunk that runs past the end of the file', () => {
+      expect(() => decode(base.slice(0, base.length - 20), 'image/png')).toThrow(/truncated|IEND/i);
+      const cut = pngFrom([ihdr, ...rest], base);
+      expect(() => decode(cut.slice(0, cut.length - 12), 'image/png')).toThrow(/IEND/);
+    });
+
+    it('refuses an unknown critical chunk but accepts ancillary ones', () => {
+      const chunk = (type: string): Uint8Array => {
+        const c = new Uint8Array(12);
+        c.set([...type].map((ch) => ch.charCodeAt(0)), 4);
+        return c;
+      };
+      expect(() => decode(pngFrom([ihdr, chunk('ABCD'), ...rest], base), 'image/png')).toThrow(/critical/i);
+      expect(decode(pngFrom([ihdr, chunk('tEXt'), ...rest], base), 'image/png').width).toBe(4);
+    });
+
+    it('never lets pngjs see bytes after IEND', () => {
+      const trailing = pngFrom([ihdr, ...rest, interlacedIhdr], base);
+      const out = decode(trailing, 'image/png');
+      expect([out.width, out.height]).toEqual([4, 4]);
+    });
+
+    it('refuses a signature that is not PNG', () => {
+      const bad = base.slice();
+      bad[1] = 0;
+      expect(() => decode(bad, 'image/png')).toThrow(/PNG/);
+    });
   });
 
   it('refuses a file too short to be a PNG', () => {
