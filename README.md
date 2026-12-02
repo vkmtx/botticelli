@@ -18,7 +18,7 @@ English · [Português](README.pt-BR.md)
 
 Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (more sources coming), drop the noise (template shops, low-res thumbnails, reposts), look at the survivors on one numbered contact sheet, save the picks with their origin and palette, and build a moodboard.
 
-> **Status:** under construction. Nothing is published yet. See the [milestones](https://github.com/vkmtx/botticelli/issues).
+> **Status:** under construction. v0.1.0 is released on GitHub; the npm package is not published yet. See the [milestones](https://github.com/vkmtx/botticelli/issues).
 
 ## What works today
 

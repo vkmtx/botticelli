@@ -18,7 +18,7 @@
 
 Motor de referências visuais para agentes de IA, como servidor MCP. Garimpe o Pinterest (mais fontes em breve), descarte o ruído (lojas de templates, miniaturas de baixa resolução, reposts), veja o que sobrou em uma única folha de contato numerada, salve as escolhidas com a origem e a paleta, e monte um moodboard.
 
-> **Status:** em construção. Nada foi publicado ainda. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
+> **Status:** em construção. A v0.1.0 está publicada no GitHub; o pacote npm ainda não. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
 
 ## O que funciona hoje
 
