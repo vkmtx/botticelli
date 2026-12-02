@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
@@ -154,7 +154,7 @@ function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
 
 /** Creates a file that must not exist yet; false when the name is taken. */
 async function createExclusive(file: string, data: Uint8Array | string): Promise<boolean> {
-  let handle;
+  let handle: FileHandle;
   try {
     handle = await open(file, 'wx');
   } catch (err) {
@@ -178,7 +178,11 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
 
   return serialized(root, async () => {
     const index = await readIndex(root);
-    const entry = (index.boards[slug] ??= { name: board, files: [] });
+    let entry = index.boards[slug];
+    if (!entry) {
+      entry = { name: board, files: [] };
+      index.boards[slug] = entry;
+    }
 
     for (const file of entry.files) {
       const sidecar = await readSidecar(root, boardDir, file);

@@ -35,7 +35,7 @@ describe('boardSlug', () => {
     expect(boardSlug('ＡＢＣ １２３')).toBe('abc-123');
   });
   it('caps at 60 characters without a trailing dash', () => {
-    const slug = boardSlug('a'.repeat(59) + ' ' + 'b'.repeat(20));
+    const slug = boardSlug(`${'a'.repeat(59)} ${'b'.repeat(20)}`);
     expect(slug.length).toBeLessThanOrEqual(60);
     expect(slug.endsWith('-')).toBe(false);
     expect(boardSlug('x'.repeat(100))).toHaveLength(60);
