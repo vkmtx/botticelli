@@ -10,6 +10,11 @@ Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (
 
 The library code works and is tested offline. The MCP server that exposes it to an agent is not built yet, so you cannot install botticelli as a server today.
 
+<p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roadmap as a star chart. Done: M0 foundation, M1 Pinterest adapter, M2 pipeline, M3a library and cache. Next: M3b MCP server. Planned: M4 hunter and health, M5 login, M6 Are.na, M7 first release. Later: Cosmos and more."></a></p>
+
+<details>
+<summary>The same, as text</summary>
+
 | Milestone | What it delivers | Status |
 |---|---|---|
 | M0 Foundation | Toolchain, CI, domain types, the `Source` interface, ADRs | built |
@@ -21,6 +26,8 @@ The library code works and is tested offline. The MCP server that exposes it to 
 | M5 Login ([#6](https://github.com/vkmtx/botticelli/issues/6)) | Optional cookie-file session | planned |
 | M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | A second source | planned |
 | M7 Release ([#8](https://github.com/vkmtx/botticelli/issues/8)) | `npm` package, install guide | planned |
+
+</details>
 
 See the [roadmap](./docs/roadmap.md) for the full picture.
 
