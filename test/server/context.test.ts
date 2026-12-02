@@ -185,10 +185,12 @@ describe('results and server', () => {
     expect(toolResult({ ok: true }).content).toHaveLength(1);
   });
 
-  it('a connected client sees no tools yet', async () => {
+  it('a connected client sees the eight tools', async () => {
     const client = await connect(await makeCtx());
     const { tools } = await client.listTools();
-    expect(tools).toEqual([]);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'collection', 'get', 'look', 'moodboard', 'palette', 'related', 'save', 'search',
+    ]);
     await client.close();
   });
 });
