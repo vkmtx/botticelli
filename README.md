@@ -1,5 +1,13 @@
 <p align="center"><img src="./docs/assets/brand/banner.jpg" alt="botticelli: a Renaissance star chart with a figure rising on a scallop shell, the west wind, the three Graces and Hermes" width="820"></p>
 
+<p align="center">
+  <a href="https://github.com/vkmtx/botticelli/actions/workflows/ci.yml?query=branch%3Adev"><img src="https://github.com/vkmtx/botticelli/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
+  <a href="https://github.com/vkmtx/botticelli/actions/workflows/codeql.yml?query=branch%3Adev"><img src="https://github.com/vkmtx/botticelli/actions/workflows/codeql.yml/badge.svg?branch=dev" alt="CodeQL"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+  <a href="https://github.com/vkmtx/botticelli/releases"><img src="https://img.shields.io/github/v/release/vkmtx/botticelli?include_prereleases" alt="Latest release"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22.19-339933" alt="Node.js >=22.19"></a>
+</p>
+
 # botticelli
 
 Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (more sources coming), drop the noise (template shops, low-res thumbnails, reposts), look at the survivors on one numbered contact sheet, save the picks with their origin and palette, and build a moodboard.
