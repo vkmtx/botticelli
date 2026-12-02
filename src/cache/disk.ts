@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import type { Dirent } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -81,7 +82,7 @@ export function createDiskCache(opts: DiskCacheOptions = {}): DiskCache {
     lastPrune = now();
     try {
       const files: Array<{ file: string; size: number; mtimeMs: number }> = [];
-      let namespaces;
+      let namespaces: Dirent[];
       try {
         namespaces = await readdir(dir, { withFileTypes: true });
       } catch (err) {

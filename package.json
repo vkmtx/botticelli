@@ -27,6 +27,7 @@
     "build": "tsc -p tsconfig.build.json",
     "prepack": "npm run build",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:live": "vitest run --config vitest.live.config.ts",
@@ -51,6 +52,7 @@
     "playwright-core": "^1.65.2"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^22.20.7",
     "@types/pngjs": "^6.0.5",
     "@vitest/coverage-v8": "^5.1.2",
