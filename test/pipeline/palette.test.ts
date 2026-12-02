@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { encodeJpeg, decode } from '../../src/pipeline/image.js';
+import type { RawImage } from '../../src/pipeline/image.js';
+import { mergePalettes, palette } from '../../src/pipeline/palette.js';
+import { BLUE, deltaE, GREEN, halves, hex, make, RED, solid, YELLOW } from './helpers.js';
+
+describe('palette', () => {
+  it('returns both colours of a two-colour image, larger area first', () => {
+    const img = make(100, 100, (x) => (x < 70 ? RED : BLUE)); // 70% red
+    const p = palette(img);
+    expect(p).toHaveLength(2);
+    expect(deltaE(p[0]!, RED)).toBeLessThan(10);
+    expect(deltaE(p[1]!, BLUE)).toBeLessThan(10);
+    expect(p.every((c) => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
+  });
+
+  it('a solid image gives one colour, however large k is', () => {
+    expect(palette(solid(30, 30, GREEN), 5)).toEqual([hex(GREEN)]);
+  });
+
+  it('is deterministic', () => {
+    const img = make(120, 80, (x, y) => [(x * 2) % 256, (y * 3) % 256, (x + y) % 256]);
+    expect(palette(img, 5)).toEqual(palette(img, 5));
+  });
+
+  it('respects k', () => {
+    const img = make(80, 80, (x, y) => [RED, BLUE, GREEN, YELLOW][(x < 40 ? 0 : 1) + (y < 40 ? 0 : 2)]!);
+    expect(palette(img, 4)).toHaveLength(4);
+    expect(palette(img, 2)).toHaveLength(2);
+    expect(palette(img, 1)).toHaveLength(1);
+  });
+
+  it('merges near-duplicate centres (ΔE76 < 8)', () => {
+    const img = make(100, 100, (x) => (x < 50 ? [200, 40, 40] : [203, 42, 41]));
+    expect(palette(img, 5)).toHaveLength(1);
+  });
+
+  it('ignores transparent pixels', () => {
+    const img: RawImage = halves(40, 40, RED, BLUE);
+    for (let y = 0; y < 40; y++) {
+      for (let x = 20; x < 40; x++) img.data[(y * 40 + x) * 4 + 3] = 0;
+    }
+    expect(palette(img)).toEqual([hex(RED)]);
+  });
+
+  it('an entirely transparent image has no palette', () => {
+    const img = solid(8, 8, RED);
+    for (let i = 3; i < img.data.length; i += 4) img.data[i] = 0;
+    expect(palette(img)).toEqual([]);
+  });
+
+  it('survives JPEG compression and large images', () => {
+    const big = decode(encodeJpeg(make(400, 300, (x) => (x < 100 ? RED : BLUE)), 70), 'image/jpeg');
+    const p = palette(big);
+    expect(deltaE(p[0]!, BLUE)).toBeLessThan(10);
+    expect(deltaE(p[1]!, RED)).toBeLessThan(10);
+  });
+});
+
+describe('mergePalettes', () => {
+  it('ranks colours shared by more palettes higher and merges near duplicates', () => {
+    const merged = mergePalettes([
+      ['#dc1e1e', '#1e3cdc'],
+      ['#dd1f1f', '#28b446'],
+      ['#dc1e1e', '#f0d228'],
+    ]);
+    expect(deltaE(merged[0]!, RED)).toBeLessThan(10);
+    expect(merged).toHaveLength(4);
+  });
+
+  it('caps at k and handles empty input', () => {
+    expect(mergePalettes([])).toEqual([]);
+    expect(mergePalettes([[hex(RED), hex(BLUE), hex(GREEN)]], 2)).toHaveLength(2);
+  });
+});
