@@ -10,6 +10,7 @@ type Content = Array<{ type: string; text?: string; mimeType?: string; data?: st
 
 const content = (r: Result) => r.content as Content;
 const text = (r: Result) => content(r)[0]!.text!;
+// biome-ignore lint/suspicious/noExplicitAny: each tool returns its own shape; typing all of them would bloat every test
 const json = (r: Result) => JSON.parse(text(r)) as Record<string, any>;
 const call = (client: Client, name: string, args: Record<string, unknown>) =>
   client.callTool({ name, arguments: args });
