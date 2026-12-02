@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { RefusedError } from '../../src/core/errors.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
 
 const PIN_ID = '1128714725389331478';
@@ -61,6 +62,23 @@ describe('pinterest (live)', () => {
     expect(ref.id).toBe(PIN_ID);
     expect(ref.key).toBe(PIN_ID);
     expect(ref.pageUrl).toBe(`https://www.pinterest.com/pin/${PIN_ID}/`);
+    expect(ref.imageUrl).toMatch(/^https:\/\/[^/]*pinimg\.com\//);
+  });
+
+  it('a real pin.it short link resolves to a pin', async (ctx) => {
+    const short = 'https://pin.it/4kKj2mN';
+    let ref;
+    try {
+      ref = await pinterest.get!(short);
+    } catch (err) {
+      // The link itself may have died; that is not a regression in the adapter.
+      if (err instanceof RefusedError && /did not lead to a pin|redirects away/.test(err.message)) {
+        ctx.skip(`${short} no longer resolves to a pin (${err.message}); pick a fresh short link`);
+        return;
+      }
+      throw err;
+    }
+    expect(ref.id).toMatch(/^\d+$/);
     expect(ref.imageUrl).toMatch(/^https:\/\/[^/]*pinimg\.com\//);
   });
 

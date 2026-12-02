@@ -51,6 +51,7 @@ const MAX_PAGES = 12;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
+const PIN_PATH = /\/pin\/(?:[^/]*--)?\d+/;
 const SOURCE = 'pinterest';
 /** pinterest.com, br.pinterest.com, pinterest.fr, pinterest.co.uk, pinterest.com.mx … and nothing else. */
 const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)?pinterest\.(?:com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/i;
@@ -212,13 +213,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // Calls a capability, walking its candidates until one answers. A candidate that succeeds
   // after an earlier one failed is promoted so later calls go straight to it. Failover only
-  // happens on a first page: a bookmark belongs to the resource that issued it, so with a
-  // bookmark only the first candidate is tried. A network failure is not an endpoint problem
+  // happens on a first page of a call without cursor: a bookmark belongs to the resource that
+  // issued it, and a cursor with no bookmark ({skip: N}) counts refs of the first candidate's
+  // page, so with either only the first candidate is tried (`pinned`). A network failure is not an endpoint problem
   // and ends the call at once.
-  async function call(capability: string, vars: Record<string, unknown>, bookmark?: string) {
+  async function call(capability: string, vars: Record<string, unknown>, bookmark?: string, pinned = false) {
     const all = registry.candidates(capability);
     if (!all.length) throw new SourceError(SOURCE, `No endpoint configured for ${capability}`);
-    const candidates: Candidate[] = bookmark ? all.slice(0, 1) : all;
+    const candidates: Candidate[] = bookmark || pinned ? all.slice(0, 1) : all;
     const failures: string[] = [];
     let status: number | undefined;
     for (const c of candidates) {
@@ -234,12 +236,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         status = err.status;
       }
     }
-    const where = bookmark ? 'the endpoint that issued the cursor' : 'every known endpoint';
+    const where = bookmark || pinned ? 'the endpoint that issued the cursor' : 'every known endpoint';
     throw new SourceError(SOURCE, `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`, status);
   }
 
-  async function feed(capability: string, vars: Record<string, unknown>, bookmark?: string) {
-    const { data, bookmark: next } = await call(capability, vars, bookmark);
+  async function feed(capability: string, vars: Record<string, unknown>, bookmark?: string, pinned = false) {
+    const { data, bookmark: next } = await call(capability, vars, bookmark, pinned);
     return { extracted: extractRefs(data), bookmark: next };
   }
 
@@ -255,7 +257,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   // raw item count, not on how many refs survived extraction: a page of only ads still has
   // a next page.
   async function paged(
-    fetchPage: (bookmark?: string) => Promise<{ extracted: Extracted; bookmark?: string }>,
+    fetchPage: (bookmark: string | undefined, pinned: boolean) => Promise<{ extracted: Extracted; bookmark?: string }>,
     limit: number,
     cursor: string | undefined,
     expected: number,
@@ -270,7 +272,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let next: Cursor | undefined = cursor ? start : undefined;
     let retries = 0;
     for (let page = 0; page < MAX_PAGES && out.length < limit; ) {
-      const { extracted, bookmark } = await fetchPage(bm);
+      const { extracted, bookmark } = await fetchPage(bm, cursor !== undefined);
       const refs = extracted.refs;
       let i = Math.min(skip, refs.length);
       let fresh = 0;
@@ -325,22 +327,26 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     } catch {
       throw new RefusedError(`Not a pin id or pin URL: ${s}`);
     }
-    // A short link is followed by hand, one hop at a time, and every hop must stay on
-    // https and on pin.it or a real Pinterest host.
-    for (let hop = 0; url.hostname === 'pin.it'; hop++) {
-      if (url.protocol !== 'https:') throw new RefusedError(`Short links must use https: ${s}`);
-      if (hop >= MAX_REDIRECTS) throw new RefusedError(`The short link ${s} redirects too many times`);
-      const res = await http.request(url.href, { redirect: 'manual' });
-      await res.body?.cancel();
-      const location = res.headers.get('location');
-      if (res.status < 300 || res.status >= 400 || !location) throw new RefusedError(`The short link ${s} did not lead to a pin`);
-      try {
-        url = new URL(location, url);
-      } catch {
-        throw new RefusedError(`The short link ${s} redirects to an invalid address`);
-      }
-      if (url.protocol !== 'https:' || (url.hostname !== 'pin.it' && !PINTEREST_HOST.test(url.hostname))) {
-        throw new RefusedError(`The short link ${s} redirects away from Pinterest`);
+    // A short link is followed by hand, one hop at a time: pin.it, then Pinterest's own
+    // url_shortener redirect, then the pin page. Every hop must stay on https and on pin.it
+    // or a real Pinterest host, and at most MAX_REDIRECTS requests are made.
+    if (url.hostname === 'pin.it') {
+      const isPin = (u: URL) => PIN_PATH.test(u.pathname);
+      for (let hop = 0; url.hostname === 'pin.it' || !isPin(url); hop++) {
+        if (url.protocol !== 'https:') throw new RefusedError(`Short links must use https: ${s}`);
+        if (hop >= MAX_REDIRECTS) throw new RefusedError(`The short link ${s} redirects too many times`);
+        const res = await http.request(url.href, { redirect: 'manual' });
+        await res.body?.cancel();
+        const location = res.headers.get('location');
+        if (res.status < 300 || res.status >= 400 || !location) throw new RefusedError(`The short link ${s} did not lead to a pin`);
+        try {
+          url = new URL(location, url);
+        } catch {
+          throw new RefusedError(`The short link ${s} redirects to an invalid address`);
+        }
+        if (url.protocol !== 'https:' || (url.hostname !== 'pin.it' && !PINTEREST_HOST.test(url.hostname))) {
+          throw new RefusedError(`The short link ${s} redirects away from Pinterest`);
+        }
       }
     }
     if (!PINTEREST_HOST.test(url.hostname)) throw new RefusedError(`Not a Pinterest pin URL: ${s}`);
@@ -410,12 +416,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     async search(query, o) {
       const vars = { query, query_uri: encodeURIComponent(query) };
-      return paged((bm) => feed('search', vars, bm), limitOf(o, 20), o?.cursor, 0, o?.media ?? 'any');
+      return paged((bm, pinned) => feed('search', vars, bm, pinned), limitOf(o, 20), o?.cursor, 0, o?.media ?? 'any');
     },
 
     async related(ref, o) {
       const id = await resolvePinId(ref, 'related');
-      return paged((bm) => feed('related', { pin: id }, bm), limitOf(o, 20), o?.cursor, 0, o?.media ?? 'any');
+      return paged((bm, pinned) => feed('related', { pin: id }, bm, pinned), limitOf(o, 20), o?.cursor, 0, o?.media ?? 'any');
     },
 
     async get(ref) {
@@ -430,7 +436,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const b = parseBoard(url);
       const { data: board } = await call('board_info', { username: b.username, slug: b.slug, board_path: b.path });
       const vars = { board_id: board?.id, board_path: b.path };
-      const page = await paged((bm) => feed('board', vars, bm), limitOf(o, 25), o?.cursor, board?.pin_count ?? 0, o?.media ?? 'any');
+      const page = await paged((bm, pinned) => feed('board', vars, bm, pinned), limitOf(o, 25), o?.cursor, board?.pin_count ?? 0, o?.media ?? 'any');
       const collection: CollectionPage['collection'] = { url: `${BASE}${b.path}` };
       const name = clean(board?.name, 280);
       const description = clean(board?.description);

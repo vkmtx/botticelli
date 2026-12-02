@@ -174,6 +174,28 @@ describe('review minors', () => {
     expect(t.calls).toEqual(['DeadFeedResource', 'BaseSearchResource']);
   });
 
+  it('a cursor without a bookmark pins the call to the first candidate too, and promotes nothing', async () => {
+    const alt: Candidate = { resource: 'AltSearchResource', handler: 'www/search/[scope].js', sourceUrl: '/search/pins/?q={query_uri}', options: { query: '{query}' } };
+    const file = learned({ search: [alt] });
+    const seeded = fs.readFileSync(file, 'utf8');
+    const many = Array.from({ length: 25 }, (_, i) => pin(String(i + 1)));
+    const f = fake({
+      AltSearchResource: [json(rr(many, 'bm2')), json({ resource_response: { error: { message: 'gone' } } }, 404)],
+      BaseSearchResource: [json(rr(many, '-end-'))],
+    });
+    const src = createPinterestSource({ transport: f.transport, registryFile: file });
+
+    const first = await src.search('cats', { limit: 10 });
+    expect(decodeCursor(first.next)).toEqual({ bm: undefined, skip: 10 });
+    expect(JSON.parse(Buffer.from(first.next!, 'base64url').toString())).toEqual({ skip: 10 });
+
+    const err = await src.search('cats', { limit: 10, cursor: first.next }).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(SourceError);
+    expect(f.calls).toEqual(['AltSearchResource', 'AltSearchResource']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(seeded);
+  });
+
   it('later pages of one call stay on the endpoint that served the first page', async () => {
     const t = withDead({
       DeadFeedResource: [json({ resource_response: { error: { message: 'gone' } } }, 404)],
@@ -402,6 +424,49 @@ describe('ref input', () => {
     expect(hops).toEqual(['https://pin.it/4abcDEF']);
     expect(ref.id).toBe(PIN_ID);
     expect(sentOptions(f.urls[0]!).id).toBe(PIN_ID);
+  });
+
+  it('follows the real pin.it chain: pin.it -> api.pinterest.com/url_shortener -> /pin/<id>/sent/', async () => {
+    const f = feed();
+    const hops: string[] = [];
+    const transport: Transport = async (url, init) => {
+      const u = new URL(url);
+      if (u.host === 'pin.it' || u.host === 'api.pinterest.com') {
+        hops.push(url);
+        expect(init?.redirect).toBe('manual');
+        return u.host === 'pin.it'
+          ? redirect('https://api.pinterest.com/url_shortener/4kKj2mN/redirect/', 308)
+          : redirect(`https://www.pinterest.com/pin/${PIN_ID}/sent/?invite_code=abc&sender=1`);
+      }
+      return f.transport(url, init);
+    };
+    const { src } = source(transport);
+    expect((await src.get!('https://pin.it/4kKj2mN')).id).toBe(PIN_ID);
+    expect(hops).toEqual(['https://pin.it/4kKj2mN', 'https://api.pinterest.com/url_shortener/4kKj2mN/redirect/']);
+  });
+
+  it('keeps every hop of a chain through Pinterest hosts on https', async () => {
+    const transport: Transport = async () => redirect('http://api.pinterest.com/url_shortener/x/redirect/');
+    const { src } = source(transport);
+    await expect(src.get!('https://pin.it/x')).rejects.toBeInstanceOf(RefusedError);
+  });
+
+  it('only a short link is followed: a pinterest url without a pin id is not fetched', async () => {
+    const f = feed();
+    const { src } = source(f.transport);
+    await expect(src.get!('https://api.pinterest.com/url_shortener/x/redirect/')).rejects.toBeInstanceOf(RefusedError);
+    expect(f.calls).toEqual([]);
+  });
+
+  it('refuses a chain of Pinterest hosts that never reaches a pin', async () => {
+    let n = 0;
+    const transport: Transport = async () => {
+      n++;
+      return redirect('https://api.pinterest.com/url_shortener/loop/redirect/');
+    };
+    const { src } = source(transport);
+    await expect(src.get!('https://pin.it/x')).rejects.toBeInstanceOf(RefusedError);
+    expect(n).toBeLessThanOrEqual(5);
   });
 
   it('follows a pin.it chain of up to 5 hops, with relative locations', async () => {
