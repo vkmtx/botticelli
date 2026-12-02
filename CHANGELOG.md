@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - **M9, visual identity** (#10). Mark, wordmark, emblem, banner, social preview and the Pigmenta palette.
 - **M8, documentation** (#9). Guides in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, code owners, roadmap and glossary.
 
+### Changed
+
+- Pinterest adapter reimplemented (transport, session, extraction, source); behaviour unchanged, more regression tests.
+
 ### Not yet built
 
 - The MCP server and its tools (M3b, #4).

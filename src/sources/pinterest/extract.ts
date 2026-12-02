@@ -22,6 +22,21 @@ function tidy(v: unknown): string | undefined {
   return s || undefined;
 }
 
+const positive = (v: unknown): number | undefined => {
+  const n = num(v);
+  return n !== undefined && n > 0 ? n : undefined;
+};
+
+/** Field length caps; a longer text is cut so that it, ellipsis included, fits the cap. */
+export const CAPS = { title: 140, description: 160, altText: 200, name: 280 };
+/** A pin looked up by id keeps a longer description (docs/tools.md: up to 2000 characters). */
+const LOOKUP_DESCRIPTION_CAP = 2000;
+
+export function clip(text: string | undefined, cap: number): string | undefined {
+  if (text === undefined || text.length <= cap) return text;
+  return `${text.slice(0, cap - 1).trimEnd()}…`;
+}
+
 /** The URL if it is https on a pinimg.com subdomain. */
 function cdnUrl(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
@@ -63,12 +78,16 @@ function bestPicture(images: unknown): Picture | undefined {
     .sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
 }
 
-/** "Calm UI #a #b … #z": keep the prose and the first few tags of a trailing wall of tags. */
+/**
+ * "#a #b … #z Calm UI": when a description carries more than a few hashtags, take them all
+ * out, keep the prose and put the first few tags after it.
+ */
 function trimTagWall(text: string): string {
-  const words = text.split(' ');
-  let wall = words.length;
-  while (wall > 0 && /^#\S+$/.test(words[wall - 1]!)) wall--;
-  return words.length - wall > KEPT_TAGS ? words.slice(0, wall + KEPT_TAGS).join(' ') : text;
+  const tag = /(?<=^|\s)#[\p{L}\p{N}_]+/gu;
+  const tags = text.match(tag) ?? [];
+  if (tags.length <= KEPT_TAGS) return text;
+  const prose = text.replace(tag, ' ').replace(/\s+/g, ' ').trim();
+  return [prose, ...tags.slice(0, KEPT_TAGS)].filter(Boolean).join(' ');
 }
 
 function dateOf(v: unknown): string | undefined {
@@ -154,11 +173,11 @@ function collectionOf(board: unknown): Ref['collection'] {
   if (!isObj(board) || typeof board.url !== 'string') return undefined;
   const url = board.url.startsWith('/') ? `${PINTEREST}${board.url}` : board.url.startsWith('https://') ? board.url : undefined;
   if (!url) return undefined;
-  const name = tidy(board.name);
+  const name = clip(tidy(board.name), CAPS.name);
   return name ? { name, url } : { url };
 }
 
-function toRef(pin: Obj, id: string, picture: Picture): Ref {
+function toRef(pin: Obj, id: string, picture: Picture, byId: boolean): Ref {
   const numeric = /^\d+$/.test(id);
   const ref: Ref = {
     source: 'pinterest',
@@ -173,10 +192,10 @@ function toRef(pin: Obj, id: string, picture: Picture): Ref {
     ref.id = id;
     ref.pageUrl = `${PINTEREST}/pin/${id}/`;
   }
-  set('title', tidy(pin.title) ?? tidy(pin.grid_title));
+  set('title', clip(tidy(pin.title) ?? tidy(pin.grid_title), CAPS.title));
   const description = tidy(pin.description);
-  set('description', description && trimTagWall(description));
-  set('altText', tidy(pin.auto_alt_text) ?? tidy(pin.alt_text));
+  set('description', description && clip(trimTagWall(description), byId ? LOOKUP_DESCRIPTION_CAP : CAPS.description));
+  set('altText', clip(tidy(pin.auto_alt_text) ?? tidy(pin.alt_text) ?? tidy(pin.seo_alt_text), CAPS.altText));
   set('width', picture.width);
   set('height', picture.height);
   if (picture.width !== undefined && picture.width < LOW_RES_BELOW) ref.lowRes = true;
@@ -191,7 +210,7 @@ function toRef(pin: Obj, id: string, picture: Picture): Ref {
   const pinner = isObj(pin.pinner) ? pin.pinner : isObj(pin.native_creator) ? pin.native_creator : undefined;
   set('author', tidy(pinner?.username));
   const stats = isObj(pin.aggregated_pin_data) ? pin.aggregated_pin_data.aggregated_stats : undefined;
-  set('saves', num(pin.repin_count) ?? (isObj(stats) ? num(stats.saves) : undefined));
+  set('saves', (isObj(stats) ? positive(stats.saves) : undefined) ?? positive(pin.repin_count));
   set('createdAt', dateOf(pin.created_at));
   return ref;
 }
@@ -199,9 +218,11 @@ function toRef(pin: Obj, id: string, picture: Picture): Ref {
 /**
  * Walk a response body and return every pin as a Ref, plus `raw`: how many items the page
  * carried, counting ads, repeats and typed objects that were skipped. Callers page on `raw`,
- * so a page made only of ads does not look like the end of the feed.
+ * so a page made only of ads does not look like the end of the feed. Ads are dropped, unless
+ * `byId` is set: a pin the caller asked for by id is returned even when promoted, and keeps a
+ * longer description.
  */
-export function extractRefs(body: unknown): { refs: Ref[]; raw: number } {
+export function extractRefs(body: unknown, opts: { byId?: boolean } = {}): { refs: Ref[]; raw: number } {
   const refs: Ref[] = [];
   const seen = new Set<string>();
   let raw = 0;
@@ -216,16 +237,16 @@ export function extractRefs(body: unknown): { refs: Ref[]; raw: number } {
     const id = idOf(obj.id);
     const type = typeof obj.type === 'string' && obj.type ? obj.type.toLowerCase() : undefined;
 
+    if (type !== undefined && type !== 'pin') {
+      raw++; // a story, board, user…: an item of the page, not a result, and nothing inside it counts
+      return;
+    }
     if (id !== undefined) {
-      if (type !== undefined && type !== 'pin') {
-        raw++; // a story, board, user…: an item of the page, not a result, and nothing inside it counts
-        return;
-      }
       const picture = bestPicture(obj.images);
       if (picture || type === 'pin') {
         raw++;
-        if (picture && !obj.is_promoted) {
-          const ref = toRef(obj, id, picture);
+        if (picture && (opts.byId || !obj.is_promoted)) {
+          const ref = toRef(obj, id, picture, Boolean(opts.byId));
           if (!seen.has(ref.key)) {
             seen.add(ref.key);
             refs.push(ref);

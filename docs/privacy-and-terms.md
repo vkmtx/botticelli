@@ -35,7 +35,7 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 
 | To | What | Why |
 |---|---|---|
-| `www.pinterest.com` | The search text, pin ids, board paths and a small JSON `options` object, as query parameters. Headers: a desktop-browser `User-Agent`, `Accept-Language` (`en-US` by default), and the session cookies and CSRF token that Pinterest itself issued during the run | Resource calls |
+| `www.pinterest.com` | The search text, pin ids, board paths and a small JSON `options` object, as query parameters. Headers: a desktop-browser `User-Agent`, `Accept-Language` (`en-US` by default), `X-Pinterest-Source-Url` (the page path the call stands for, as the website's own scripts send it), and the session cookies and CSRF token that Pinterest itself issued during the run | Resource calls |
 | `pin.it` and Pinterest hosts | A GET with no body, only when you pass a short link | Resolve the link to a pin |
 | `*.pinimg.com` (HTTPS) | A GET with `Referer: https://www.pinterest.com/` | Download images and videos |
 | Your proxy, if you set one | All of the above | Your network policy |

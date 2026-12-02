@@ -13,7 +13,7 @@ import type {
   Transport,
 } from '../../core/types.js';
 import type { Source } from '../types.js';
-import { extractRefs } from './extract.js';
+import { CAPS, clip, extractRefs } from './extract.js';
 import { createRegistry, defaultRegistryFile, type Candidate } from './registry.js';
 import { createSession } from './session.js';
 import { createHttp, defaultTransport, sleep } from './transport.js';
@@ -47,6 +47,7 @@ const MAX_PAGES = 12;
 /** Waits before the 1st, 2nd and 3rd re-read of a page that came back empty-handed. */
 const REREAD_WAITS = [300, 600, 900];
 const MAX_SHORT_LINK_REQUESTS = 5;
+const EARLY_END_SHARE = 0.9;
 const IMAGE_LIMIT = 30 * 1024 * 1024;
 const VIDEO_LIMIT = 200 * 1024 * 1024;
 const RESOURCE_LIMIT = 64 * 1024 * 1024;
@@ -86,7 +87,6 @@ function decodeCursor(raw: string): Cursor {
 /** pinterest.com, its subdomains, and the regional domains (pinterest.fr, pinterest.co.uk, pinterest.com.mx…). */
 const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)*pinterest\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/;
 const isPinterestHost = (host: string) => PINTEREST_HOST.test(host);
-const isPinterestCom = (host: string) => host === 'pinterest.com' || host.endsWith('.pinterest.com');
 
 /** A URL, with or without scheme; null when the text does not look like one. */
 function asUrl(text: string): URL | null {
@@ -124,8 +124,6 @@ interface Board {
   path: string;
 }
 
-const NOT_BOARD_OWNERS = new Set(['pin', 'search', 'ideas', 'today', 'explore', 'business', 'settings', 'news_hub', 'resource', 'video']);
-
 function parseBoard(input: string): Board {
   const text = input.trim();
   const bad = () =>
@@ -140,7 +138,7 @@ function parseBoard(input: string): Board {
     if (parts.length !== 2) throw bad();
   }
   const [rawUser, rawSlug] = parts;
-  if (!rawUser || !rawSlug || NOT_BOARD_OWNERS.has(rawUser.toLowerCase())) throw bad();
+  if (!rawUser || !rawSlug) throw bad();
   const decode = (s: string) => {
     try {
       return decodeURIComponent(s);
@@ -179,7 +177,7 @@ const RENDITION_LADDER: Record<ImageSize, string[]> = {
 
 /** The URLs to try for a size, in order, ending with the URL as given. */
 function imageUrls(given: URL, size: ImageSize): string[] {
-  const parts = /^\/(?:originals|\d+x\d*)(\/.*)$/.exec(given.pathname);
+  const parts = /^\/(?:originals|\d+x\d*(?:_RS)?)(\/.*)$/.exec(given.pathname);
   const urls: string[] = [];
   if (parts) {
     for (const rendition of RENDITION_LADDER[size]) {
@@ -376,9 +374,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         const page = { refs, raw, next: reply.next, fresh };
         if (!best || fresh >= best.fresh) best = page;
 
-        const replay = refs.length > 0 && fresh === 0;
-        const early = !bm && !reply.next && w.expected !== undefined && raw < w.expected;
-        if (!(replay || early) || round >= REREAD_WAITS.length) return { page: best, replay: replay && best.fresh === 0 };
+        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
+        const replay = skip < refs.length && fresh === 0;
+        // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
+        const early =
+          !w.opts.cursor &&
+          !reply.next &&
+          w.expected !== undefined &&
+          out.length + fresh < Math.min(limit, EARLY_END_SHARE * w.expected);
+        if (!(replay || early) || round >= REREAD_WAITS.length) return best;
       }
     }
 
@@ -386,9 +390,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let skip = start.skip;
     let next: Cursor | undefined;
     for (let n = 0; n < MAX_PAGES; n++) {
-      const { page, replay } = await readPage(bm, skip);
+      const page = await readPage(bm, skip);
 
-      let i = skip;
+      let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
       for (; i < page.refs.length && out.length < limit; i++) {
         const ref = page.refs[i]!;
         if (!seen.has(ref.key)) {
@@ -406,7 +410,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (page.next) next = { bm: page.next, skip: 0 };
         break;
       }
-      if (page.raw === 0 || replay || !page.next) break;
+      if (page.raw === 0 || !page.next) break;
       bm = page.next;
       if (n === MAX_PAGES - 1) next = { bm, skip: 0 };
     }
@@ -423,7 +427,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`);
     let current = start;
     for (let n = 0; n < MAX_SHORT_LINK_REQUESTS; n++) {
-      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders });
+      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
       const location = res.headers.get('location');
       void res.body?.cancel().catch(() => {});
       if (res.status < 300 || res.status >= 400 || !location) throw dead();
@@ -441,7 +445,6 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
       const id = host === 'pin.it' ? undefined : pinIdIn(next, capability);
       if (id) return id;
-      if (host !== 'pin.it' && !isPinterestCom(host)) throw dead();
       current = next;
     }
     throw dead();
@@ -471,7 +474,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     for (const url of urls) {
       const res = await http.send(
         url,
-        { redirect: 'error', headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale } },
+        { redirect: 'error', headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` } },
         1
       );
       if (!res.ok) {
@@ -483,7 +486,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const problem = accept(type, url, res);
       if (problem) {
         void res.body?.cancel().catch(() => {});
-        throw problem;
+        // a rendition that answers with the wrong kind of file is a failed rendition: try the next one
+        if (!(problem instanceof SourceError)) throw problem;
+        last = problem;
+        continue;
       }
       return { bytes: await http.read(res, url, limit), mimeType: type, url };
     }
@@ -518,9 +524,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     async get(ref) {
       const pin = await pinId(ref, 'get');
       const { reply } = await call('pin', { pin }, undefined, false, (r) => {
-        if (extractRefs(r.body).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
+        if (extractRefs(r.body, { byId: true }).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
       });
-      return extractRefs(reply.body).refs[0]!;
+      return extractRefs(reply.body, { byId: true }).refs[0]!;
     },
 
     async collection(input, pageOpts = {}): Promise<CollectionPage> {
@@ -533,7 +539,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       });
       const data = (reply.body as { resource_response: { data: Record<string, unknown> } }).resource_response.data;
       const info: CollectionPage['collection'] = { url: `${ORIGIN}${board.path}` };
-      const name = tidy(data.name);
+      const name = clip(tidy(data.name), CAPS.name);
       const description = tidy(data.description);
       const owner = isObj(data.owner) ? tidy(data.owner.username) : undefined;
       const count = typeof data.pin_count === 'number' ? data.pin_count : undefined;
@@ -570,7 +576,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return download(
         videoUrls(given),
         (type, at, res) =>
-          type.startsWith('video/') || type === 'application/octet-stream'
+          type.startsWith('video/')
             ? undefined
             : new SourceError(SOURCE, `${at} answered with ${type || 'no content type'}, not a video`, res.status),
         VIDEO_LIMIT
