@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import type { Ref } from '../../src/core/types.js';
+import { dedupe, dhash, hamming } from '../../src/pipeline/dedupe.js';
+import { decode, encodeJpeg, resize } from '../../src/pipeline/image.js';
+import { BLUE, checker, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK } from './helpers.js';
+
+const ref = (key: string, hash?: string): Ref => ({
+  source: 'pinterest',
+  key,
+  imageUrl: `https://i.example/${key}.jpg`,
+  ...(hash ? { dhash: hash } : {}),
+});
+
+describe('dhash', () => {
+  it('is 16 lowercase hex characters', () => {
+    expect(dhash(hGradient(90, 60, BLACK, WHITE))).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('is deterministic and a flat image has no gradient bits', () => {
+    expect(dhash(solid(50, 50, RED))).toBe('0000000000000000');
+    const g = hGradient(90, 60, RED, BLUE);
+    expect(dhash(g)).toBe(dhash(g));
+  });
+
+  it('an image and a resized, re-encoded copy are at most 6 apart', () => {
+    const patterns = [
+      hGradient(360, 240, [10, 20, 30], [250, 200, 120]),
+      checker(360, 240, 40, RED, GREEN),
+      halves(360, 240, RED, BLUE),
+      vGradient(360, 240, BLACK, WHITE),
+    ];
+    for (const img of patterns) {
+      const copy = decode(encodeJpeg(resize(img, 180, 120), 60), 'image/jpeg');
+      expect(hamming(dhash(img), dhash(copy))).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('different patterns are more than 20 apart', () => {
+    const rising = hGradient(360, 240, BLACK, WHITE);
+    const falling = hGradient(360, 240, WHITE, BLACK);
+    const checkered = checker(360, 240, 40, BLACK, WHITE); // one cell per hash sample
+    expect(hamming(dhash(rising), dhash(falling))).toBe(64);
+    expect(hamming(dhash(rising), dhash(checkered))).toBeGreaterThan(20);
+    expect(hamming(dhash(falling), dhash(checkered))).toBeGreaterThan(20);
+  });
+
+  it('works on tiny images', () => {
+    expect(dhash(solid(1, 1, RED))).toMatch(/^[0-9a-f]{16}$/);
+    expect(dhash(stacked(3, 2, RED, BLUE))).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe('hamming', () => {
+  it('counts differing bits across the 64-bit hash', () => {
+    expect(hamming('0000000000000000', '0000000000000000')).toBe(0);
+    expect(hamming('0000000000000000', 'ffffffffffffffff')).toBe(64);
+    expect(hamming('0000000000000001', '0000000000000003')).toBe(1);
+    expect(hamming('f000000000000000', '0f00000000000000')).toBe(8);
+  });
+});
+
+describe('dedupe', () => {
+  it('keeps the first occurrence and names the kept ref each repost matches', () => {
+    const a = ref('a', '0000000000000000');
+    const b = ref('b', '0000000000000007'); // 3 bits from a
+    const c = ref('c', 'ffffffffffffffff');
+    const d = ref('d', 'fffffffffffffff0'); // 4 bits from c
+    const out = dedupe([a, c, b, d]);
+    expect(out.kept).toEqual([a, c]);
+    expect(out.reposts).toEqual([
+      { ref: b, of: 'a' },
+      { ref: d, of: 'c' },
+    ]);
+  });
+
+  it('threshold is inclusive and configurable', () => {
+    const a = ref('a', '0000000000000000');
+    const six = ref('six', '000000000000003f');
+    const seven = ref('seven', '000000000000007f');
+    expect(dedupe([a, six, seven]).kept).toEqual([a, seven]);
+    expect(dedupe([a, seven], { threshold: 7 }).kept).toEqual([a]);
+    expect(dedupe([a, six], { threshold: 0 }).kept).toEqual([a, six]);
+  });
+
+  it('always keeps refs without a dhash, and does not compare against them', () => {
+    const a = ref('a', '0000000000000000');
+    const noHash1 = ref('n1');
+    const noHash2 = ref('n2');
+    const b = ref('b', '0000000000000000');
+    const out = dedupe([noHash1, a, noHash2, b]);
+    expect(out.kept).toEqual([noHash1, a, noHash2]);
+    expect(out.reposts).toEqual([{ ref: b, of: 'a' }]);
+  });
+});
