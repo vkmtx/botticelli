@@ -16,6 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Roadmap chart (*Charta Itineris*): a star chart with the milestones as medallions, rendered from `scripts/roadmap/milestones.json` by `scripts/roadmap/render.py`.
 - **M8, documentation** (#9). Guides in `docs/`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, issue and pull request templates, code owners, roadmap and glossary.
 
+### Changed
+
+- Pinterest adapter reimplemented (transport, session, extraction, source); behaviour unchanged, more regression tests.
+
 ### Not yet built
 
 - The MCP server and its tools (M3b, #4).

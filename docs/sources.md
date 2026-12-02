@@ -30,7 +30,7 @@ What was measured on 2026-12-02, from the plan and the ADRs:
 
 ## Pinterest
 
-Built in M1. The adapter derives from [sunkimk/pinterest-mcp](https://github.com/sunkimk/pinterest-mcp) (MIT). It reads the JSON resources of `www.pinterest.com` with no browser and no login ([ADR 0002](./adr/0002-scraping-and-terms.md)).
+Built in M1. It reads the JSON resources of `www.pinterest.com` with no browser and no login ([ADR 0002](./adr/0002-scraping-and-terms.md)).
 
 ### What you can pass in
 
