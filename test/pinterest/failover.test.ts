@@ -458,6 +458,20 @@ describe('ref input', () => {
     expect(f.calls).toEqual([]);
   });
 
+  it('marks a refusal final for a Pinterest page that is not a pin, not for other hosts', async () => {
+    const f = feed();
+    const { src } = source(f.transport);
+    const reason = async (input: string) => src.get!(input).then(() => undefined, (e: unknown) => e as RefusedError);
+    const board = await reason('https://www.pinterest.com/someone/board/');
+    expect(board).toBeInstanceOf(RefusedError);
+    expect(board?.final).toBe(true);
+    const short = await reason('https://pin.it/x'); // the transport answers with no redirect
+    expect(short?.final).toBe(true);
+    const image = await reason('https://i.pinimg.com/originals/aa/bb/cc.jpg');
+    expect(image).toBeInstanceOf(RefusedError);
+    expect(image?.final).toBe(false);
+  });
+
   it('refuses a chain of Pinterest hosts that never reaches a pin', async () => {
     let n = 0;
     const transport: Transport = async () => {

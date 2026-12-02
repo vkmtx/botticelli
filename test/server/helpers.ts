@@ -113,7 +113,11 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     async get(input) {
       calls.get.push(input);
       const ref = find(input);
-      if (!ref) throw new RefusedError(`${JSON.stringify(input)} is not a ${id} ref`);
+      if (!ref) {
+        // A page of this Source that is not a ref: the refusal is final, like a board URL passed to get.
+        const final = /^https?:\/\/pages\.fake\.example\//.test(input);
+        throw new RefusedError(`${JSON.stringify(input)} is not a ${id} ref`, { final });
+      }
       return ref;
     },
     async fetchImage(url, size): Promise<FetchedImage> {

@@ -45,11 +45,20 @@ describe('third-party input', () => {
     expect(source.calls.fetchImage).toEqual([]);
   });
 
-  it('keeps the real reason when a page URL of the Source is refused by get', async () => {
+  it('keeps the real reason when the Source marks its refusal final', async () => {
     const source = fakeSource([makeRef('a')]);
     const ctx = await makeCtx({ sources: [source] });
-    for (const url of ['https://www.pinterest.com/someone/board/', 'https://pin.it/abc', 'https://br.pinterest.com/x']) {
+    for (const url of ['https://pages.fake.example/someone/board/', 'http://pages.fake.example/x']) {
       await expect(resolveRef(ctx, url)).rejects.toThrow(/is not a pinterest ref/);
+    }
+  });
+
+  it('turns any other refused http(s) URL into an image Ref, whatever its host', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    for (const url of ['https://www.pinterest.com/someone/board/', 'https://evil.example/a.jpg']) {
+      const ref = await resolveRef(ctx, url);
+      expect(ref.imageUrl).toBe(url);
     }
   });
 
