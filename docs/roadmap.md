@@ -2,7 +2,7 @@
 
 # Roadmap
 
-![Charta Itineris](assets/plates/roadmap.jpg)
+![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
 
 > **Status:** M0, M1, M2 and M3a are done. M3b is next. M8 and M9 are in progress. The rest is planned. Dates are not promised.
 
@@ -10,34 +10,17 @@
 
 botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline and the library are done. The next big piece is the MCP server (M3b), because until it exists an agent cannot use any of the rest. After that come the hunter, login, Are.na and the first release.
 
-## Map
+## Reading the chart
 
-```mermaid
-flowchart LR
-  M0["M0 Foundation<br/>done"] --> M1["M1 Pinterest adapter<br/>done"]
-  M0 --> M2["M2 Pipeline<br/>done"]
-  M0 --> M3a["M3a Library and cache<br/>done"]
-  M1 --> M3b["M3b MCP server<br/>next"]
-  M2 --> M3b
-  M3a --> M3b
-  M1 --> M4["M4 Hunter and health<br/>planned"]
-  M4 --> M5["M5 Login<br/>planned"]
-  M3b --> M6["M6 Are.na adapter<br/>planned"]
-  M3b --> M7["M7 Release v1<br/>planned"]
-  M4 --> M7
-  M5 --> M7
-  M6 --> M7
-  M7 --> Later["Later: Cosmos adapter"]
-  M8["M8 Documentation<br/>in progress"] -.-> M7
-  M9["M9 Visual identity<br/>in progress"] -.-> M8
+The chart above is the roadmap. Each medallion on the gold band is a milestone, read from left to right:
 
-  classDef done fill:#EFE3C8,stroke:#C49A2C,color:#3A2A1C
-  classDef next fill:#EFE3C8,stroke:#B4432E,color:#3A2A1C
-  classDef plan fill:#ffffff,stroke:#3A2A1C,color:#3A2A1C,stroke-dasharray: 5 5
-  class M0,M1,M2,M3a done
-  class M3b,M8,M9 next
-  class M4,M5,M6,M7,Later plan
-```
+- **Gold** (*perfecta*): done.
+- **Vermilion ring** (*proxima*): next.
+- **Dashed** (*futura*): planned.
+
+The dotted trail toward the sun is what comes after v1. M8 (documentation) and M9 (visual identity) run alongside every milestone, so they are not stations on the band.
+
+The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone changes status, edit that file and run `python3 scripts/roadmap/render.py --font <path to Cinzel.ttf>` (needs ImageMagick 7).
 
 ## Milestones
 

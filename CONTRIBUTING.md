@@ -86,6 +86,7 @@ A change is done when all of these are true:
 - [ ] `npm run typecheck` and `npm test` exit 0.
 - [ ] The docs in `docs/` that describe the changed behaviour are updated. A built feature says `built (Mx)`. Planned work says `planned`.
 - [ ] `CHANGELOG.md` has an entry under `## [Unreleased]`.
+- [ ] When a milestone changes status: `scripts/roadmap/milestones.json` is updated and the chart re-rendered (`python3 scripts/roadmap/render.py --font <Cinzel.ttf>`), and the tables in `README.md` and `docs/roadmap.md` agree with it.
 - [ ] A decision gets an ADR in `docs/adr/` (see below).
 - [ ] The pull request names the issue (`Closes #N`) and lists the tests run.
 
