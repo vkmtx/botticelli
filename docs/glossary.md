@@ -52,19 +52,19 @@ Example: `refs/`. The Library is not the download cache.
 
 Example: `01_1128714725389331478.jpg.json` next to `01_1128714725389331478.jpg`.
 
-### Handle (planned, M3b)
+### Handle (built)
 
 A short name for a Ref within one MCP session: `#3` (position in the last result) or `p:3f9a` (stable).
 
 Example: after a search, the agent says `look` at `#3` and `#7`.
 
-### Sheet (sheet renderer built, tool planned)
+### Sheet (built)
 
 One image with numbered thumbnails in a grid, so the agent and the human compare side by side.
 
 Example: `renderSheet(tiles)` returns one JPEG with `#1` to `#24` in the corners. A Sheet is not a Moodboard.
 
-### Moodboard (planned, M3b)
+### Moodboard (built)
 
 A static HTML page for a Board: the Refs, the combined palette and the credits.
 

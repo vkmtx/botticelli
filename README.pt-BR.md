@@ -22,9 +22,9 @@ Motor de referências visuais para agentes de IA, como servidor MCP. Garimpe o P
 
 ## O que funciona hoje
 
-O código da biblioteca funciona e é testado offline. O servidor MCP que a expõe a um agente ainda não foi construído, então hoje você não consegue instalar o botticelli como servidor.
+O servidor MCP funciona. Ele tem oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` e `palette`. Você o instala a partir de um clone (`npm run build`, depois `claude mcp add`). Veja [Primeiros passos](./docs/getting-started.md#install-as-an-mcp-server). O pacote npm ainda não foi publicado.
 
-<p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roteiro como um mapa estelar. Pronto: M0 fundação, M1 adaptador do Pinterest, M2 pipeline, M3a biblioteca e cache. Próximo: M3b servidor MCP. Planejado: M4 caçador e saúde, M5 login, M6 Are.na, M7 primeira versão. Depois: Cosmos e mais."></a></p>
+<p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roteiro como um mapa estelar. Pronto: M0 fundação, M1 adaptador do Pinterest, M2 pipeline, M3a biblioteca e cache, M3b servidor MCP. Próximo: M4 caçador e saúde. Planejado: M5 login, M6 Are.na, M7 primeira versão. Depois: Cosmos e mais."></a></p>
 
 <details>
 <summary>O mesmo, em texto</summary>
@@ -35,8 +35,8 @@ O código da biblioteca funciona e é testado offline. O servidor MCP que a exp�
 | M1 Adaptador do Pinterest ([#1](https://github.com/vkmtx/botticelli/issues/1)) | Busca, relacionados, boards, detalhes do pin, `pin.it`, cursores, registro de endpoints com failover | pronto |
 | M2 Pipeline ([#2](https://github.com/vkmtx/botticelli/issues/2)) | Filtros, dedupe, paleta, folha numerada, ranking | pronto |
 | M3a Biblioteca e cache ([#3](https://github.com/vkmtx/botticelli/issues/3)) | Refs salvas com sidecars, segurança de caminhos, cache em disco | pronto |
-| M3b Servidor MCP ([#4](https://github.com/vkmtx/botticelli/issues/4)) | As ferramentas, handles de sessão, página de moodboard | planejado, próximo |
-| M4 Caçador e saúde ([#5](https://github.com/vkmtx/botticelli/issues/5)) | Autorreparo quando o Pinterest muda | planejado |
+| M3b Servidor MCP ([#4](https://github.com/vkmtx/botticelli/issues/4)) | Oito ferramentas, handles de sessão, arquivo de configuração, página de moodboard | pronto |
+| M4 Caçador e saúde ([#5](https://github.com/vkmtx/botticelli/issues/5)) | Autorreparo quando o Pinterest muda | planejado, próximo |
 | M5 Login ([#6](https://github.com/vkmtx/botticelli/issues/6)) | Sessão opcional por arquivo de cookies | planejado |
 | M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | Uma segunda fonte | planejado |
 | M7 Versão ([#8](https://github.com/vkmtx/botticelli/issues/8)) | Pacote `npm`, guia de instalação | planejado |

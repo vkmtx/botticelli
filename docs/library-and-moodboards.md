@@ -4,7 +4,7 @@
 
 ![TAB. IV — Thesaurus](assets/plates/tab-iv-thesaurus.jpg)
 
-> **Status:** the Library store and the disk cache are built (M3a). The `save` and `moodboard` tools and the moodboard page are planned (M3b, #4).
+> **Status:** the Library store, the disk cache, the Moodboard page and the `save` and `moodboard` tools are built (M3a, M3b).
 
 ## In one minute
 
@@ -12,7 +12,7 @@ The Library is a folder of saved Refs. Each Board is a subfolder. Every saved im
 
 ## Layout on disk
 
-By default the Library is `refs/` in the current working directory (`libraryRoot` resolves `<cwd>/refs`). A configured directory is also accepted by the code. The config file that will set it is planned ([Configuration](./configuration.md)).
+By default the Library is `refs/` in the current working directory (`libraryRoot` resolves `<cwd>/refs`). The `library` key in `botticelli.config.json` sets another folder ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
 
 ```text
 refs/
@@ -22,7 +22,7 @@ refs/
     01_1128714725389331478.jpg.json
     02_3f9a1c2b7d4e5f60.jpg
     02_3f9a1c2b7d4e5f60.jpg.json
-    moodboard.html            (planned, M3b)
+    moodboard.html            (written by the moodboard tool)
   poster-typography/
     ...
 ```
@@ -96,6 +96,7 @@ Saving writes files, so it is built defensively. These rules are tested in `test
 | Rule | How |
 |---|---|
 | Nothing outside the Library | `assertInside` refuses a path that leaves the root, by `..` or an absolute path, and again after resolving symlinks of the nearest existing parent |
+| A symlinked default root is refused | When `library` is not set in the config, the MCP server's `save` and `moodboard` refuse (`outside the library`) if `refs/` itself is a symlink; a symlink at a `library` path you set yourself is allowed |
 | No broken symlinks | A dangling symlink on the path is refused: the code never trusts where it points |
 | No overwriting | Files are created with exclusive create (`O_EXCL`), which never follows a symlink. If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |
@@ -124,18 +125,22 @@ The cache is for pages and thumbnails you will likely fetch again. It is not the
 | Bad entries | An expired, truncated or malformed entry is deleted and treated as a miss |
 | Write errors | Logged to stderr as `[botticelli] cache: …`. They never fail the call |
 
-The TTLs are not in the cache code. The server will choose them. The plan is 24 hours for search pages and 7 days for thumbnails (planned, M3b). Today no Source writes to the cache.
+The TTLs are not in the cache code. The server chooses them: 24 hours for search pages (namespace `search`) and 7 days for thumbnails (namespaces `thumb-thumb`, `thumb-medium` and `thumb-large`, one per size). A search page is keyed by the Source, the query, the limit, the cursor and the media filter. The Pinterest source does not use the cache by itself. Only the server does.
 
 ## Moodboards
 
-> **Status:** planned (M3b, #4). This describes the design.
+> **Status:** built (M3b, #4).
 
-A Moodboard is a static HTML page for one Board: the saved Refs, the consolidated palette and the credits. It will be written to `refs/<board>/moodboard.html`.
+A Moodboard is a static HTML page for one Board: the saved Refs, the consolidated palette and the credits. The `moodboard` tool writes it to `refs/<board>/moodboard.html` and returns `{ path, refs, palette }`. Run the tool again after you save more Refs, and it replaces the page. It never touches the images, the Sidecars or `index.json`.
 
-- The Refs and credits come from the Board's Sidecars.
-- The consolidated palette comes from `mergePalettes`, which is built.
-- The look follows the identity in [Visual identity](./brand.md): Charta paper, Sepia ink, one red rule.
-- It is plain HTML and CSS you can open from disk or host anywhere.
+- The Refs and credits come from the Board's Sidecars. A Board with no saved Refs is an error.
+- The consolidated palette comes from `mergePalettes`. It uses the palette in each Sidecar.
+- The look follows the identity in [Visual identity](./brand.md): Charta paper, Sepia ink, one red rule under the title.
+- The Refs sit in columns: 4 on a wide screen, 2 under 700 px and 1 under 400 px. Each has a number, its author, a link to its source and its own swatches. The credits list is at the foot.
+- It is plain HTML and CSS, with no script. Images are linked by relative file name, so you can open the page from disk or host the whole Board folder anywhere.
+- Text from a Sidecar is escaped. A link is made only for `http:` and `https:` addresses.
+- It asks for two fonts, Cinzel and EB Garamond, from Google Fonts. Offline, or if the request is blocked, the page falls back to Georgia. The server itself makes no such request. Your browser does, when you open the page.
+- The page is written to a temporary file and renamed, so a symlink at `moodboard.html` is replaced, not followed.
 
 ## Troubleshooting / FAQ
 

@@ -115,7 +115,8 @@ function pinIdIn(url: URL, capability: 'related' | 'get'): string | undefined {
   return /^(?:.*--)?(\d+)$/.exec(segment)?.[1];
 }
 
-const notAPin = (what: string) => new RefusedError(`${what} is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`);
+const notAPin = (what: string, final = false) =>
+  new RefusedError(`${what} is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`, { final });
 
 interface Board {
   username: string;
@@ -430,8 +431,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   /** Follow a pin.it link by hand: https only, pin.it or Pinterest hosts only, 5 requests at most. */
   async function followShortLink(start: URL, capability: 'related' | 'get'): Promise<string> {
-    const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`);
-    if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`);
+    // Every refusal here is final: a pin.it link is a Pinterest page, never an image.
+    const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`, { final: true });
+    if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`, { final: true });
     let current = start;
     for (let n = 0; n < MAX_SHORT_LINK_REQUESTS; n++) {
       const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
@@ -445,10 +447,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       } catch {
         throw dead();
       }
-      if (next.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} redirects to a non-https address`);
+      if (next.protocol !== 'https:') {
+        throw new RefusedError(`The short link ${start.href} redirects to a non-https address`, { final: true });
+      }
       const host = next.hostname.toLowerCase();
       if (host !== 'pin.it' && !isPinterestHost(host)) {
-        throw new RefusedError(`The short link ${start.href} redirects away from Pinterest (to ${host})`);
+        throw new RefusedError(`The short link ${start.href} redirects away from Pinterest (to ${host})`, { final: true });
       }
       const id = host === 'pin.it' ? undefined : pinIdIn(next, capability);
       if (id) return id;
@@ -465,8 +469,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!url) throw notAPin(`"${text}"`);
     const host = url.hostname.toLowerCase();
     if (host === 'pin.it') return followShortLink(url, capability);
-    const id = isPinterestHost(host) ? pinIdIn(url, capability) : undefined;
-    if (!id) throw notAPin(text);
+    if (!isPinterestHost(host)) throw notAPin(text);
+    const id = pinIdIn(url, capability);
+    if (!id) throw notAPin(text, true); // a Pinterest page that is not a pin (a board, a profile)
     return id;
   }
 

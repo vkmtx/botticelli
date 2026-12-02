@@ -1,0 +1,194 @@
+// What every tool shares: the Sources, the config, the Library root, the disk cache and the
+// Handle session, plus the helpers that put the cache in front of the Sources. ADR 0001: only
+// Refs and Sources here, nothing Source-specific.
+import { createHash } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { DiskCache } from '../cache/disk.js';
+import { CapabilityError, RefusedError } from '../core/errors.js';
+import type { Capability, FetchedImage, ImageSize, Page, PageOptions, Ref } from '../core/types.js';
+import { decode, dhash, palette, type RawImage } from '../pipeline/index.js';
+import type { Source } from '../sources/types.js';
+import type { BotticelliConfig } from './config.js';
+import type { HandleSession } from './handles.js';
+
+export interface ServerContext {
+  sources: Source[];
+  config: BotticelliConfig;
+  root: string;
+  cache: DiskCache;
+  handles: HandleSession;
+}
+
+export const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
+export const THUMB_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_IN_FLIGHT = 6;
+
+/** The Source with this id; an unknown id is refused. */
+export function sourceFor(ctx: ServerContext, id: string): Source {
+  const source = ctx.sources.find((s) => s.id === id);
+  if (!source) throw new RefusedError(`Unknown source ${JSON.stringify(id)}`);
+  return source;
+}
+
+/** Throws CapabilityError when the Source reports the Capability off or has no method for it. */
+export function requireCapability(source: Source, cap: Capability): void {
+  const method = (source as unknown as Record<string, unknown>)[cap];
+  if (!source.capabilities()[cap] || typeof method !== 'function') {
+    throw new CapabilityError(source.id, cap);
+  }
+}
+
+/** `source.search` behind the disk cache (ns `search`, 24 h). */
+export async function cachedSearch(
+  ctx: ServerContext,
+  source: Source,
+  query: string,
+  opts: PageOptions
+): Promise<Page> {
+  const key = JSON.stringify([source.id, query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
+  const hit = await ctx.cache.getJson<Page>('search', key);
+  if (hit && Array.isArray(hit.refs)) return hit;
+  requireCapability(source, 'search');
+  const page = await source.search(query, opts);
+  await ctx.cache.setJson('search', key, page, SEARCH_TTL_MS);
+  return page;
+}
+
+function sniff(bytes: Uint8Array): string | undefined {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  return undefined;
+}
+
+/**
+ * The Ref's image at `size`, behind the disk cache (ns `thumb-<size>`, 7 d). Always fetched
+ * through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
+ */
+export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage> {
+  const source = sourceFor(ctx, ref.source);
+  const ns = `thumb-${size}`;
+  const key = `${ref.source}|${ref.imageUrl}`;
+  const hit = await ctx.cache.getBytes(ns, key);
+  const mimeType = hit && sniff(hit);
+  if (hit && mimeType) return { bytes: hit, mimeType, url: ref.imageUrl };
+  const image = await source.fetchImage(ref.imageUrl, size);
+  await ctx.cache.setBytes(ns, key, image.bytes, THUMB_TTL_MS);
+  return image;
+}
+
+export interface Prepared {
+  /** Refs whose thumbnail decoded, in input order, with `dhash` and `palette` filled. */
+  refs: Ref[];
+  /** Decoded thumbnails keyed by `ref.key`. */
+  pixels: Map<string, RawImage>;
+  failed: { ref: Ref; reason: string }[];
+}
+
+/** Thumbnails, dhash and palette for each Ref, at most 6 fetches in flight. */
+export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared> {
+  const results: Array<{ ref: Ref; raw: RawImage } | { ref: Ref; reason: string }> = new Array(refs.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < refs.length) {
+      const i = next++;
+      const ref = refs[i]!;
+      try {
+        const image = await thumbnail(ctx, ref, 'thumb');
+        const raw = decode(image.bytes, image.mimeType);
+        results[i] = { ref: { ...ref, dhash: dhash(raw), palette: palette(raw) }, raw };
+      } catch (err) {
+        results[i] = { ref, reason: `thumbnail: ${err instanceof Error ? err.message : 'failed'}` };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(MAX_IN_FLIGHT, refs.length) }, worker));
+
+  const out: Prepared = { refs: [], pixels: new Map(), failed: [] };
+  for (const r of results) {
+    if ('raw' in r) {
+      out.refs.push(r.ref);
+      out.pixels.set(r.ref.key, r.raw);
+    } else {
+      out.failed.push(r);
+    }
+  }
+  return out;
+}
+
+/** An http(s) URL may stand for an image: its Source's `fetchImage` decides whether the host is allowed. */
+function isHttpUrl(input: string): boolean {
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Agent input → Ref. A Handle comes from the session (unknown → RefusedError). Any other string
+ * goes to `get` of the first Source with the `get` Capability. When that Source refuses it and the
+ * string is an http(s) URL, it becomes an image Ref of that Source, so its `fetchImage` decides later
+ * whether the host is allowed. A refusal the Source marks `final` (a board URL passed to `get`) and a
+ * refusal of a non-URL are rethrown with their own reason. The Ref is registered in the session, so
+ * `ctx.handles.stableFor(ref)` names it.
+ */
+export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref> {
+  const resolved = ctx.handles.resolve(input);
+  if (typeof resolved !== 'string') return resolved;
+
+  const getter = ctx.sources.find((s) => s.capabilities().get && typeof s.get === 'function');
+  const owner = getter ?? ctx.sources[0];
+  if (!owner) throw new RefusedError('No source is configured');
+
+  let ref: Ref | undefined;
+  if (getter) {
+    try {
+      ref = await getter.get!(resolved);
+    } catch (err) {
+      if (!(err instanceof RefusedError) || err.final || !isHttpUrl(resolved)) throw err;
+    }
+  }
+  ref ??= {
+    source: owner.id,
+    key: createHash('sha256').update(resolved).digest('hex').slice(0, 16),
+    imageUrl: resolved,
+  };
+  ctx.handles.stableFor(ref);
+  return ref;
+}
+
+/**
+ * Refuses a default Library root (no `library` in the config) that is a symlink: a cloned repo
+ * could ship `refs` pointing at, say, `~/.ssh`. A `library` the user wrote is their own choice.
+ */
+export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
+  if (ctx.config.library !== undefined) return;
+  const stat = await lstat(ctx.root).catch(() => undefined);
+  if (stat?.isSymbolicLink()) {
+    throw new RefusedError(
+      `Path ${ctx.root} is outside the library: the default Library folder is a symlink. ` +
+        'Set "library" in botticelli.config.json to use a symlinked folder on purpose'
+    );
+  }
+}
+
+/** Pretty JSON as text content, then the optional image (a Sheet) as base64 image content. */
+export function toolResult(json: unknown, image?: Uint8Array): CallToolResult {
+  const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(json, null, 2) }];
+  if (image) {
+    content.push({
+      type: 'image',
+      data: Buffer.from(image).toString('base64'),
+      mimeType: sniff(image) ?? 'image/jpeg',
+    });
+  }
+  return { content };
+}
+
+/** `isError` with the message only: never the stack, `cause` or headers (they can hold a cookie). */
+export function toolError(err: unknown): CallToolResult & { isError: true } {
+  const text = err instanceof Error && err.message ? err.message : 'Unexpected error';
+  return { isError: true, content: [{ type: 'text', text }] };
+}

@@ -2,11 +2,11 @@
 
 # Privacy and terms
 
-> **Status:** describes the built code (M0 to M3a) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md). The MCP server is planned, so its behaviour is marked planned.
+> **Status:** describes the built code (M0 to M3b, including the MCP server) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md). Login, Are.na and the Hunter are planned, so what they would send is marked planned.
 
 ## In one minute
 
-botticelli is not affiliated with Pinterest. It reads the same public web resources the Pinterest website reads, because the official API has no keyword search for third-party apps. That is against the spirit of Pinterest's Terms of Service, and you should know it before you use the tool. The code sends requests only to Pinterest and its image CDN. It has no telemetry. Saved images are for reference, and every saved image keeps its origin so you can credit the creator.
+botticelli is not affiliated with Pinterest. It reads the same public web resources the Pinterest website reads, because the official API has no keyword search for third-party apps. That is against the spirit of Pinterest's Terms of Service, and you should know it before you use the tool. The server sends requests only to Pinterest and its image CDN. It has no telemetry. Saved images are for reference, and every saved image keeps its origin so you can credit the creator.
 
 ## Terms of Service
 
@@ -26,7 +26,7 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 
 ## Request rate
 
-- There is no background crawler. Requests happen when you or your agent call a function.
+- There is no background crawler. Requests happen when you or your agent call a tool or a function.
 - One call reads at most 12 result pages. Defaults ask for 20 refs (25 for a board).
 - 429 and 5xx answers are retried twice with a 1 s and a 2 s wait.
 - There is no global rate limiter in the code today. A measurement on 2026-12-02 ran 30 logged-out searches in a row and 10 in parallel with no block. That is not a guarantee. Keep it modest.
@@ -40,13 +40,16 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 | `*.pinimg.com` (HTTPS) | A GET with `Referer: https://www.pinterest.com/` | Download images and videos |
 | Your proxy, if you set one | All of the above | Your network policy |
 
-Nothing else. A search from your query goes to Pinterest. It does not go to any other service.
+Nothing else. The MCP server only fetches from Pinterest and its image CDN. A search from your query goes to Pinterest. It does not go to any other service.
+
+One request is not made by botticelli. A [Moodboard](./library-and-moodboards.md#moodboards) page asks Google Fonts for two fonts (Cinzel and EB Garamond). Your browser makes that request, when you open the page. The server does not, and the page falls back to Georgia if the request is blocked.
 
 ## What is stored, and where
 
 | What | Where | Notes |
 |---|---|---|
-| Saved refs and sidecars | The Library, `refs/` by default | Your files |
+| Saved refs, sidecars and moodboard pages | The Library, `refs/` by default | Your files |
+| Project settings | `botticelli.config.json` in the folder the server starts in | Optional. No secrets |
 | Learned endpoints | `~/.config/botticelli/endpoints.json` | Resource names and options. No personal data |
 | Cache | `~/.cache/botticelli` | Folders `0700`, files `0600`. Safe to delete |
 | Pinterest session cookies | Memory only | A jar for the run. Never written to disk |
@@ -54,7 +57,7 @@ Nothing else. A search from your query goes to Pinterest. It does not go to any 
 
 ## Telemetry
 
-None. The source code contains no analytics, no crash reporting and no call to any host other than Pinterest, `pin.it` and `*.pinimg.com`. You can check: search `src/` for URLs and for `fetch`. The MCP server (planned) talks to its client over stdio and opens no network port.
+None. The source code contains no analytics, no crash reporting and no call to any host other than Pinterest, `pin.it` and `*.pinimg.com`. You can check: search `src/` for URLs and for `fetch`. The MCP server talks to its client over stdio and opens no network port. The only third-party request in the whole project is the font request a Moodboard page makes in your browser (see above).
 
 ## Reporting a problem
 

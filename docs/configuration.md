@@ -2,11 +2,11 @@
 
 # Configuration
 
-> **Status:** the environment variables below are built (M1, M3a). The project config file `botticelli.config.json`, the cookie variable and the Are.na token are planned.
+> **Status:** the environment variables and the project config file `botticelli.config.json` are built (M1, M3a, M3b). The cookie variable and the Are.na token are planned.
 
 ## In one minute
 
-botticelli reads four environment variables today: a proxy, a timeout, a folder for learned endpoints and a folder for the cache. Everything has a default, so you set none of them unless you need to. A `botticelli.config.json` for filters and the Library folder is planned.
+botticelli reads a few environment variables (a proxy, a timeout, a folder for learned endpoints and a folder for the cache) and one optional file, `botticelli.config.json`, for the default filters, the search size and the Library folder. Everything has a default, so you set none of them unless you need to.
 
 ## Environment variables (built)
 
@@ -29,6 +29,45 @@ BOTTICELLI_CACHE_DIR=/tmp/botticelli-cache \
 npm run test:live
 ```
 
+## Project config file: `botticelli.config.json`
+
+The server looks for `botticelli.config.json` in the folder it starts in (its working directory). With `claude mcp add -s project`, that is the project folder. A missing file means all defaults. The file is read once, when the server starts, so restart the server after you change it.
+
+```json
+{
+  "library": "./refs",
+  "filters": {
+    "minWidth": 600,
+    "orientation": "portrait",
+    "excludeLowRes": true,
+    "media": "image",
+    "blockDomains": ["etsy.com", "shutterstock.com"]
+  },
+  "search": { "limit": 24 }
+}
+```
+
+| Key | Type | Default | What it does |
+|---|---|---|---|
+| `library` | string, not empty | `<cwd>/refs` | Folder of the Library. A relative path is resolved against the working directory |
+| `filters.minWidth` | whole number above 0 | none | Drop refs narrower than this |
+| `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Keep one orientation |
+| `filters.excludeLowRes` | boolean | `true` | Drop refs the Source marks low-res |
+| `filters.media` | `any`, `image`, `video` | `any` | Keep one kind of media. It is also sent to the Source with the search |
+| `filters.blockDomains` | string[] | the built-in list of shops and stock sites | Replaces that list |
+| `search.limit` | whole number, 1 to 100 | `24` | How many refs `search`, `related` and `collection` return when the call has no `limit` |
+
+These are defaults. Filters passed in a `search` call override the file. See [Tools](./tools.md#search).
+
+The file is strict. An unknown key, at any level, is an error. This is on purpose: a cookie or a token has no place in it ([Login](./login.md) uses a separate cookie file). A bad file stops the server at start. The message names the file and the key path (`(root)` for a key at the top), and never repeats your value:
+
+```text
+[botticelli] botticelli.config.json: filters.minWidth: Too small: expected number to be >0
+[botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
+```
+
+`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder. If you leave `library` out, the MCP server's `save` and `moodboard` refuse to run when the default `refs/` folder is itself a symlink (a cloned repo could point it at a folder you did not mean to write to); a symlink at a path you set in `library` is allowed, because that path is your choice.
+
 ## Options in code (built)
 
 These are not environment variables. They are arguments to the functions, for scripts and tests.
@@ -40,7 +79,7 @@ These are not environment variables. They are arguments to the functions, for sc
 | `transport` | `createPinterestSource({ transport })` | undici `fetch`, through the proxy if set |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | env or `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
-| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs` |
+| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. The server passes `library` from the config file |
 
 ## Planned
 
@@ -50,7 +89,6 @@ These are not environment variables. They are arguments to the functions, for sc
 |---|---|---|
 | `BOTTICELLI_PINTEREST_COOKIE_FILE` | environment | Path to a cookie file, `chmod 600`. See [Login](./login.md). M5 |
 | Are.na token variable | environment | Name not decided. M6 |
-| `botticelli.config.json` | project root | Overrides the default filters (blocked domains, minimum width, low-res handling) and the Library folder. Not built. The filter options it will set are the ones of `applyFilters` today |
 
 ## Troubleshooting / FAQ
 
@@ -58,8 +96,12 @@ These are not environment variables. They are arguments to the functions, for sc
 
 **Which proxy wins?** `BOTTICELLI_PROXY`, then `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
 
-**Where is my configuration file?** There is none yet. Use environment variables.
+**Where is my configuration file?** `botticelli.config.json`, in the folder the server starts in. It is optional. The server does not search parent folders.
 
-**Can I change the Library folder?** Not from the outside yet. The default is `refs/` in the working directory.
+**I changed the file and nothing happened.** The server reads it at start. Restart the server.
+
+**The server exits with `[botticelli] botticelli.config.json: …`.** The file has bad JSON, an unknown key or a value out of range. The message names the key. Fix it and start again.
+
+**Can I change the Library folder?** Yes. Set `library` in `botticelli.config.json`. The default is `refs/` in the working directory.
 
 **Does the cache folder grow without limit?** No. It holds at most 200 MB and prunes the oldest entries.

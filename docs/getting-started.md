@@ -2,11 +2,11 @@
 
 # Getting started
 
-> **Status:** build and test are built (M0 to M3a). Installing as an MCP server is planned (M3b, #4; npm release M7, #8). This page says which is which.
+> **Status:** build, test and the MCP server are built (M0 to M3b). You install the server from a clone today. The npm package is planned (M7, #8). This page says which is which.
 
 ## In one minute
 
-You need Node 22.19 or newer. Clone, `npm ci`, `npm test`. You cannot yet install botticelli as an MCP server, because the server is not built. You can call the Pinterest source and the pipeline from your own scripts.
+You need Node 22.19 or newer. Clone, `npm ci`, `npm run build`, then add the built server to your agent with one `claude mcp add` line. The npm package comes in M7, so there is no `npx botticelli` yet. You can also call the Pinterest source and the pipeline from your own scripts.
 
 ## Requirements
 
@@ -15,9 +15,9 @@ You need Node 22.19 or newer. Clone, `npm ci`, `npm test`. You cannot yet instal
 - No native dependencies, no compiler toolchain. Images are decoded in pure JS ([ADR 0003](./adr/0003-no-native-deps.md)).
 - Network access to `www.pinterest.com` and `*.pinimg.com` for live use. The offline tests need none.
 
-## Build and test today
+## Build and test
 
-There is no published package and no running MCP server yet. What you can do is build and test the library code.
+There is no published package yet. You build from a clone.
 
 ```sh
 git clone https://github.com/vkmtx/botticelli.git
@@ -52,7 +52,7 @@ The pipeline works on `Ref`s and decoded thumbnails. See [Architecture](./archit
 
 ## Worked example: search, filter, dedupe, sheet
 
-This script does by hand what the planned `search` tool will do. It searches Pinterest, drops small and landscape refs, downloads thumbnails, computes a dhash and a palette for each, removes Reposts, ranks the rest and writes one numbered contact sheet. Save it in the repo root as `example.ts` and run it with a TypeScript runner (for example `npx tsx example.ts`). It type-checks against the current code.
+This script does by hand what the `search` tool does. It searches Pinterest, drops small and landscape refs, downloads thumbnails, computes a dhash and a palette for each, removes Reposts, ranks the rest and writes one numbered contact sheet. Save it in the repo root as `example.ts` and run it with a TypeScript runner (for example `npx tsx example.ts`). It type-checks against the current code.
 
 ```ts
 import { writeFile } from 'node:fs/promises';
@@ -91,6 +91,8 @@ What to expect:
 
 ## Troubleshooting / FAQ
 
+**The agent does not list botticelli.** Run `npm run build` first, because `dist/server/index.js` must exist. Check that the path in `claude mcp add` is absolute, then restart the agent.
+
 **`npm ci` fails with an engine error.** Your Node is older than 22.19.0. Check `node --version`.
 
 **`npm test` fails with a network error.** It should not. The offline suite never touches the network. A failing test means a real regression: open an issue with the output.
@@ -107,26 +109,25 @@ What to expect:
 
 **Where did my learned endpoints go?** To `~/.config/botticelli/endpoints.json`, or the path in `BOTTICELLI_ENDPOINTS_FILE`.
 
-## Planned install
+## Install as an MCP server
 
-> **Planned (M3b, #4 and M7, #8).** Neither command works yet. Names may change.
+> **Built (M3b, #4).** Install from a clone. The npm package (`npx botticelli`) is planned for M7 (#8) and does not exist yet.
 
-Run the server with `npx`:
-
-```sh
-npx botticelli
-```
-
-Add it to one project in Claude Code:
+Build once, then register the server with your agent. Use the absolute path of your clone:
 
 ```sh
-claude mcp add -s project botticelli -- npx -y botticelli
+npm run build
+claude mcp add -s project botticelli -- node /absolute/path/to/botticelli/dist/server/index.js
 ```
 
-The package `bin` already points to `dist/server/index.js`, which does not exist until M3b.
+Run the `claude mcp add` line from the project where you want the tools. `-s project` adds the server to that project only. The server uses the folder it starts in as its working directory. That is where it looks for `botticelli.config.json` and where `refs/` (the Library) goes. Start your agent from that project folder.
+
+Check it. In Claude Code, run `/mcp` and look for `botticelli` with eight tools: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` and `palette`. Then ask the agent for a search with a sheet, for example "find me brutalist poster typography, with a sheet".
+
+If the server fails at start, the reason is on stderr, as `[botticelli] <message>`. The usual cause is a bad `botticelli.config.json`. See [Configuration](./configuration.md).
 
 ## Next
 
-- [Tools](./tools.md): what the agent will be able to call.
-- [Configuration](./configuration.md): environment variables you can set today.
+- [Tools](./tools.md): what the agent can call.
+- [Configuration](./configuration.md): environment variables and the project config file.
 - [Sources](./sources.md): what works logged out.

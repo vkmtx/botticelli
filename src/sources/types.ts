@@ -27,7 +27,11 @@ export interface Source {
   /** Refs inside a collection (Pinterest board, Are.na channel) given its URL or slug. */
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
 
-  /** Full details of one ref from its page URL or id. */
+  /**
+   * Full details of one ref from its page URL or id. Throw `RefusedError` with `{ final: true }` for
+   * one of this Source's own pages that is not a ref, so the server reports it instead of trying the
+   * input as an image URL.
+   */
   get?(ref: string): Promise<Ref>;
 
   /** Refs that look like a local image file. */

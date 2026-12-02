@@ -1,6 +1,6 @@
 # Contributing to botticelli
 
-> **Status:** botticelli is under construction (M0 to M3a built). These rules apply from the first pull request. Read [CONTEXT.md](./CONTEXT.md) first: its terms are used exactly, in code, docs, commits and issues.
+> **Status:** botticelli is under construction (M0 to M3b built). These rules apply from the first pull request. Read [CONTEXT.md](./CONTEXT.md) first: its terms are used exactly, in code, docs, commits and issues.
 
 ## In one minute
 
@@ -65,7 +65,7 @@ Scopes:
 | `pipeline` | `src/pipeline/` |
 | `library` | `src/library/` |
 | `cache` | `src/cache/` |
-| `server` | `src/server/` (planned): MCP tools, handles |
+| `server` | `src/server/`: MCP tools, handles, config |
 | `docs` | `docs/`, README, CONTRIBUTING, ADRs |
 | `brand` | The visual identity and its assets |
 | `ci` | `.github/workflows/` and repo automation |
@@ -104,7 +104,7 @@ Test the public seams, not internals:
 - `extractRefs`;
 - the pipeline functions (input to output, pure);
 - the Library store (on a temporary folder);
-- the MCP tools (planned: an SDK client against the server with a fake source).
+- the MCP tools (an SDK client against the server with a fake source).
 
 ### Offline by default
 
@@ -131,7 +131,7 @@ Read [ADR 0001](./docs/adr/0001-source-adapters.md) and [Architecture](./docs/ar
 8. **Write the docs:** a section in [docs/sources.md](./docs/sources.md) with the Capability table, inputs and limits, a line in [docs/configuration.md](./docs/configuration.md) for any environment variable, and a `CHANGELOG.md` entry.
 9. **Check the boundary:** the pipeline, library and server must work with your Source without a change. If they need one, discuss it in the issue.
 
-Registering a Source in the server comes with M3b. Until then, an adapter is used by calling its factory.
+Registering a Source in the server is done in `src/server/index.ts`.
 
 ## Fixing a broken endpoint
 

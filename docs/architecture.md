@@ -4,11 +4,11 @@
 
 ![TAB. I — Architectura](assets/plates/tab-i-architectura.jpg)
 
-> **Status:** the modules `core`, `sources/pinterest`, `pipeline`, `library` and `cache` are built (M0 to M3a). The MCP server (`src/server/`) is planned (M3b, #4). Boxes with a dashed border below are planned.
+> **Status:** the modules `core`, `sources/pinterest`, `pipeline`, `library`, `cache` and the MCP server `src/server/` are built (M0 to M3b). Boxes with a dashed border below are planned.
 
 ## In one minute
 
-Every source returns the same `Ref` shape. A source-agnostic pipeline filters, dedupes, colours and ranks the refs. A library saves the keepers to disk. A server (planned) will put an MCP tool in front of all of it. Pinterest has no public search API, so the Pinterest adapter is built to survive change: endpoints are data, and pins are found by shape.
+Every source returns the same `Ref` shape. A source-agnostic pipeline filters, dedupes, colours and ranks the refs. A library saves the keepers to disk. A server puts an MCP tool in front of all of it, and wires in the cache. Pinterest has no public search API, so the Pinterest adapter is built to survive change: endpoints are data, and pins are found by shape.
 
 botticelli has one rule: the pipeline, the library and the server only ever see `Ref`s and `Source`s. Where a Ref came from does not matter after the adapter returns it ([ADR 0001](./adr/0001-source-adapters.md)).
 
@@ -27,18 +27,17 @@ flowchart LR
     lib["src/library (built, M3a)"]
     cache["src/cache (built, M3a)"]
   end
-  server["src/server: MCP tools, handles (planned, M3b)"]
+  server["src/server: MCP tools, handles (built, M3b)"]
 
   pin --> filters
   arena -.-> filters
   rank --> lib
   sheet --> server
   lib --> server
-  cache --- pin
-  server -.-> pin
+  cache --- server
+  server --> pin
   server -.-> arena
 
-  style server stroke-dasharray: 5 5
   style arena stroke-dasharray: 5 5
 ```
 
@@ -48,10 +47,12 @@ flowchart LR
 | sources | `src/sources/` | The `Source` interface and one folder per adapter | interface built (M0), Pinterest built (M1) |
 | pipeline | `src/pipeline/` | Filters, dedupe, palette, rank, sheet, pure-JS image code | built (M2) |
 | library | `src/library/` | Saved refs on disk, sidecars, `index.json`, path safety | built (M3a) |
-| cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). No source uses it yet |
-| server | `src/server/` | MCP tools, session handles, moodboard | planned (M3b) |
+| cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). Wired by the server (M3b) |
+| server | `src/server/` | Eight MCP tools, session handles, the config file, the stdio entry | built (M3b). `visual_search` and `health` are planned |
 
-The disk cache is built but not wired to the Pinterest source today. The server will wire it ([Library and moodboards](./library-and-moodboards.md#the-cache)).
+The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
+
+Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the six read-only tools, `tools/library.ts` has `save` and `moodboard`, and `index.ts` is the stdio entry. The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
 
 ## The `Source` interface
 
@@ -77,6 +78,7 @@ Rules:
 - `capabilities()` says what the Source can do right now. It can change with login.
 - An optional method is left out when the adapter has no implementation. It throws `CapabilityError` when the implementation exists but is unavailable now (for example, visual search while logged out).
 - `fetchImage` only accepts the Source's own CDN hosts. Anything else throws `RefusedError`. Sizes are `thumb`, `medium`, `large` and `original`. The adapter maps each onto its CDN renditions and falls back to the nearest one.
+- `get` and `related` mark a `RefusedError` as `final` when the input is one of the Source's own pages that is not a ref (a board URL, a short link that leads nowhere). The server then reports that reason. A non-final refusal of an http(s) URL lets the server try the input as an image URL, which `fetchImage` accepts or refuses.
 - Pages carry an opaque `next` cursor. A caller passes it back as `cursor`. It is never parsed outside the adapter.
 
 ### Capabilities
@@ -96,7 +98,7 @@ A Capability is one of `search`, `related`, `collection`, `get`, `visualSearch`.
 | `CapabilityError` | The Source cannot do this right now |
 | `SourceError` | The Source answered with an error for one request. Has an optional HTTP-like `status` |
 | `NetworkError` | The host could not be reached at all (DNS, TCP, TLS, timeout, a stalled body) |
-| `RefusedError` | An input was refused for safety: a path outside the Library, an unknown CDN host, a bad cursor |
+| `RefusedError` | An input was refused for safety: a path outside the Library, an unknown CDN host, a bad cursor. `final: true` means the input is the Source's own page and must not be retried as an image URL |
 
 ## How a search flows
 
@@ -104,7 +106,7 @@ A Capability is one of `search`, `related`, `collection`, `get`, `visualSearch`.
 sequenceDiagram
   autonumber
   participant A as Agent
-  participant T as MCP tool search (planned)
+  participant T as MCP tool search (built)
   participant S as Source.search (built)
   participant R as Endpoint registry (built)
   participant X as Transport (built)
@@ -121,13 +123,13 @@ sequenceDiagram
   S-->>T: Page of Refs, next cursor
   T->>P: thumbnails, dhash, filters, dedupe, palette, rank
   P-->>T: kept Refs, dropped with reasons
-  T->>T: assign handles (#1, #2 ... planned)
+  T->>T: assign handles (#1, #2 ...)
   T->>P: renderSheet(tiles)
   P-->>T: one JPEG
   T-->>A: numbered Refs and the sheet
 ```
 
-Steps 1, 2 and the handle step are planned (M3b). Steps from `Source.search` to `extractRefs` run today. The pipeline functions exist and are tested. The code that chains them for a tool call is part of M3b.
+Every step is built. The `search` tool in `src/server/tools/read.ts` chains them. Search pages come from the disk cache for 24 hours, and thumbnails for 7 days, so a repeat query does not touch the network. At most 6 thumbnails are fetched at once.
 
 ## The pipeline
 
@@ -194,6 +196,6 @@ A runnable version of steps 4 to 7 is in [Getting started](./getting-started.md#
 
 **Why does the pipeline use thumbnails?** A 236 px thumbnail is enough for a dhash, a palette and a sheet cell. It keeps memory and time low.
 
-**Can a Source skip `related`?** Yes. Leave the method out. The tool will answer with a clear error for that Source.
+**Can a Source skip `related`?** Yes. Leave the method out. The tool answers with a clear error that names the Source and the Capability.
 
 **Where do I add a new Source?** In `src/sources/<id>/`. See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-source-adapter).
