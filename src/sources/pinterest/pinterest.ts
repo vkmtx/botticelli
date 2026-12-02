@@ -350,6 +350,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const wanted = (r: Ref) => media === 'any' || (media === 'video') === Boolean(r.video);
     const out: Ref[] = [];
     const seen = new Set<string>();
+    /** Keys of every distinct, non-promoted pin the walk has read, before the media filter. */
+    const distinct = new Set<string>();
     let chosen: Candidate | undefined;
 
     /** One page of refs, read again (fresh session when it has no bookmark) if it brought nothing new or ended too early. */
@@ -369,6 +371,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           reply = first.reply;
         }
         const { refs: all, raw } = extractRefs(reply.body);
+        // `all` is before the media filter and already has no ads, typed objects or repeats within the page
+        for (const r of all) distinct.add(r.key);
         const refs = all.filter(wanted).map((r) => (r.collection || !w.collection ? r : { ...r, collection: w.collection }));
         const fresh = refs.slice(skip).filter((r) => !seen.has(r.key)).length;
         const page = { refs, raw, next: reply.next, fresh };
@@ -377,24 +381,23 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
         const replay = skip < refs.length && fresh === 0;
         // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
-        // (the feed's own size is its raw count, not the refs left by a media filter)
+        // (the feed's size is the distinct, non-promoted pins read so far: not raw items, which count ads and
+        // replayed pages, and not the refs left by a media filter)
         const early =
           !w.opts.cursor &&
           !reply.next &&
           w.expected !== undefined &&
-          rawBefore + raw < EARLY_END_SHARE * w.expected &&
+          distinct.size < EARLY_END_SHARE * w.expected &&
           out.length + fresh < limit;
         if (!(replay || early) || round >= REREAD_WAITS.length) return best;
       }
     }
 
-    let rawBefore = 0; // items the pages already read in this walk carried
     let bm = start.bm;
     let skip = start.skip;
     let next: Cursor | undefined;
     for (let n = 0; n < MAX_PAGES; n++) {
       const page = await readPage(bm, skip);
-      rawBefore += page.raw;
 
       let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
       for (; i < page.refs.length && out.length < limit; i++) {

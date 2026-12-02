@@ -24,9 +24,10 @@ npm run typecheck && npm run lint && npm test
 | `npm run typecheck` | `tsc --noEmit` over `src`, `test` and config files |
 | `npm run lint` | Biome lint over the repo (lint only, no formatter) |
 | `npm test` | Offline suite (vitest). Never touches the network |
+| `npm run test:coverage` | The offline suite with a V8 coverage report in `coverage/` |
 | `npm run test:live` | Live canary against the real sources. Opt-in, by hand. Not run in CI |
 
-CI runs typecheck, lint, test and build on Node 22 and 24 for every pull request and every push to `dev` and `main`.
+CI runs typecheck, lint, test, build and `npm pack --dry-run` on Node 22, 22.19 (the minimum in `engines`) and 24 for every pull request and every push to `dev` and `main`. On Node 24 it also runs `npm run test:coverage` and uploads the report as an artifact; coverage is a report, not a gate. CodeQL scans the code on the same events.
 
 ## Branch model
 
@@ -196,8 +197,8 @@ A change that touches the Library, the cache, downloads or a credential also get
 - Versions follow [semver](https://semver.org/). Before v1 the minor number changes for features and the patch number for fixes. Breaking changes are allowed in 0.x and are written in the changelog.
 - Work lands on `dev` through pull requests. A release is a pull request from `dev` to `main`.
 - On the release pull request: move the `## [Unreleased]` entries of `CHANGELOG.md` under a new version heading with the date, and bump `version` in `package.json`.
-- After the merge, tag `main` as `vX.Y.Z`.
-- Publishing to npm is the last step. It is done by the maintainer, who confirms it first.
+- After the merge, tag `main` as `vX.Y.Z` and push the tag. The `release` workflow checks that the tag matches `package.json`, runs typecheck, test and build, packs the tarball and creates the GitHub release with the notes from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. It fails when that section is missing.
+- Releases ship on GitHub only. Publishing to npm, if it ever happens, is done by the maintainer, who confirms it first.
 
 ## Questions
 

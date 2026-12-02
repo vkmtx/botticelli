@@ -110,6 +110,48 @@ describe('paging', () => {
     expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(2);
   });
 
+  // distinct pins, not raw items: ads and typed objects do not make a truncated feed look whole
+  it('a truncated board feed padded with ads and typed objects is still re-read', async () => {
+    const real = (n: number) => Array.from({ length: n }, (_, i) => pin(String(i + 1)));
+    const ads = Array.from({ length: 5 }, (_, i) => pin(String(900 + i), { is_promoted: true }));
+    const f = fake({
+      BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 50 }))],
+      BoardFeedResource: [
+        json(rr([...real(40), ...ads, { type: 'story', id: 's1' }], '-end-')),
+        json(rr(real(50), '-end-')),
+      ],
+    });
+    vi.useFakeTimers();
+    const p = f.src.collection!('https://www.pinterest.com/u/b/', { limit: 100 });
+    await vi.runAllTimersAsync();
+    expect((await p).refs).toHaveLength(50);
+    expect(f.calls.filter((c) => c === 'BoardFeedResource')).toHaveLength(2);
+  });
+
+  it('a truncated board feed whose earlier pages replayed pins is still re-read', async () => {
+    const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => pin(String(a + i)));
+    const byBookmark: Record<string, Response[]> = {
+      '': [json(rr(range(1, 25), 'b1'))],
+      b1: [json(rr(range(1, 25), 'b2'))],
+      b2: [json(rr(range(26, 30), '-end-')), json(rr(range(26, 50), '-end-'))],
+    };
+    const used: Record<string, number> = {};
+    const transport: Transport = async (url) => {
+      if (resourceName(url) === 'BoardResource') return json(rr({ id: '555', name: 'B', pin_count: 50 }));
+      const bm = (JSON.parse(new URL(url).searchParams.get('data')!).options.bookmarks ?? [''])[0] as string;
+      const list = byBookmark[bm]!;
+      const r = list[Math.min(used[bm] ?? 0, list.length - 1)]!;
+      used[bm] = (used[bm] ?? 0) + 1;
+      return new Response(await r.clone().text(), { status: 200 });
+    };
+    const src = createPinterestSource({ transport, registryFile: tmpFile() });
+    vi.useFakeTimers();
+    const p = src.collection!('https://www.pinterest.com/u/b/', { limit: 100 });
+    await vi.runAllTimersAsync();
+    expect((await p).refs).toHaveLength(50);
+    expect(used.b2).toBe(2);
+  });
+
   it('the early -end- re-read does not happen on a call with a cursor', async () => {
     const f = fake({
       BoardResource: [json(rr({ id: '555', name: 'B', pin_count: 50 }))],
@@ -227,6 +269,15 @@ describe('extraction', () => {
     expect(r.title).toBe('t'.repeat(140));
     expect(r.description).toBe('d'.repeat(160));
     expect(r.altText).toBe('a'.repeat(200));
+  });
+
+  it('clip never cuts a surrogate pair', () => {
+    const r = one({ title: `${'t'.repeat(138)}😀${'x'.repeat(20)}` });
+    // 138 chars + an emoji (2 UTF-16 units) crosses the 139-char cut: the emoji goes whole or not at all
+    expect(r.title).toBe(`${'t'.repeat(138)}😀…`);
+    const r2 = one({ title: `${'t'.repeat(139)}😀${'x'.repeat(20)}` });
+    expect(r2.title).toBe(`${'t'.repeat(139)}…`);
+    expect(r2.title).not.toMatch(/[\ud800-\udfff]/);
   });
 
   it('altText falls back to seo_alt_text when alt_text is absent', () => {
