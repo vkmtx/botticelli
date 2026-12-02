@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { RefusedError } from '../../src/core/errors.js';
+import type { Ref } from '../../src/core/types.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
 
 const PIN_ID = '1128714725389331478';
@@ -67,7 +68,7 @@ describe('pinterest (live)', () => {
 
   it('a real pin.it short link resolves to a pin', async (ctx) => {
     const short = 'https://pin.it/4kKj2mN';
-    let ref;
+    let ref: Ref;
     try {
       ref = await pinterest.get!(short);
     } catch (err) {

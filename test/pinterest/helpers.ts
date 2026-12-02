@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// biome-ignore lint/suspicious/noExplicitAny: fixture JSON is untyped; callers pass it to typed parsers
 export const fixture = (name: string): any =>
   JSON.parse(fs.readFileSync(new URL(`../fixtures/pinterest/${name}`, import.meta.url), 'utf8'));
 

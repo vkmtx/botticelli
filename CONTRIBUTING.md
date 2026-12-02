@@ -4,7 +4,7 @@
 
 ## In one minute
 
-Branch from `dev` as `feat/…`, `fix/…` or `docs/…`. Write the test first and watch it fail. Make it pass. Run `npm run typecheck && npm test`. Update the docs and `CHANGELOG.md`. Open a pull request to `dev` with `Closes #N`. No live network in unit tests, no native dependencies, no secrets in the diff.
+Branch from `dev` as `feat/…`, `fix/…` or `docs/…`. Write the test first and watch it fail. Make it pass. Run `npm run typecheck && npm run lint && npm test`. Update the docs and `CHANGELOG.md`. Open a pull request to `dev` with `Closes #N`. No live network in unit tests, no native dependencies, no secrets in the diff.
 
 ## Setup
 
@@ -15,18 +15,19 @@ git clone https://github.com/vkmtx/botticelli.git
 cd botticelli
 git switch dev
 npm ci
-npm run typecheck && npm test
+npm run typecheck && npm run lint && npm test
 ```
 
 | Script | What it does |
 |---|---|
 | `npm run build` | Compile `src/` to `dist/` (`tsc -p tsconfig.build.json`) |
 | `npm run typecheck` | `tsc --noEmit` over `src`, `test` and config files |
+| `npm run lint` | Biome lint over the repo (lint only, no formatter) |
 | `npm test` | Offline suite (vitest). Never touches the network |
 | `npm run test:coverage` | The offline suite with a V8 coverage report in `coverage/` |
 | `npm run test:live` | Live canary against the real sources. Opt-in, by hand. Not run in CI |
 
-CI runs typecheck, test, build and `npm pack --dry-run` on Node 22, 22.19 (the minimum in `engines`) and 24 for every pull request and every push to `dev` and `main`. On Node 24 it also runs `npm run test:coverage` and uploads the report as an artifact; coverage is a report, not a gate. CodeQL scans the code on the same events.
+CI runs typecheck, lint, test, build and `npm pack --dry-run` on Node 22, 22.19 (the minimum in `engines`) and 24 for every pull request and every push to `dev` and `main`. On Node 24 it also runs `npm run test:coverage` and uploads the report as an artifact; coverage is a report, not a gate. CodeQL scans the code on the same events.
 
 ## Branch model
 
@@ -84,7 +85,7 @@ docs(library): explain sidecar fields
 A change is done when all of these are true:
 
 - [ ] Tests at the public seam cover the behaviour. They failed first.
-- [ ] `npm run typecheck` and `npm test` exit 0.
+- [ ] `npm run typecheck`, `npm run lint` and `npm test` exit 0.
 - [ ] The docs in `docs/` that describe the changed behaviour are updated. A built feature says `built (Mx)`. Planned work says `planned`.
 - [ ] `CHANGELOG.md` has an entry under `## [Unreleased]`.
 - [ ] A decision gets an ADR in `docs/adr/` (see below).
