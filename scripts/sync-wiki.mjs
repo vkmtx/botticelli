@@ -270,7 +270,7 @@ function render(root) {
 }
 
 /** Validate links, anchors, assets and pairs. Returns { errors, allowed, warnings }. */
-function validate(root, { pages, assets, links }, allowMissing) {
+function validate(root, { pages, links }, allowMissing) {
   const errors = [];
   const allowed = [];
   const warnings = [];
