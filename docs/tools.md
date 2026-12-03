@@ -2,218 +2,725 @@
 
 # Tools
 
-> **Status:** eight tools are built (M3b, #4): `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` and `palette`. `visual_search` (M5) and `health` (M4) are planned.
+> **Status:** eight tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 
-The server has eight tools today: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` and `palette`. Two more are planned: `visual_search` and `health`. The typical loop is `search` with a sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`.
+botticelli gives your agent eight tools, in three groups.
 
-The server talks MCP over stdio. This page is the reference for what each tool takes and gives back. The code is in `src/server/`. Install steps are in [Getting started](./getting-started.md#install-as-an-mcp-server).
+| Group | Tools | What they do |
+|---|---|---|
+| **Find** | `search`, `related`, `collection` | Get a numbered list of Refs, and optionally one contact Sheet |
+| **Inspect** | `look`, `get`, `palette` | Look closer at chosen Refs: bigger images, full details, colours |
+| **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
 
-## Handles
+The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
 
-A Handle is a short name for a Ref inside one MCP session. There are two forms:
+The server talks MCP over stdio. This page is the reference. The code is in `src/server/`. To install, see [Install](./install.md).
 
-- `#3`: the position in the last numbered result. Each `search`, `related` or `collection` call replaces the numbering, so `#3` can point at a different Ref after the next call.
-- `p:3f9a`: a stable handle. It does not change for the rest of the session. The `p` is the first letter of the source. The four hex digits come from the SHA-256 of the source, a NUL byte and the ref `key`. If two different Refs in one session would get the same handle, the second one gets a longer one (6 hex digits, then 8, and so on).
+![A contact Sheet from search: eleven numbered poster references](assets/examples/sheet.jpg)
 
-Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Tools that take a ref accept either one, or a URL or id. An unknown Handle is refused with a clear message, such as `#9 is not in the last result (it has 3 refs)`. Handles are not saved between sessions.
+This is the Sheet that `search` returned for `brutalist poster typography`. The number in each corner is the Handle.
 
 ## Overview
 
-| Tool | Purpose | Needs |
-|---|---|---|
-| `search` | Search one or more sources, filter, optionally render a sheet | `search` Capability |
-| `look` | Render a sheet or larger thumbnails of chosen refs | none |
-| `related` | "More like this" for a ref | `related` Capability |
-| `collection` | Refs of a Pinterest board or an Are.na channel | `collection` Capability |
-| `get` | Full detail of one ref | `get` Capability |
-| `save` | Download refs into a Board of the Library | none |
-| `moodboard` | Build the static HTML page of a Board | a saved Board |
-| `palette` | Palette per ref and for a set | none |
-| `visual_search` | Find refs that look like a local image (planned, M5) | `visualSearch` Capability (login) |
-| `health` | Check every Capability of every Source (planned, M4) | none |
+| Tool | Group | Purpose | Writes to disk? | Needs |
+|---|---|---|---|---|
+| [`search`](#search) | Find | Search, filter, rank and number Refs. Optional Sheet | No (cache only) | `search` Capability |
+| [`related`](#related) | Find | "More like this" for one pin | No (cache only) | `related` Capability |
+| [`collection`](#collection) | Find | The Refs of a Pinterest board | No (cache only) | `collection` Capability |
+| [`look`](#look) | Inspect | A Sheet of chosen Refs at a bigger size | No (cache only) | none |
+| [`get`](#get) | Inspect | Full details of one pin | No (cache only) | `get` Capability |
+| [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
+| [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
+| [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
 
-When a Source lacks a Capability, the tool answers with a clear error that names the Source and the Capability. It does not guess.
+"No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
 
-Every tool result is JSON text. A tool that draws a sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers.
+Every result is JSON text. A tool that draws a Sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers. The messages are listed in [Troubleshooting](./troubleshooting.md).
 
-## `search`
+## Handles
 
-Search, filter, number and optionally lay out a sheet.
+A Handle is a short name for a Ref inside one MCP session. There are two forms.
 
-| Param | Type | Notes |
-|---|---|---|
-| `query` | string | Required |
-| `sources` | string[] | Optional. Default is every Source with the `search` Capability |
-| `limit` | number | How many refs to return, 1 to 100. Default 24, or `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson) |
-| `cursor` | string | The `next` value from an earlier result of the same query, to get the next page |
-| `filters.minWidth` | number | Drop refs with a known width below this. A whole number above zero |
-| `filters.orientation` | `any` \| `portrait` \| `landscape` \| `square` | Square is a width/height ratio within 10% of 1 |
-| `filters.excludeLowRes` | boolean | Default `true` in the pipeline |
-| `filters.media` | `any` \| `image` \| `video` | Default `any` |
-| `filters.blockDomains` | string[] | Replaces the default list of shops and stock sites |
-| `sheet` | boolean | When set, also return one numbered contact sheet. Default `false` |
+- `#3` is the position in the last numbered result. Each `search`, `related` or `collection` call replaces the numbering, so `#3` can point at a different Ref after the next call.
+- `p:3f9a` is a stable Handle. It does not change for the rest of the session. The `p` is the first letter of the Source. The four hex digits come from the SHA-256 of the Source, a NUL byte and the Ref's `key`. If two different Refs in one session would get the same Handle, the second one gets a longer one (6 hex digits, then 8, up to 16).
 
-The filters are the options of `applyFilters` in `src/pipeline/filters.ts`. Filters you pass override the ones in the config file. Repost removal (dhash distance 6 or less) is on by default.
+Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Handles are not saved between sessions. The files in the Library are what persist.
 
-Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit the Source again. Refs are ranked. `next` is returned only when exactly one Source was searched.
+## What you can pass as a ref
 
-Example call:
+`look`, `save` and `palette` take a list of refs. `related` and `get` take one. Each ref can be any of these:
+
+| You pass | Example | Works in | Notes |
+|---|---|---|---|
+| A position Handle | `#3` | all | Must be in the last result, or the call is refused |
+| A stable Handle | `p:3f9a` | all | Must come from this session |
+| A numeric pin id | `1128714725389331478` | all | Looked up with `get` first |
+| A pin URL | `https://www.pinterest.com/pin/1128714725389331478/` | all | Any regional Pinterest domain. A slug before the id is fine |
+| A `pin.it` short link | `https://pin.it/…` | all | Followed by hand, https only, five requests at most |
+| A raw image URL on the Pinterest CDN | `https://i.pinimg.com/originals/…jpg` | `look`, `save`, `palette` | Becomes an image Ref. Not accepted by `related` or `get` |
+
+How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
+
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save` and `palette`. It does not work in `get` or `related`, because there is no pin to look up. Paste a pin URL for those. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+
+## Find
+
+### `search`
+
+Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `query` | string | required | Trimmed, at least 1 character |
+| `sources` | string[] | every Source with `search` | Today only `pinterest`. An unknown id is refused |
+| `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs to ask the Source for, and the most to return |
+| `cursor` | string | none | The `next` of an earlier result of the same query |
+| `filters.minWidth` | integer above 0 | none | Drop Refs with a known width below this |
+| `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Square is a width/height ratio within 10% of 1 |
+| `filters.excludeLowRes` | boolean | `true` | Drop Refs the Source marks low-res (under 500 px wide) |
+| `filters.media` | `any`, `image`, `video` | `any` | Also sent to the Source with the search |
+| `filters.blockDomains` | string[] | the built-in list of shops and stock sites | Replaces that list |
+| `sheet` | boolean | `false` | Also return one numbered contact Sheet |
+
+Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
+
+What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next, so you can get fewer than `limit` back. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped), removes Reposts, ranks the rest and keeps the first `limit`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
+
+The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched. Pass it as `cursor` to get the next page.
+
+Request (this one produced the Sheet above):
 
 ```json
 {
   "query": "brutalist poster typography",
-  "limit": 24,
-  "filters": { "minWidth": 600, "orientation": "portrait" },
+  "limit": 12,
+  "filters": {
+    "minWidth": 600,
+    "orientation": "portrait"
+  },
   "sheet": true
 }
 ```
 
-Result shape (illustrative):
+Result, trimmed to two Refs (`…` marks what was cut):
 
 ```json
 {
   "refs": [
     {
       "handle": "#1",
-      "stable": "p:3f9a",
+      "stable": "p:9dc1",
       "source": "pinterest",
-      "key": "1128714725389331478",
-      "imageUrl": "https://i.pinimg.com/originals/aa/bb/cc/hash.jpg",
-      "width": 1200,
-      "height": 1600,
-      "sourceDomain": "example.com",
-      "palette": ["#3a2a1c", "#efe3c8"]
+      "key": "954b3b786d8ea51f",
+      "imageUrl": "https://i.pinimg.com/originals/ce/4a/0a/ce4a0a8ac16fff21e670b82efec370ad.png",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Habitat 67 Brutalism, Habitat 67 Brutalism Moshe Safdie, Habitat 67 Brutalist, Ha…",
+      "altText": "an advertisement for habitat 67 with the text in black and white",
+      "width": 2000,
+      "height": 3000,
+      "dominantColor": "#666666",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "createdAt": "2026-11-13",
+      "dhash": "e86270b08da16773",
+      "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:e37c",
+      "source": "pinterest",
+      "key": "e296c264771c9e22",
+      "imageUrl": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
+      "title": "Brick by Brick",
+      "description": "This experimental poster blends brutalist textures and modern typography to promote a creative symposium on resilience in design. Featuring rugged stone blocks…",
+      "altText": "a black and white photo of stone wall with text that reads shattered, cracked & still standing",
+      "width": 2897,
+      "height": 4096,
+      "dominantColor": "#63645e",
+      "sourceLink": "https://www.behance.net/gallery/229732641/Poster-Expo-Vol-I",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "Typography",
+        "url": "https://www.pinterest.com/moonsight_agency/typography/"
+      },
+      "author": "moonsight_agency",
+      "createdAt": "2025-07-23",
+      "dhash": "6e6fc6363633e6e9",
+      "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
+    },
+    "…"
+  ],
+  "dropped": [
+    {
+      "key": "f0030eae04ce7425",
+      "reason": "blocked domain: payhip.com"
     }
   ],
-  "dropped": [{ "key": "…", "reason": "blocked domain: etsy.com" }],
-  "next": "<opaque cursor>"
+  "next": "eyJza2lwIjoxMn0"
 }
 ```
 
-With `sheet: true`, the one numbered JPEG follows the text as an image. It shows the first 36 refs. A Ref whose thumbnail could not be fetched is listed in `dropped` with a `thumbnail: …` reason. A Repost is listed as `repost of <key>`.
+`dropped` says why each Ref left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: <w> < <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of <key>`. The Sheet follows the text as an image.
 
-Each ref has the fields of `Ref` plus its two handles. Logged out, a Pinterest search gives refs with no real `id` (the anonymous `e1_…` ids cannot be looked up). See [Sources](./sources.md).
+A search whose filters remove every Ref returns `"refs": []` and the reasons in `dropped`. That is not an error. See [Troubleshooting](./troubleshooting.md#no-results-or-everything-filtered).
 
-## `look`
+**Errors**
 
-Show chosen refs side by side.
+| Message | Cause |
+|---|---|
+| `Unknown source "arena"` | `sources` names a Source that is not installed |
+| `` Not a cursor from this source. Pass `next` back unchanged. `` | `cursor` was edited, or came from somewhere else |
+| `MCP error -32602: Input validation error: Invalid arguments for tool search: Too big: expected number to be <=100 at limit` | A param is out of range (here `limit: 500`) |
+| `Pinterest search failed on every known endpoint: …` | Pinterest refused or changed. See [Resilience](./resilience.md) |
+| `Network error reaching www.pinterest.com: …` | No connection. See [Troubleshooting](./troubleshooting.md#network-errors) |
 
-| Param | Type | Notes |
-|---|---|---|
-| `refs` | string[] | 1 to 36 Handles (`"#3"`, `"p:3f9a"`) or URLs |
-| `size` | `thumb` \| `medium` \| `large` | Image size. Default `medium`. The cells are 236×314, 360×480 and 520×693 px |
+### `related`
+
+More Refs like one pin, in Pinterest's own order (no ranking). **Read-only.**
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin |
+| `limit` | integer 1 to 100 | `search.limit`, else 24 | |
+| `sheet` | boolean | `false` | Also return a numbered Sheet |
+
+Request. The Handle `p:7dd2` is the pin that `get` returned in the same session (see [`get`](#get)):
 
 ```json
-{ "refs": ["#3", "#7", "#12"], "size": "medium" }
+{
+  "ref": "p:7dd2",
+  "limit": 8
+}
 ```
 
-Result: one sheet image, with each cell labelled by the Handle you gave (or its stable handle, for a URL). The text part lists what was shown and what failed. `look` does not renumber the last result. A sheet holds at most 36 tiles. Thumbnails are cached for 7 days.
-
-## `related`
-
-| Param | Type | Notes |
-|---|---|---|
-| `ref` | string | A Handle, a pin URL, a `pin.it` link or a numeric pin id |
-| `limit` | number | 1 to 100. Same default as `search` |
-| `sheet` | boolean | Also return a numbered sheet |
+Result, trimmed:
 
 ```json
-{ "ref": "https://www.pinterest.com/pin/1128714725389331478/" }
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:55dd",
+      "source": "pinterest",
+      "key": "6c7a89e977537c41",
+      "imageUrl": "https://i.pinimg.com/originals/2c/6a/41/2c6a418a270b1c575163e82f2f8cb446.jpg",
+      "title": "Ui ux for the time management app",
+      "description": "It's an app to help people time manage + deep focus with pomodormo and different timer types, I am not sharing full flow yet, because I am testing it on real p…",
+      "altText": "two screens showing the same messages on their phones, one with an emoticive expression",
+      "width": 571,
+      "height": 793,
+      "dominantColor": "#cbd9f4",
+      "sourceLink": "https://www.behance.net/gallery/251596381/Screens-That-Feel-Effortless/?ui-ux-for-the-time-management-app",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "UI Layout Design Mobile App",
+        "url": "https://www.pinterest.com/interfacehub/ui-layout-design-mobile-app/"
+      },
+      "author": "interfacehub",
+      "saves": 1371,
+      "createdAt": "2026-06-30",
+      "dhash": "61541454552151b3",
+      "palette": ["#f2f6f8", "#508beb", "#97abce", "#3d71e3", "#0a1225"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:0a3b",
+      "source": "pinterest",
+      "key": "5d0cd160d0e56122",
+      "imageUrl": "https://i.pinimg.com/originals/2e/73/36/2e7336d7c39412f45182401a0307917c.png",
+      "altText": "two mobile phones with cartoon characters on the screen and an app for children's books",
+      "width": 1600,
+      "height": 1200,
+      "dominantColor": "#d9ac73",
+      "collection": {
+        "name": "手机UI",
+        "url": "https://www.pinterest.com/luke463450038/%E6%89%8B%E6%9C%BAui/"
+      },
+      "author": "luke463450038",
+      "saves": 2792,
+      "createdAt": "2025-11-17",
+      "dhash": "76747cdc79337131",
+      "palette": ["#bc8e67", "#f7f7f4", "#5d8290", "#60b26d", "#eb9b31"]
+    },
+    "…"
+  ],
+  "dropped": [
+    {
+      "key": "4b0ec42974b1124d",
+      "reason": "blocked domain: payhip.com"
+    }
+  ],
+  "next": "eyJza2lwIjo4fQ"
+}
 ```
 
-Result: a page of refs like `search`, numbered from `#1`, in the Source's own order (no ranking). Logged out, this is one hop: `RelatedPinFeedResource` works without login. Chaining "related" from search results needs a login, because logged-out search ids (`e1_…`) are refused. With a login (M5) the hops can chain.
+The Refs are numbered from `#1` and carry no pin id, so `related` is one hop: you cannot chain it from its own results. `related` has no `cursor` param. `next` is returned for information.
 
-## `collection`
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. A Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
 
-| Param | Type | Notes |
-|---|---|---|
-| `url` | string | A Pinterest board URL (`pinterest.com/<user>/<board>/`), or an Are.na channel (M6) |
-| `limit` | number | 1 to 100. Same default as `search` |
-| `sheet` | boolean | Also return a numbered sheet |
+### `collection`
 
-Result: the same JSON as `related`, plus a `collection` object (`name`, `url`, `description`, `count`, `owner` when known). The refs are numbered from `#1`, in the board's own order.
+The Refs inside a Pinterest board, given its URL. **Read-only.**
 
-## `get`
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
+| `limit` | integer 1 to 100 | `search.limit`, else 24 | |
+| `sheet` | boolean | `false` | Also return a numbered Sheet |
 
-| Param | Type | Notes |
-|---|---|---|
-| `ref` | string | A Handle, a pin URL or a numeric pin id |
-
-Result: the full `Ref` plus its `stable` handle, with the description up to 2000 characters. `get` does not renumber. An `e1_…` id is refused with an explanation.
-
-## `save`
-
-Download refs into the Library.
-
-| Param | Type | Notes |
-|---|---|---|
-| `refs` | string[] | 1 to 36 Handles or URLs |
-| `board` | string | Board name, 1 to 120 characters. It becomes a folder under the Library (`refs/` by default) |
+Request:
 
 ```json
-{ "refs": ["#2", "#5"], "board": "poster typography" }
+{
+  "url": "https://www.pinterest.com/candidasintbk/magazine-typography/",
+  "limit": 12,
+  "sheet": true
+}
+```
+
+Result, trimmed. It is the same shape as `related`, plus a `collection` object:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:4b90",
+      "source": "pinterest",
+      "key": "db588f9a73c418d0",
+      "imageUrl": "https://i.pinimg.com/originals/24/c0/67/24c067d1281d9d2fc3cba603b9dea348.png",
+      "title": "Minimal Gothic Fonts for Elegant Poster Designs and Branding🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Stylish Fonts For Titles, Best Lettering Fonts, Clean Sans Serif Typography, Font…",
+      "altText": "some type of font and numbers that are in different colors, sizes, and shapes",
+      "width": 1143,
+      "height": 2048,
+      "dominantColor": "#f0f1eb",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "saves": 1,
+      "dhash": "e8d0c8ac8ccccccc",
+      "palette": ["#f1f1ec", "#080806", "#4a4a47", "#9c9c98"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:cceb",
+      "source": "pinterest",
+      "key": "2cd81cc327734db2",
+      "imageUrl": "https://i.pinimg.com/originals/43/0b/aa/430baa23a363897346f89da5c749aef2.png",
+      "title": "Minimal Business Logo Ideas: Create Modern, Geometric Lines Fonts for Impact🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Gray Logo Aesthetic, Simplest Logos, Minimalist Saas Logo Design, Social Platform…",
+      "altText": "the logos for different brands are shown in black and white, including one that says less is more minimalist logo design",
+      "width": 1000,
+      "height": 1500,
+      "dominantColor": "#f9f9f9",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "saves": 1,
+      "dhash": "44dc70b60e92aaba",
+      "palette": ["#f9f9f8", "#c7c7c7", "#191818", "#7c7b79"]
+    },
+    "…"
+  ],
+  "dropped": [],
+  "collection": {
+    "url": "https://www.pinterest.com/candidasintbk/magazine-typography/",
+    "name": "Magazine Typography",
+    "count": 805,
+    "owner": "candidasintbk"
+  },
+  "next": "eyJza2lwIjoxMn0"
+}
+```
+
+`collection` holds `url` always, and `name`, `description`, `count` and `owner` when Pinterest gives them. The Refs come in the board's own order. `count` is what Pinterest says. The feed can serve fewer.
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `"hello" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input is not a board address |
+| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | The board does not exist, or is private |
+
+## Inspect
+
+### `look`
+
+Show chosen Refs side by side, at a bigger size than the search Sheet. It does not renumber. **Read-only.**
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
+| `size` | `thumb`, `medium`, `large` | `medium` | Cells are 236×314, 360×480 and 520×693 px |
+
+Request:
+
+```json
+{
+  "refs": ["#1", "#2", "#3"],
+  "size": "medium"
+}
 ```
 
 Result:
 
 ```json
 {
-  "board": "poster typography",
-  "saved": [{ "input": "#2", "stable": "p:3f9a", "path": "…/refs/poster-typography/01_….jpg", "sidecarPath": "….jpg.json", "bytes": 183422 }],
-  "failed": [{ "input": "#5", "error": "…" }]
+  "refs": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1"
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c"
+    },
+    {
+      "input": "#3",
+      "stable": "p:b1b6"
+    }
+  ],
+  "failed": []
 }
 ```
 
-One failed ref does not stop the rest. When every ref failed, the call comes back with `isError` set. The Sidecar of each saved ref carries its palette and dhash. A stable handle from earlier in the session still saves the original Ref, even after a newer search renumbered `#1`. Saving the same ref twice into a Board returns the existing file. See [Library and moodboards](./library-and-moodboards.md) for the layout and safety rules, which are built.
+![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-## `moodboard`
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days.
 
-| Param | Type | Notes |
-|---|---|---|
-| `board` | string | A Board that has saved refs |
+A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.com` URL:
 
-Result: `{ "path": "…/refs/<board>/moodboard.html", "refs": 3, "palette": ["#3a2a1c", …] }`. The page is static. It shows the refs, the combined palette and the credits, in the identity of [`docs/brand.md`](brand.md). A Board with no saved refs is an error. Running it again replaces only `moodboard.html`.
+```json
+{
+  "refs": [
+    {
+      "input": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
+      "stable": "p:15d4"
+    }
+  ],
+  "failed": []
+}
+```
 
-## `palette`
+**Errors**
 
-| Param | Type | Notes |
-|---|---|---|
-| `refs` | string[] | 1 to 36 Handles or URLs |
+| Message | Cause |
+|---|---|
+| `#99 is not in the last result (it has 11 refs)` | The number is past the last result |
+| `p:ffff is not a handle from this session` | The stable Handle was never seen in this session |
+| `https://example.com/a.jpg is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | A URL that is not on the Pinterest CDN |
+| `https://i.pinimg.com/originals/aa/bb/cc/doesnotexist.jpg answered HTTP 403` | The CDN has no such file |
 
-Result: `{ refs: [{ input, stable, palette }], set, failed }`. Up to 5 colours per ref and one palette (`set`) for all of them. The code behind it is `palette` and `mergePalettes` in `src/pipeline/palette.ts`.
+### `get`
 
-## `visual_search`
+Full details of one pin. It does not renumber. **Read-only.**
 
-> Ships only if the logged-in probe passes in M5 ([ADR 0004](./adr/0004-optional-login.md)). Otherwise the Capability stays `false` and the reason is documented.
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id |
 
-| Param | Type | Notes |
-|---|---|---|
-| `image` | string | A local file path |
+Request:
 
-Result: a page of refs that look like the image. Pinterest's visual search answers 401 when logged out (measured 2026-12-02), so this needs a [login](./login.md).
+```json
+{
+  "ref": "https://www.pinterest.com/pin/1128714725389331478/"
+}
+```
 
-## `health`
+Result:
 
-No parameters. Tests each Capability of each Source. A failure triggers the Hunter. The result says what was checked and what was recovered. Both parts are planned (M4, #5), and the tool is not registered yet. See [Resilience](./resilience.md#hunter-and-health-planned-m4).
+```json
+{
+  "stable": "p:7dd2",
+  "source": "pinterest",
+  "key": "1128714725389331478",
+  "imageUrl": "https://i.pinimg.com/originals/30/60/8b/30608b7df4499769fea5216ad87f1372.jpg",
+  "id": "1128714725389331478",
+  "pageUrl": "https://www.pinterest.com/pin/1128714725389331478/",
+  "title": "AI Learning App Onboarding Screens - Abdullah Zia",
+  "description": "31-Jan-2026 — Product Design, UI/UX, Web Design, Adobe Photoshop, Figma | Three smartphone screens displaying an educational app interface. The first screen welcomes users to EduMind and offers a \"Get Started\" button. App onboarding screens, Ux app design, Mobile app designs",
+  "width": 404,
+  "height": 316,
+  "lowRes": true,
+  "dominantColor": "#f5f1fd",
+  "sourceLink": "https://www.behance.net/gallery/251355231/The-Future-of-User-Experience/?ai-learning-app-onboarding-screens-abdullah-zia",
+  "sourceDomain": "behance.net",
+  "collection": {
+    "name": "Learning App UI Design",
+    "url": "https://www.pinterest.com/future_studiouiux/learning-app-ui-design/"
+  },
+  "author": "future_studiouiux",
+  "saves": 7,
+  "createdAt": "2026-08-09"
+}
+```
 
-## Worked example: a typical session
+The result is the whole Ref plus its `stable` Handle. `author` is the Pinterest account that pinned it, not always the person who made the image. `sourceLink` is the page the pin points to. Use both when you credit. The description can run to 2000 characters here (search results cut it at 160). `id` and `pageUrl` are present because this Ref came from a real pin. Use the `stable` Handle with `related`, `look`, `palette` or `save` for the rest of the session.
 
-> Illustrative. The calls are real. The refs and numbers will differ.
+**Errors**
 
-1. The agent calls `search` with `{"query": "editorial photography warm light", "limit": 30, "sheet": true}`. It gets 30 numbered refs and one contact sheet.
-2. It reads the sheet and sees that `#4`, `#9` and `#17` fit. It calls `look` with `{"refs": ["#4", "#9", "#17"], "size": "large"}` to inspect them closer.
-3. It calls `related` on `#9`. Logged out, this works only when `#9` has a real pin id. If `#9` came from a logged-out search, it has an anonymous id, and the agent gets a clear error instead.
-4. It calls `save` with `{"refs": ["#4", "#9", "#17"], "board": "warm light"}`. The Library now has `refs/warm-light/01_<key>.jpg` and a sidecar next to each.
-5. It calls `moodboard` with `{"board": "warm light"}`. It gets `refs/warm-light/moodboard.html`.
+| Message | Cause |
+|---|---|
+| `"hello" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address |
+| `https://www.pinterest.com/<user>/<board>/ is not a pin. Pass a numeric pin id, …` | A board or profile URL. Use `collection` for boards |
+| `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | An anonymous `e1_…` id or `/pin/e1_…/` URL |
+| `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | A pin id that does not exist |
+| `The short link https://pin.it/… did not lead to a pin` | A dead `pin.it` link |
+
+### `palette`
+
+The colours of each Ref, plus one merged palette for the whole set. **Read-only.**
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
+
+Request:
+
+```json
+{
+  "refs": ["#1", "#2"]
+}
+```
+
+Result:
+
+```json
+{
+  "refs": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c",
+      "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
+    }
+  ],
+  "set": ["#1e1d1e", "#5b5b5b", "#96968b", "#ebebeb", "#c0c0b2"],
+  "failed": []
+}
+```
+
+Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
+
+## Keep
+
+### `save`
+
+Download the original image of each ref into a Board of the Library, with a Sidecar next to it. **Writes to disk**, inside the Library only: `refs/<board>/` in the folder where the server started, or the folder in `library` of the config file.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
+| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light` |
+
+Request:
+
+```json
+{
+  "refs": ["#1", "#2", "#4"],
+  "board": "poster typography"
+}
+```
+
+Result, trimmed (paths shortened):
+
+```json
+{
+  "board": "poster typography",
+  "saved": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
+      "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
+      "bytes": 1896741
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c",
+      "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
+      "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
+      "bytes": 1935949
+    },
+    "…"
+  ],
+  "failed": []
+}
+```
+
+Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
+
+Saving a Ref that is already in the Board writes nothing and answers from the Library. Here is `#1` saved again:
+
+```json
+{
+  "board": "poster typography",
+  "saved": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
+      "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
+      "bytes": 1896741
+    }
+  ],
+  "failed": []
+}
+```
+
+The tool downloads the image of a Ref at its largest size, not a video file. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` is a symlink and `library` is not set |
+| `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
+| `#2 is not in the last result (it has 1 ref)` | In `failed`: the Handle is stale |
+| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited into something broken |
+
+### `moodboard`
+
+Build the static HTML page of a Board. **Writes to disk**: exactly one file, `<library>/<board>/moodboard.html`.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `board` | string | required | A Board that has saved Refs. Same name you gave `save` |
+
+Request:
+
+```json
+{
+  "board": "poster typography"
+}
+```
+
+Result:
+
+```json
+{
+  "path": "/home/you/project/refs/poster-typography/moodboard.html",
+  "refs": 3,
+  "palette": ["#e8eeea", "#1e1d1e", "#5b5b5b", "#96968b", "#fc719b"]
+}
+```
+
+The page is plain HTML and CSS, with no script. It shows the Refs, the combined palette and the credits, in the look of [Visual identity](./brand.md). Run it again after you save more, and it replaces the page. It never touches the images, the Sidecars or `index.json`. See [Library and moodboards](./library-and-moodboards.md#moodboards).
+
+![A Moodboard page for the poster typography Board](assets/examples/moodboard.jpg)
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `Board "nothing here" has no saved refs` | No Board by that name, or it is empty |
+| `<path> is a directory` | A folder sits where `moodboard.html` should go |
+| `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
+
+## Filters from the config file
+
+Set defaults once in `botticelli.config.json` and `search` uses them every time. This project config asks for wide portrait images and 6 Refs per page:
+
+```json
+{
+  "filters": { "minWidth": 1000, "orientation": "portrait", "media": "image" },
+  "search": { "limit": 6 }
+}
+```
+
+Then `search` with only a query (`{"query": "editorial photography warm light"}`) returns this, trimmed:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:42c0",
+      "source": "pinterest",
+      "key": "8e64248501c7412c",
+      "imageUrl": "https://i.pinimg.com/originals/32/d4/6f/32d46fc3fc0a27e255777fcd8bdb1f40.png",
+      "title": "The Scent of Light 03",
+      "description": "High resolution interior cinematic editorial photography of a minimalist sanctuary. Soft amber gold sunset light filtering through a large window, creating a w…",
+      "altText": "a woman sitting in a leather chair with her eyes closed, looking off to the side",
+      "width": 1792,
+      "height": 2688,
+      "dominantColor": "#583b28",
+      "sourceLink": "https://www.instagram.com/fromunilog_",
+      "sourceDomain": "instagram.com",
+      "collection": {
+        "name": "프롬프트",
+        "url": "https://www.pinterest.com/fromunilog/%ED%94%84%EB%A1%AC%ED%94%84%ED%8A%B8/"
+      },
+      "author": "fromunilog",
+      "createdAt": "2026-04-20",
+      "dhash": "2f6fefaf6f6f9a0e",
+      "palette": ["#322a20", "#52321f", "#d7ba86", "#c07937", "#854924"]
+    }
+  ],
+  "dropped": [
+    {
+      "key": "617382b5359d822e",
+      "reason": "min-width: 810 < 1000"
+    },
+    {
+      "key": "783fa290cd8d4f11",
+      "reason": "min-width: 612 < 1000"
+    },
+    {
+      "key": "6faa7f96a5679834",
+      "reason": "min-width: 928 < 1000"
+    },
+    "…"
+  ],
+  "next": "eyJza2lwIjo2fQ"
+}
+```
+
+Five of the six Refs the Source gave were narrower than 1000 px, so one is left. Pass `next` as `cursor` for the next six. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
+
+## Planned
+
+### `visual_search`
+
+> Ships only if the logged-in probe passes ([ADR 0004](./adr/0004-optional-login.md)). Otherwise it stays off and the reason is documented.
+
+Takes `image`, a local file path, and returns Refs that look like it. Pinterest's visual search answers 401 when logged out (measured 2026-12-02), so it needs a [login](./login.md). Not registered today.
+
+### `health`
+
+No params. It tests each Capability of each Source, and a failure starts the Hunter. Not registered today. See [Resilience](./resilience.md#hunter-and-health-planned-m4).
 
 ## Troubleshooting / FAQ
 
-**Why can I not call `related` on a search result?** Logged-out Pinterest search returns anonymous ids that cannot be looked up. This was measured on 2026-12-02. Use a real pin link, or log in (M5).
+More answers: [FAQ](./faq.md) and [Troubleshooting](./troubleshooting.md).
 
-**What happens when a source cannot do something?** The tool returns a clear error that names the source and the Capability. A `CapabilityError` carries the reason.
+**Why can I not call `related` on a search result?** Logged-out Pinterest search returns Refs with no pin id, so there is nothing to look up. This was measured on 2026-12-02. Paste a pin link, or log in (planned).
 
-**Are handles saved between sessions?** No. A Handle lives in one MCP session. The files in the Library are what persist.
+**What happens when a Source cannot do something?** The tool returns a clear error that names the Source and the Capability. A `CapabilityError` carries the reason.
 
-**Is `visual_search` guaranteed?** No. It ships only if the logged-in probe works in M5.
+**Are Handles saved between sessions?** No. A Handle lives in one MCP session. The files in the Library are what persist.
+
+**Is `visual_search` guaranteed?** No. It ships only if the logged-in probe works.
+
+**Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers. Pinterest also ends some feeds early. Pass `next` as `cursor` to get more.
