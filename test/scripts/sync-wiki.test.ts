@@ -341,6 +341,17 @@ describe('--check', () => {
     expect(r.errors.join('\n')).toContain('#missing-self');
   });
 
+  it('accepts an explicit <a id> or <a name> anchor', async () => {
+    const syncWiki = await load();
+    repo({
+      'docs/a.md': '[ok](./b.md#install-as-an-mcp-server) [ok2](./b.md#legacy) [bad](./b.md#absent)\n',
+      'docs/b.md': '# B\n\n<a id="install-as-an-mcp-server"></a>\n## Instalar\n\n<a name="legacy"></a>\n',
+    });
+    const r = syncWiki({ root, check: true });
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors.join('\n')).toContain('#absent');
+  });
+
   it('does not take a heading inside a code fence as an anchor', async () => {
     const syncWiki = await load();
     repo({

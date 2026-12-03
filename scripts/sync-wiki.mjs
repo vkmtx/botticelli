@@ -137,11 +137,13 @@ function mapProse(text, fn, inline = true) {
 /** GitHub heading slugs of a page, in order, with -1, -2 suffixes for repeats. */
 function headingSlugs(text) {
   const raw = [];
+  const explicit = []; // <a id="…"> / <a name="…">: GitHub keeps these as anchors verbatim
   mapProse(text, (prose) => {
     for (const line of prose.split('\n')) {
       const atx = /^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
       if (atx) raw.push(atx[1]);
       for (const h of line.matchAll(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/gi)) raw.push(h[1]);
+      for (const a of line.matchAll(/<a\s[^>]*?\b(?:id|name)="([^"]+)"/gi)) explicit.push(a[1]);
     }
     return prose;
   }, false);
@@ -160,6 +162,7 @@ function headingSlugs(text) {
     seen.set(base, n + 1);
     slugs.add(n ? `${base}-${n}` : base);
   }
+  for (const id of explicit) slugs.add(id);
   return slugs;
 }
 
