@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://github.com/vkmtx/botticelli/actions/workflows/ci.yml?query=branch%3Adev"><img src="https://github.com/vkmtx/botticelli/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"></a>
   <a href="https://github.com/vkmtx/botticelli/actions/workflows/codeql.yml?query=branch%3Adev"><img src="https://github.com/vkmtx/botticelli/actions/workflows/codeql.yml/badge.svg?branch=dev" alt="CodeQL"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/vkmtx/botticelli"><img src="https://api.scorecard.dev/projects/github.com/vkmtx/botticelli/badge" alt="OpenSSF Scorecard"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
   <a href="https://github.com/vkmtx/botticelli/releases"><img src="https://img.shields.io/github/v/release/vkmtx/botticelli?include_prereleases" alt="Latest release"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D22.19-339933" alt="Node.js >=22.19"></a>
