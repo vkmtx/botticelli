@@ -2,7 +2,7 @@
 
 # FAQ
 
-> **Status:** covers what is built up to M3b (#4). This page collects the questions from every guide in one place. Each answer links to the page that has the detail. The per-page FAQs stay where they are.
+> **Status:** built (M3b, #4). Covers what is built up to M3b. This page collects the questions from every guide in one place. Each answer links to the page that has the detail. The per-page FAQs stay where they are.
 
 ## In one minute
 

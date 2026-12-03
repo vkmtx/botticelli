@@ -2,7 +2,7 @@
 
 # Troubleshooting
 
-> **Status:** covers what is built up to M3b (#4). An index of every message a user can see from the server, the Pinterest source and the Library, taken from `src/server/`, `src/sources/pinterest/` and `src/library/` on 2026-12-02. Parts in `<angle brackets>` change from call to call.
+> **Status:** built (M3b, #4). Covers what is built up to M3b. An index of every message a user can see from the server, the Pinterest source and the Library, taken from `src/server/`, `src/sources/pinterest/` and `src/library/` on 2026-12-02. Parts in `<angle brackets>` change from call to call.
 
 ## In one minute
 

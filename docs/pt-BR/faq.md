@@ -2,7 +2,7 @@
 
 # FAQ
 
-> **Status:** cobre o que está pronto até o M3b (#4). Esta página reúne em um só lugar as perguntas de todos os guias. Cada resposta leva à página que tem o detalhe. As FAQs de cada página continuam onde estão.
+> **Status:** pronto (M3b, #4). Cobre o que está pronto até o M3b. Esta página reúne em um só lugar as perguntas de todos os guias. Cada resposta leva à página que tem o detalhe. As FAQs de cada página continuam onde estão.
 
 ## Em um minuto
 

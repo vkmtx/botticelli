@@ -2,7 +2,7 @@
 
 # Solução de problemas
 
-> **Status:** cobre o que está pronto até o M3b (#4). Um índice de todas as mensagens que um usuário pode ver vindas do servidor, da Source Pinterest e da Library, extraído de `src/server/`, `src/sources/pinterest/` e `src/library/` em 2026-12-02. As partes entre `<angle brackets>` mudam de chamada para chamada. As mensagens ficam em inglês, exatamente como aparecem, para você conseguir buscá-las.
+> **Status:** pronto (M3b, #4). Cobre o que está pronto até o M3b. Um índice de todas as mensagens que um usuário pode ver vindas do servidor, da Source Pinterest e da Library, extraído de `src/server/`, `src/sources/pinterest/` e `src/library/` em 2026-12-02. As partes entre `<angle brackets>` mudam de chamada para chamada. As mensagens ficam em inglês, exatamente como aparecem, para você conseguir buscá-las.
 
 ## Em um minuto
 
