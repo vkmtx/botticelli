@@ -70,6 +70,7 @@ Scopes:
 |---|---|
 | `core` | `src/core/`: `Ref` and the other shared types, errors |
 | `pinterest` | `src/sources/pinterest/` |
+| `arena` | `src/sources/arena/` (planned, M6) |
 | `pipeline` | `src/pipeline/` |
 | `library` | `src/library/` |
 | `cache` | `src/cache/` |
@@ -83,7 +84,7 @@ Scopes:
 
 Pull request titles are linted by the `pr-title` workflow against these types and scopes: a scope is required, and the subject starts in lower case and has no full stop. The merge is a squash and uses the pull request title as the commit message, so the title is the commit.
 
-A new source adapter uses its id as scope (for example `arena`). Add it here in the same pull request.
+A new source adapter uses its id as scope (for example `arena`). Add the scope to the table above and to `.github/workflows/pr-title.yml` in a pull request that lands before the adapter's, because `pr-title` runs from the base branch and would reject the adapter's own pull request.
 
 Examples:
 
@@ -211,7 +212,14 @@ A change that touches the Library, the cache, downloads or a credential also get
 - Work lands on `dev` through pull requests. A release is a pull request from `dev` to `main`.
 - On the release pull request: move the `## [Unreleased]` entries of `CHANGELOG.md` under a new version heading with the date, and bump `version` in `package.json`.
 - After the merge, tag `main` as `vX.Y.Z` and push the tag. The `release` workflow checks that the tag matches `package.json`, runs typecheck, test and build, packs the tarball and creates the GitHub release with the notes from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. It fails when that section is missing.
-- The release also attaches an SBOM (`botticelli.cdx.json`, CycloneDX) and a signed build provenance attestation for the tarball. Verify the download with `gh attestation verify botticelli-0.1.0.tgz -R vkmtx/botticelli`.
+- The release also attaches an SBOM (`botticelli.cdx.json`, CycloneDX) and a signed build provenance attestation for the tarball. Attestations exist from the first release after this change (v0.1.0 has none). Verify a download (replace `X.Y.Z`) with:
+
+  ```sh
+  # build provenance
+  gh attestation verify botticelli-X.Y.Z.tgz -R vkmtx/botticelli
+  # SBOM
+  gh attestation verify botticelli-X.Y.Z.tgz -R vkmtx/botticelli --predicate-type https://cyclonedx.org/bom
+  ```
 - Releases ship on GitHub only. Publishing to npm, if it ever happens, is done by the maintainer, who confirms it first.
 
 ## Questions
