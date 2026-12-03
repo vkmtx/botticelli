@@ -1,0 +1,33 @@
+# State of the project, for agents
+
+> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-03.
+
+Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; a tradeoff recorded there is by design), `CONTRIBUTING.md` (rules), `docs/architecture.md`.
+
+## Where things are
+
+| What | State |
+|---|---|
+| Release | v0.1.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
+| MCP server | 8 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`. `visual_search` and `health` are not registered |
+| Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
+| Milestones | M0–M3b and M9 done. M8 docs in progress (#9). Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
+| Open bugs | #29 Windows test failures (one is a security property: dangling symlink on a Sidecar name), #30 `related`/`collection` return `next` without taking `cursor` |
+
+## How work flows
+
+- Branch from `dev` (`feat/`, `fix/`, `docs/`, `ci/`). PR into `dev`. `main` only takes release PRs from `dev` with a merge commit; a `vX.Y.Z` tag on `main` runs `release.yml`. See [Releasing](../releasing.md).
+- PR titles are linted (Conventional Commits with a scope, list in CONTRIBUTING and `.github/workflows/pr-title.yml`). Squash merges use the PR title.
+- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional; Windows fails on #29), `deps`, `docs`, CodeQL.
+- Before a PR: `npm run lint && npm run typecheck && npm test`. After changing `src/server/**` or the Pinterest adapter, also run `npm run build && node scripts/e2e.mjs` (live Pinterest) and `node scripts/smoke.mjs <bin>`.
+
+## Things that are easy to get wrong
+
+- **The server stays Source-agnostic** (ADR 0001). A Source marks a refusal `final` (`RefusedError`, `{ final: true }`) when the input is its own page that is not a ref; the server never carries a host list.
+- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config may point anywhere (the user's choice). Saves never overwrite.
+- **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" until login (M5).
+- **Install from the release:** download the tarball first. npm 12 refuses `npm install -g <url>` by default (`allow-remote=none`).
+- **The wiki is generated.** Edit `docs/`, then `npm run wiki:check` and `npm run wiki:sync -- <clone of botticelli.wiki.git>`. Never edit the wiki by hand. Home comes from `docs/README.md`; Portuguese pages live in `docs/pt-BR/`.
+- **Roadmap chart** is rendered: edit `scripts/roadmap/milestones.json`, then `python3 scripts/roadmap/render.py --font <Cinzel.ttf>` (ImageMagick 7).
+- **No scheduled automations** unless the owner asks: CodeQL and Scorecard run on push/PR only; the live canary (`npm run test:live`) is manual.
+- **Brand:** no credits to AI tools or third parties anywhere; the identity rules are in [Brand](../brand.md).
