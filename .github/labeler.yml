@@ -24,7 +24,8 @@ risk:sensitive:
       - any-glob-to-any-file:
           - src/library/**
           - src/cache/**
-          - src/sources/*/transport.ts
-          - src/sources/*/session.ts
+          - src/sources/**
           - src/server/config.ts
           - .github/workflows/**
+          - package.json
+          - package-lock.json

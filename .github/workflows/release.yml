@@ -5,13 +5,12 @@ on:
 permissions:
   contents: read
 jobs:
-  release:
+  # Builds and tests with read-only access. Nothing here can write to the repository or sign.
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -30,17 +29,8 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm pack
-      - name: Generate the SBOM (CycloneDX)
-        run: npm sbom --sbom-format cyclonedx > botticelli.cdx.json
-      - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: botticelli-*.tgz
-      - name: Attest the SBOM
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
-        with:
-          subject-path: botticelli-*.tgz
-          sbom-path: botticelli.cdx.json
+      - name: Generate the SBOM (CycloneDX, production dependencies only)
+        run: npm sbom --omit=dev --sbom-format cyclonedx > botticelli.cdx.json
       - name: Extract release notes from CHANGELOG.md
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -53,7 +43,42 @@ jobs:
             echo "No CHANGELOG.md section for $version" >&2
             exit 1
           fi
+      - name: Upload the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            botticelli-*.tgz
+            botticelli.cdx.json
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs and publishes. It has write access but no checkout and no npm, so no repository
+  # or dependency code runs here.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: botticelli-*.tgz
+      - name: Attest the SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: botticelli-*.tgz
+          sbom-path: botticelli.cdx.json
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --title "botticelli $GITHUB_REF_NAME" --notes-file notes.md botticelli-*.tgz botticelli.cdx.json
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "botticelli $GITHUB_REF_NAME" --notes-file notes.md botticelli-*.tgz botticelli.cdx.json
