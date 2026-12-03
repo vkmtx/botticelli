@@ -20,7 +20,7 @@ Example: a Pinterest pin becomes `{ source: "pinterest", key: "11287147253893314
 
 A place Refs come from: Pinterest, Are.na (planned). One adapter per Source in `src/sources/<id>/`.
 
-Example: `createPinterestSource()` returns the Pinterest Source.
+Example: `createPinterestSource()` returns the Pinterest Source. To add one, see [Writing a Source](./writing-a-source.md).
 
 ### Capability (built)
 
