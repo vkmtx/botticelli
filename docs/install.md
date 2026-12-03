@@ -208,7 +208,7 @@ Then remove the `botticelli` entry from your client's settings (`claude mcp remo
 
 ## Troubleshooting / FAQ
 
-**`npm error code EALLOWREMOTE`.** You passed a tarball URL to npm 12. Download the file first and install the local file. See [Troubleshooting](./troubleshooting.md#npm-ealloweremote).
+**`npm error code EALLOWREMOTE`.** You passed a tarball URL to npm 12. Download the file first and install the local file. See [Troubleshooting](./troubleshooting.md#npm-eallowremote).
 
 **`curl` on Windows fails or hangs.** Use `Invoke-WebRequest` as shown above. See [Troubleshooting](./troubleshooting.md#windows-curl).
 
