@@ -154,6 +154,8 @@ function headingSlugs(text) {
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/<[^>]+>/g, '')
       .replace(/[`*~]/g, '')
+      // `_` is emphasis only at a word edge; inside a word (visual_search) it stays
+      .replace(/(^|[^\p{L}\p{N}])_+|_+(?=[^\p{L}\p{N}]|$)/gu, '$1')
       .trim()
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\p{M} _-]/gu, '')
@@ -162,7 +164,7 @@ function headingSlugs(text) {
     seen.set(base, n + 1);
     slugs.add(n ? `${base}-${n}` : base);
   }
-  for (const id of explicit) slugs.add(id);
+  for (const id of explicit) slugs.add(id.toLowerCase()); // links are matched case-insensitively
   return slugs;
 }
 

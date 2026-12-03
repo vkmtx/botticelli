@@ -352,6 +352,27 @@ describe('--check', () => {
     expect(r.errors.join('\n')).toContain('#absent');
   });
 
+  it('matches an explicit <a id> with capitals the way it is written', async () => {
+    const syncWiki = await load();
+    repo({
+      'docs/a.md': '[ok](./b.md#Setup-Step) [ok2](#Local-Id)\n\n<a id="Local-Id"></a>\n',
+      'docs/b.md': '# B\n\n<a id="Setup-Step"></a>\n',
+    });
+    const r = syncWiki({ root, check: true });
+    expect(r.errors).toEqual([]);
+  });
+
+  it('drops underscore emphasis from a heading slug but keeps snake_case', async () => {
+    const syncWiki = await load();
+    repo({
+      'docs/a.md':
+        '[ok](./b.md#use-emphasis-here) [ok2](./b.md#visual_search) [ok3](./b.md#use-visual_search-now)\n',
+      'docs/b.md': '# B\n\n## Use _emphasis_ here\n\n## `visual_search`\n\n## Use visual_search now\n',
+    });
+    const r = syncWiki({ root, check: true });
+    expect(r.errors).toEqual([]);
+  });
+
   it('does not take a heading inside a code fence as an anchor', async () => {
     const syncWiki = await load();
     repo({
