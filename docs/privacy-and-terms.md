@@ -27,7 +27,7 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 ## Request rate
 
 - There is no background crawler. Requests happen when you or your agent call a tool or a function.
-- One call reads at most 12 result pages. Defaults ask for 20 refs (25 for a board).
+- One call reads at most 12 result pages. The MCP tools ask for 24 refs unless the call or `search.limit` says otherwise ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)). The Pinterest adapter, called from code, asks for 20 (25 for a board).
 - 429 and 5xx answers are retried twice with a 1 s and a 2 s wait.
 - There is no global rate limiter in the code today. A measurement on 2026-12-02 ran 30 logged-out searches in a row and 10 in parallel with no block. That is not a guarantee. Keep it modest.
 

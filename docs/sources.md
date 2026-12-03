@@ -10,6 +10,32 @@ Pinterest works today without a login: search, related (one hop), boards and pin
 
 A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login.
 
+## Capability matrix
+
+What each method of the `Source` interface is, whether an adapter must have it, what the Pinterest adapter reports today, and which MCP tool uses it. The code is in `src/sources/types.ts` and `src/sources/pinterest/pinterest.ts`.
+
+| Method | Capability | Required | Pinterest today | Used by |
+|---|---|---|---|---|
+| `search` | `search` | yes | `true` | `search` |
+| `related` | `related` | no | `true` (one hop, real pin ids only) | `related` |
+| `collection` | `collection` | no | `true` (public boards) | `collection` |
+| `get` | `get` | no | `true` (real pin ids only) | `get`, and `look`, `save` and `palette` to resolve a URL or id |
+| `visualSearch` | `visualSearch` | no | `false`. The method does not exist on the object | no tool yet (`visual_search` is planned, M5) |
+| `fetchImage` | none | yes | always available. `*.pinimg.com` only | every tool that shows or saves an image |
+
+`fetchVideo` is an extra method of the Pinterest source only. It is not part of `Source`.
+
+## Where the defaults come from
+
+Two layers set how many refs a call returns, and they are not the same number.
+
+| Layer | `search` | `related` | `collection` | Set in |
+|---|---|---|---|---|
+| The Pinterest adapter, when you call it from code without `limit` | 20 | 20 | 25 | `DEFAULT_LIMIT` in `src/sources/pinterest/pinterest.ts` |
+| The MCP tools, when the tool call has no `limit` | 24 | 24 | 24 | `search.limit` in [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), default 24 |
+
+The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 never apply through the server. They apply to a script that calls `createPinterestSource()` directly. An explicit `limit` wins in both layers. The tools accept 1 to 100.
+
 ## Capabilities
 
 | Capability | Pinterest, logged out | Pinterest, logged in | Are.na |
@@ -52,7 +78,7 @@ The adapter follows a short link by hand, one hop at a time: `pin.it`, then Pint
 
 A cursor that does not come from this source is refused. A call with a cursor only tries the first endpoint Candidate, because a bookmark belongs to the resource that issued it ([Resilience](./resilience.md#failover-rules)).
 
-One call reads at most 12 pages. The default `limit` is 20 for `search` and `related`, and 25 for `collection`. Ads (promoted pins) are dropped.
+One call reads at most 12 pages. When the adapter is called from code without a `limit`, the default is 20 for `search` and `related`, and 25 for `collection`. The MCP tools use `search.limit` instead ([Where the defaults come from](#where-the-defaults-come-from)). Ads (promoted pins) are dropped.
 
 ### Image sizes
 
@@ -102,7 +128,7 @@ A client for the Are.na v3 API with a token: search, channels (the `collection` 
 
 ## Adding a Source
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-source-adapter).
+See [Writing a Source](./writing-a-source.md) for the step-by-step guide, and [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-source-adapter) for the rules of a pull request.
 
 ## Worked example: reading capabilities
 

@@ -52,7 +52,7 @@ flowchart LR
 
 The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
 
-Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the six read-only tools, `tools/library.ts` has `save` and `moodboard`, and `index.ts` is the stdio entry. The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
+Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the six read-only tools, `tools/library.ts` has `save` and `moodboard`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
 
 ## The `Source` interface
 
@@ -179,7 +179,7 @@ Details and the exact rules are in [Resilience](./resilience.md).
 A logged-out search for `brutalist poster typography` returns a pin object. Here is what happens to it.
 
 1. `extractRefs` finds the object because it has an `id` and an `images` entry on `i.pinimg.com`. It drops promoted pins and keeps the rest.
-2. `normalizePin` makes a `Ref`: `source: "pinterest"`, `imageUrl` from the largest image, `lowRes` if it is under 500 px wide, `sourceDomain` from the pin's `domain`. The id is anonymous (`e1_…`), so `key` is a hash of the image URL and `id` is absent.
+2. `toRef` in `src/sources/pinterest/extract.ts` makes a `Ref`: `source: "pinterest"`, `imageUrl` from the largest image, `lowRes` if it is under 500 px wide, `sourceDomain` from the pin's `domain`. The id is anonymous (`e1_…`), so `key` is a hash of the image URL and `id` is absent.
 3. `applyFilters` checks the domain against the blocked list, then media, low-res, width and orientation. A pin whose `sourceDomain` is `etsy.com` is dropped with the reason `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` downloads a 236 px rendition. `decode` turns it into pixels.
 5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a Repost and is dropped, with a pointer to the ref it copies.
@@ -198,4 +198,4 @@ A runnable version of steps 4 to 7 is in [Getting started](./getting-started.md#
 
 **Can a Source skip `related`?** Yes. Leave the method out. The tool answers with a clear error that names the Source and the Capability.
 
-**Where do I add a new Source?** In `src/sources/<id>/`. See [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-source-adapter).
+**Where do I add a new Source?** In `src/sources/<id>/`. See [Writing a Source](./writing-a-source.md) and [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-source-adapter).
