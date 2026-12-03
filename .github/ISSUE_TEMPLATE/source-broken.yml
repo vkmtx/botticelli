@@ -1,7 +1,7 @@
 name: Source broken
 description: A source (Pinterest, Are.na) stopped answering or returns wrong results
 title: "[source broken] "
-labels: [source-broken]
+labels: ["type:source-broken"]
 body:
   - type: markdown
     attributes:

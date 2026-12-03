@@ -1,0 +1,31 @@
+area:core:
+  - changed-files:
+      - any-glob-to-any-file: src/core/**
+area:pinterest:
+  - changed-files:
+      - any-glob-to-any-file: src/sources/pinterest/**
+area:pipeline:
+  - changed-files:
+      - any-glob-to-any-file: src/pipeline/**
+area:library:
+  - changed-files:
+      - any-glob-to-any-file: [src/library/**, src/cache/**]
+area:server:
+  - changed-files:
+      - any-glob-to-any-file: src/server/**
+area:docs:
+  - changed-files:
+      - any-glob-to-any-file: ['docs/**', '*.md']
+area:brand:
+  - changed-files:
+      - any-glob-to-any-file: [docs/assets/**, docs/brand.md]
+risk:sensitive:
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/library/**
+          - src/cache/**
+          - src/sources/**
+          - src/server/config.ts
+          - .github/workflows/**
+          - package.json
+          - package-lock.json

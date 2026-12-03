@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Changed
+
+- CI adds a packed-tarball MCP smoke on Linux, macOS and Windows, tests on macOS and Windows, dependency review, and a docs job (offline link check, actionlint, wiki-sync dry run).
+- Actions are pinned to commit SHAs and every job has a timeout.
+- Releases attach a CycloneDX SBOM, with build-provenance and SBOM attestations.
+- Dependabot version updates (npm weekly, actions monthly), PR-title lint, a path labeler and OpenSSF Scorecard.
+- `.gitattributes` keeps LF line endings.
+
 ### Not yet built
 
 - The Hunter and `health` (M4, #5).
