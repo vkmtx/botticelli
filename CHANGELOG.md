@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- Docs: Install (Claude Code, Claude Desktop, Cursor, VS Code, Codex CLI, Windsurf), Recipes, FAQ, Troubleshooting (every user-facing error), Writing a Source, Decisions (ADR index) and Releasing. Tools now shows real captured requests and results, a real contact sheet and a real Moodboard.
+- Portuguese versions of the user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) in `docs/pt-BR/`.
+- Wiki sync: Portuguese pages with a language switch, ADR, Support and Context pages, images copied into the wiki, and `npm run wiki:check` for broken links and anchors.
+
+### Changed
+
+- CI adds a packed-tarball MCP smoke on Linux, macOS and Windows, tests on macOS and Windows, dependency review, and a docs job (offline link check, actionlint, wiki-sync dry run).
+- Actions are pinned to commit SHAs and every job has a timeout.
+- Releases attach a CycloneDX SBOM, with build-provenance and SBOM attestations.
+- Dependabot version updates (npm weekly, actions monthly), PR-title lint, a path labeler and OpenSSF Scorecard.
+- `.gitattributes` keeps LF line endings.
+
 ### Not yet built
 
 - The Hunter and `health` (M4, #5).

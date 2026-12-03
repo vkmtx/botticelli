@@ -1,33 +1,47 @@
-<p align="center"><img src="assets/brand/mark-transparent.png" width="72" alt="botticelli"></p>
+<p align="center"><img src="assets/brand/emblem.jpg" width="420" alt="botticelli emblem: a scallop shell whose ribs are picture strips"></p>
 
-# Documentation
+<h1 align="center">botticelli</h1>
 
-> **Status:** built for M0 to M3b, planned for the rest. Each page says which parts exist.
+<p align="center"><em>Ex multis pulcherrima</em>: out of many, the most beautiful.</p>
 
-## In one minute
+botticelli is a visual reference engine for AI agents, delivered as an MCP server. An agent searches Pinterest (Are.na is next), drops the noise (template shops, low-res thumbnails, reposts), sees the survivors on one numbered contact sheet, saves the picks with their origin and palette, and builds a moodboard.
 
-botticelli is an MCP server that gives AI agents a visual reference engine. It lets an AI agent dig through visual references, throw away the noise, look at what is left on one numbered picture, and save the good ones with where they came from. Today the MCP server works, with eight tools. You install it from a clone. The hunter and the `health` tool are the next milestone. Start with [Getting started](./getting-started.md) if you want to run something, or [Architecture](./architecture.md) if you want to see how the parts fit.
+## v0.1.0 is out
 
-| Guide | What it covers |
-|---|---|
-| [Getting started](./getting-started.md) | Requirements, build and test, install as an MCP server |
-| [Architecture](./architecture.md) | Modules, the `Source` interface, how a search flows, resilience layers |
-| [Tools](./tools.md) | The MCP tools: parameters, example calls, results |
-| [Sources](./sources.md) | What each source can do, logged out and logged in |
-| [Library and moodboards](./library-and-moodboards.md) | Saved refs on disk, sidecars, path safety, the cache, moodboards |
-| [Resilience](./resilience.md) | Endpoint registry, failover rules, shape-based extraction, hunter and health |
-| [Login](./login.md) | The optional Pinterest session (planned) |
-| [Configuration](./configuration.md) | Every environment variable and the project config file |
-| [Privacy and terms](./privacy-and-terms.md) | What is sent where, Pinterest's terms, reference use |
-| [Glossary](./glossary.md) | Every domain term, with an example |
-| [Roadmap](./roadmap.md) | Milestones M0 to M9, their issues and status |
-| [Visual identity](./brand.md) | The mark, palette, type and plates |
+Three lines install it. You need Node 22.19 or newer.
 
-Other places to read:
+```sh
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
+npm install -g ./botticelli-0.1.0.tgz
+claude mcp add -s project botticelli -- botticelli
+```
 
-- [CONTEXT.md](../CONTEXT.md): the domain terms used in every page.
-- [Decisions (ADRs)](./adr/0001-source-adapters.md): why things are the way they are.
-- [CONTRIBUTING.md](../CONTRIBUTING.md): how to work on the code.
-- [SECURITY.md](../SECURITY.md) and [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md).
-- [CHANGELOG.md](../CHANGELOG.md).
-- [Wiki](https://github.com/vkmtx/botticelli/wiki).
+The full steps, Windows included, are in [Install](./install.md). The npm package is not published yet.
+
+> **Status:** the Pinterest adapter, the pipeline, the library and the MCP server (eight tools) work and are tested. The hunter and the `health` tool are the next milestone. See the [Roadmap](./roadmap.md).
+
+<p align="center"><img src="assets/examples/sheet.jpg" width="760" alt="A contact sheet: search results as numbered thumbnails in one grid"></p>
+
+<p align="center"><sub>A real contact sheet. The agent looks at this one image, then picks by number.</sub></p>
+
+## Start here, by role
+
+| You are… | Start with | Then |
+|---|---|---|
+| **Using it** | [Install](./install.md), then [Getting started](./getting-started.md) | [Tools](./tools.md), [Recipes](./recipes.md), [FAQ](./faq.md), [Troubleshooting](./troubleshooting.md) |
+| **Understanding it** | [Sources](./sources.md) and [Library and moodboards](./library-and-moodboards.md) | [Configuration](./configuration.md), [Login](./login.md), [Resilience](./resilience.md), [Privacy and terms](./privacy-and-terms.md), [Glossary](./glossary.md) |
+| **Contributing** | [Architecture](./architecture.md) and [Contributing](../CONTRIBUTING.md) | [Writing a Source](./writing-a-source.md), [Decisions](./decisions.md), [Releasing](./releasing.md) |
+
+Also: [Roadmap](./roadmap.md), [Changelog](../CHANGELOG.md), [Security](../SECURITY.md), [Support](../SUPPORT.md), [Visual identity](./brand.md), [Code of conduct](../CODE_OF_CONDUCT.md) and the domain terms in [CONTEXT](../CONTEXT.md). The reasons behind big choices are in [Decisions](./decisions.md).
+
+<p align="center"><img src="assets/plates/roadmap.jpg" width="760" alt="Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band"></p>
+
+<!-- repo-only:start -->
+## How this page is used
+
+This file is the single source of the wiki home: `npm run wiki:sync` publishes it as the `Home` page, so edit it here and never in the wiki. The wiki sidebar and footer live in [`docs/wiki/`](./wiki/).
+
+- `npm run wiki:sync -- <path to a clone of botticelli.wiki.git>` mirrors `docs/` into the wiki clone. Pages in `docs/pt-BR/` become `<Page>-pt-BR`, ADRs become `ADR-NNNN-<Slug>`, images in `docs/assets/` are copied into the wiki's `assets/`.
+- `npm run wiki:check` writes nothing. It checks that every link reaches a page and every `#anchor` a heading, and it warns about English user pages with no Portuguese pair. Add `-- --allow-missing` while pages are still being written.
+- Text between `repo-only` comment markers (this section) is left out of the wiki.
+<!-- repo-only:end -->

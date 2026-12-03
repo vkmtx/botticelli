@@ -1,0 +1,3 @@
+# docs/wiki/_Sidebar.md links wiki page names (Home, Tools-pt-BR), not repo files;
+# npm run wiki:check validates them against the generated wiki.
+/docs/wiki/[A-Za-z][A-Za-z0-9-]*$

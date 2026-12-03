@@ -8,7 +8,7 @@
 
 ## In one minute
 
-botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The server has eight tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come login, Are.na and the first release.
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The server has eight tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come login, Are.na and the npm package. v0.1.0 is already on GitHub.
 
 ## Reading the chart
 
@@ -20,7 +20,7 @@ The chart above is the roadmap. Each medallion on the gold band is a milestone, 
 
 The dotted trail toward the sun is what comes after v1. M8 (documentation) and M9 (visual identity) run alongside every milestone, so they are not stations on the band.
 
-The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone changes status, edit that file and run `python3 scripts/roadmap/render.py --font <path to Cinzel.ttf>` (needs ImageMagick 7).
+The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone changes status, edit that file and run `python3 scripts/roadmap/render.py --font <path to Cinzel.ttf>` (needs ImageMagick 7). The steps are in [Releasing](./releasing.md#9-redraw-the-roadmap-chart).
 
 ## Milestones
 
@@ -34,8 +34,8 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | next | Headless-browser endpoint discovery and the `health` check |
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
-| **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | README in English and Portuguese, `npm publish botticelli`, per-project install |
-| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. Portuguese versions of the guides still to come |
+| **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | `npm publish botticelli` and per-project install. v0.1.0 is already on GitHub as a tarball ([Releasing](./releasing.md)) |
+| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. The user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) are in Portuguese. Sources, Login, Library and moodboards, Resilience, Privacy and terms, and the contributor pages are still English only, so M8 stays in progress |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | done | Mark, banner, social preview, palette, plates, moodboard theme |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
 

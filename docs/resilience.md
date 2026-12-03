@@ -87,7 +87,7 @@ Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 
 
 - Promoted pins (ads) are dropped.
 - Typed objects that are not pins (stories, boards, users) are skipped, and their inner pins are not results.
-- The best image is the first of `orig`, `736x`, `564x`, `474x`, `236x`.
+- The best image is the first of `orig`, `736x`, `564x`, `474x`, `236x`. With none of those, it takes the widest rendition that has a usable URL.
 - The extractor also returns `raw`, the count of items on the page, even those skipped. Paging stops on `raw`, not on how many Refs survived, so a page made only of ads does not look like the end of the feed.
 - Videos: it prefers a 720p MP4 and derives a single-file rendition from an HLS URL when it can.
 - Long hashtag walls in descriptions are cut to the prose plus the first five tags.
@@ -138,4 +138,4 @@ The planned acceptance test for M4: point the registry at a dead endpoint, run `
 
 **Why did `related` use the second Candidate?** The first failed, and the second answered. That is failover.
 
-**`Network error reaching www.pinterest.com (if pinterest.com is blocked on your network, set BOTTICELLI_PROXY)`.** The host is blocked or down. Failover does not apply. Use a proxy.
+**`Network error reaching www.pinterest.com: <reason> (if pinterest.com is blocked on your network, set BOTTICELLI_PROXY)`.** The host is blocked or down. Failover does not apply. Use a proxy.

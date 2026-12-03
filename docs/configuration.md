@@ -16,7 +16,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | none | Used when `BOTTICELLI_PROXY` is empty, in this order | `src/sources/pinterest/transport.ts:14` |
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Zero or a non-number falls back to the default. A negative value is not rejected today, so set a positive one | `src/sources/pinterest/transport.ts:18` (default at line 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
-| `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:44` |
+| `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
 
 An empty value counts as unset for all of them. `~` is the home directory of the user running the process.
 
@@ -55,7 +55,7 @@ The server looks for `botticelli.config.json` in the folder it starts in (its wo
 | `filters.excludeLowRes` | boolean | `true` | Drop refs the Source marks low-res |
 | `filters.media` | `any`, `image`, `video` | `any` | Keep one kind of media. It is also sent to the Source with the search |
 | `filters.blockDomains` | string[] | the built-in list of shops and stock sites | Replaces that list |
-| `search.limit` | whole number, 1 to 100 | `24` | How many refs `search`, `related` and `collection` return when the call has no `limit` |
+| `search.limit` | whole number, 1 to 100 | `24` | How many refs `search`, `related` and `collection` return when the call has no `limit`. The Pinterest adapter's own defaults (20, and 25 for a board) apply only when you call it from code ([Sources](./sources.md#where-the-defaults-come-from)) |
 
 These are defaults. Filters passed in a `search` call override the file. See [Tools](./tools.md#search).
 

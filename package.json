@@ -31,7 +31,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage --testTimeout=30000",
     "test:live": "vitest run --config vitest.live.config.ts",
-    "wiki:sync": "node scripts/sync-wiki.mjs"
+    "wiki:sync": "node scripts/sync-wiki.mjs",
+    "wiki:check": "node scripts/sync-wiki.mjs --check"
   },
   "repository": {
     "type": "git",
