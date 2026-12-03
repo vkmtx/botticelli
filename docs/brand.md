@@ -2,7 +2,7 @@
 
 # Visual identity
 
-> **Status:** in progress (M9, #10). The mark, wordmark, banner, palette and plates are built; the moodboard theme is built (M3b).
+> **Status:** done (M9, #10). The mark, wordmark, banner, social preview, palette, plates and the moodboard theme (M3b) are built. New pieces follow the rules on this page.
 
 Renaissance star charts with Greek myth for the hero art, and hand-coloured scientific plates in the spirit of 17th–19th-century copperplate engravings: geological cross-sections, celestial charts and naturalist specimen plates. Aged paper, Latin inscriptions in Roman capitals. All artwork is original, made for this project and typeset by hand.
 
