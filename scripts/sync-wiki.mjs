@@ -150,9 +150,13 @@ function headingSlugs(text) {
   const seen = new Map();
   const slugs = new Set();
   for (const r of raw) {
-    const base = r
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
+    // strip tags until none is left (a single pass can leave `<<a>a>` behind)
+    let untagged = r.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+    for (let prev = ''; prev !== untagged; ) {
+      prev = untagged;
+      untagged = untagged.replace(/<[^>]+>/g, '');
+    }
+    const base = untagged
       .replace(/[`*~]/g, '')
       // `_` is emphasis only at a word edge; inside a word (visual_search) it stays
       .replace(/(^|[^\p{L}\p{N}])_+|_+(?=[^\p{L}\p{N}]|$)/gu, '$1')
