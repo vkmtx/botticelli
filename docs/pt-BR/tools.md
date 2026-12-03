@@ -1,0 +1,726 @@
+<p align="center"><img src="../assets/brand/mark-transparent.png" width="72" alt="botticelli"></p>
+
+# Ferramentas
+
+> **Status:** pronto (M3b, #4). As oito ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+
+## Em um minuto
+
+O botticelli dá ao seu agente oito ferramentas, em três grupos.
+
+| Grupo | Ferramentas | O que fazem |
+|---|---|---|
+| **Find** (encontrar) | `search`, `related`, `collection` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
+| **Inspect** (inspecionar) | `look`, `get`, `palette` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores |
+| **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
+
+O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
+
+O servidor fala MCP por stdio. Esta página é a referência. O código está em `src/server/`. Para instalar, veja [Instalação](./install.md).
+
+![Uma Sheet de contatos vinda de search: onze referências de pôster numeradas](../assets/examples/sheet.jpg)
+
+Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O número em cada canto é o Handle.
+
+## Visão geral
+
+| Ferramenta | Grupo | Para que serve | Escreve em disco? | Precisa de |
+|---|---|---|---|---|
+| [`search`](#search) | Find | Busca, filtra, ranqueia e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
+| [`related`](#related) | Find | "Mais como este" para um pin | Não (só cache) | Capability `related` |
+| [`collection`](#collection) | Find | As Refs de um board do Pinterest | Não (só cache) | Capability `collection` |
+| [`look`](#look) | Inspect | Uma Sheet das Refs escolhidas em tamanho maior | Não (só cache) | nada |
+| [`get`](#get) | Inspect | Detalhes completos de um pin | Não (só cache) | Capability `get` |
+| [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
+| [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
+| [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
+
+"Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](../library-and-moodboards.md#the-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+
+Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
+
+## Handles
+
+Um Handle é um nome curto para uma Ref dentro de uma sessão MCP. Existem duas formas.
+
+- `#3` é a posição no último resultado numerado. Cada chamada de `search`, `related` ou `collection` substitui a numeração, então `#3` pode apontar para outra Ref depois da próxima chamada.
+- `p:3f9a` é um Handle estável. Ele não muda pelo resto da sessão. O `p` é a primeira letra da Source (a origem das Refs, hoje o Pinterest). Os quatro dígitos hexadecimais vêm do SHA-256 da Source, um byte NUL e a `key` da Ref. Se duas Refs diferentes na mesma sessão receberem o mesmo Handle, a segunda ganha um mais longo (6 dígitos hex, depois 8, até 16).
+
+Toda Ref em um resultado traz os dois: `handle` (`#3`) e `stable` (`p:3f9a`). Os Handles não são guardados entre sessões. O que persiste são os arquivos da Library.
+
+## O que você pode passar como ref
+
+`look`, `save` e `palette` recebem uma lista de refs. `related` e `get` recebem uma. Cada ref pode ser qualquer um destes:
+
+| Você passa | Exemplo | Funciona em | Notas |
+|---|---|---|---|
+| Um Handle de posição | `#3` | todas | Precisa estar no último resultado, senão a chamada é recusada |
+| Um Handle estável | `p:3f9a` | todas | Precisa ser desta sessão |
+| Um id numérico de pin | `1128714725389331478` | todas | Consultado primeiro com `get` |
+| Uma URL de pin | `https://www.pinterest.com/pin/1128714725389331478/` | todas | Qualquer domínio regional do Pinterest. Um slug antes do id é aceito |
+| Um link curto `pin.it` | `https://pin.it/…` | todas | Seguido à mão, só https, no máximo cinco requisições |
+| Uma URL de imagem direta na CDN do Pinterest | `https://i.pinimg.com/originals/…jpg` | `look`, `save`, `palette` | Vira uma Ref de imagem. Não é aceita por `related` nem `get` |
+
+Como uma string que não é um Handle é lida: o servidor consulta primeiro o `get` do Pinterest. Se o `get` disser "isto não é um pin" e a string for uma URL http(s), ela vira uma Ref de imagem. Aí o passo de download decide: só URLs `https` em `*.pinimg.com` são baixadas. Qualquer outro host é recusado com `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` Uma URL de board nunca vira imagem: ela é recusada como `… is not a pin`.
+
+As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save` e `palette`. Não funciona em `get` nem `related`, porque não há um pin para consultar. Cole uma URL de pin nesses casos. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
+
+## Find (encontrar)
+
+### `search`
+
+Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Com `sheet: true` também devolve uma contact Sheet. **Somente leitura** (escreve no cache, não no seu projeto).
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `query` | string | obrigatório | Sem espaços nas pontas, pelo menos 1 caractere |
+| `sources` | string[] | toda Source com `search` | Hoje só `pinterest`. Um id desconhecido é recusado |
+| `limit` | inteiro de 1 a 100 | `search.limit` do [`botticelli.config.json`](../configuration.md#project-config-file-botticelliconfigjson), senão 24 | Quantas Refs pedir à Source, e o máximo a devolver |
+| `cursor` | string | nenhum | O `next` de um resultado anterior da mesma busca |
+| `filters.minWidth` | inteiro maior que 0 | nenhum | Descarta Refs com largura conhecida abaixo disto |
+| `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Quadrado é uma razão largura/altura a até 10% de 1 |
+| `filters.excludeLowRes` | booleano | `true` | Descarta Refs que a Source marca como baixa resolução (menos de 500 px de largura) |
+| `filters.media` | `any`, `image`, `video` | `any` | Também enviado à Source junto com a busca |
+| `filters.blockDomains` | string[] | a lista embutida de lojas e sites de banco de imagens | Substitui essa lista |
+| `sheet` | booleano | `false` | Devolve também uma contact Sheet numerada |
+
+Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você passa vence, chave por chave, a mesma chave no arquivo de configuração.
+
+O que acontece, em ordem: a Source devolve uma página com até `limit` Refs. Os filtros rodam em seguida, então você pode receber menos que `limit`. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada), remove Reposts, ranqueia o resto e mantém as primeiras `limit`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e `media` não vai ao Pinterest de novo.
+
+A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada. Passe-o como `cursor` para receber a próxima página.
+
+Requisição (esta produziu a Sheet acima):
+
+```json
+{
+  "query": "brutalist poster typography",
+  "limit": 12,
+  "filters": {
+    "minWidth": 600,
+    "orientation": "portrait"
+  },
+  "sheet": true
+}
+```
+
+Resultado, cortado para duas Refs (`…` marca o que foi cortado):
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:9dc1",
+      "source": "pinterest",
+      "key": "954b3b786d8ea51f",
+      "imageUrl": "https://i.pinimg.com/originals/ce/4a/0a/ce4a0a8ac16fff21e670b82efec370ad.png",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Habitat 67 Brutalism, Habitat 67 Brutalism Moshe Safdie, Habitat 67 Brutalist, Ha…",
+      "altText": "an advertisement for habitat 67 with the text in black and white",
+      "width": 2000,
+      "height": 3000,
+      "dominantColor": "#666666",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "createdAt": "2026-11-13",
+      "dhash": "e86270b08da16773",
+      "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:e37c",
+      "source": "pinterest",
+      "key": "e296c264771c9e22",
+      "imageUrl": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
+      "title": "Brick by Brick",
+      "description": "This experimental poster blends brutalist textures and modern typography to promote a creative symposium on resilience in design. Featuring rugged stone blocks…",
+      "altText": "a black and white photo of stone wall with text that reads shattered, cracked & still standing",
+      "width": 2897,
+      "height": 4096,
+      "dominantColor": "#63645e",
+      "sourceLink": "https://www.behance.net/gallery/229732641/Poster-Expo-Vol-I",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "Typography",
+        "url": "https://www.pinterest.com/moonsight_agency/typography/"
+      },
+      "author": "moonsight_agency",
+      "createdAt": "2025-07-23",
+      "dhash": "6e6fc6363633e6e9",
+      "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
+    },
+    "…"
+  ],
+  "dropped": [
+    {
+      "key": "f0030eae04ce7425",
+      "reason": "blocked domain: payhip.com"
+    }
+  ],
+  "next": "eyJza2lwIjoxMn0"
+}
+```
+
+O `dropped` diz por que cada Ref saiu. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: <w> < <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` e `repost of <key>`. A Sheet vem depois do texto, como imagem.
+
+Uma busca cujos filtros removem todas as Refs devolve `"refs": []` e os motivos em `dropped`. Isso não é um erro. Veja [Solução de problemas](./troubleshooting.md#nenhum-resultado-ou-tudo-filtrado).
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `Unknown source "arena"` | `sources` cita uma Source que não está instalada |
+| `` Not a cursor from this source. Pass `next` back unchanged. `` | O `cursor` foi editado, ou veio de outro lugar |
+| `MCP error -32602: Input validation error: Invalid arguments for tool search: Too big: expected number to be <=100 at limit` | Um parâmetro está fora do intervalo (aqui `limit: 500`) |
+| `Pinterest search failed on every known endpoint: …` | O Pinterest recusou ou mudou. Veja [Resiliência](../resilience.md) |
+| `Network error reaching www.pinterest.com: …` | Sem conexão. Veja [Solução de problemas](./troubleshooting.md#erros-de-rede) |
+
+### `related`
+
+Mais Refs parecidas com um pin, na ordem do próprio Pinterest (sem ranking). **Somente leitura.**
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin. Precisa ser um pin de verdade |
+| `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
+| `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
+
+Requisição. O Handle `p:7dd2` é o pin que o `get` devolveu na mesma sessão (veja [`get`](#get)):
+
+```json
+{
+  "ref": "p:7dd2",
+  "limit": 8
+}
+```
+
+Resultado, cortado:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:55dd",
+      "source": "pinterest",
+      "key": "6c7a89e977537c41",
+      "imageUrl": "https://i.pinimg.com/originals/2c/6a/41/2c6a418a270b1c575163e82f2f8cb446.jpg",
+      "title": "Ui ux for the time management app",
+      "description": "It's an app to help people time manage + deep focus with pomodormo and different timer types, I am not sharing full flow yet, because I am testing it on real p…",
+      "altText": "two screens showing the same messages on their phones, one with an emoticive expression",
+      "width": 571,
+      "height": 793,
+      "dominantColor": "#cbd9f4",
+      "sourceLink": "https://www.behance.net/gallery/251596381/Screens-That-Feel-Effortless/?ui-ux-for-the-time-management-app",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "UI Layout Design Mobile App",
+        "url": "https://www.pinterest.com/interfacehub/ui-layout-design-mobile-app/"
+      },
+      "author": "interfacehub",
+      "saves": 1371,
+      "createdAt": "2026-06-30",
+      "dhash": "61541454552151b3",
+      "palette": ["#f2f6f8", "#508beb", "#97abce", "#3d71e3", "#0a1225"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:0a3b",
+      "source": "pinterest",
+      "key": "5d0cd160d0e56122",
+      "imageUrl": "https://i.pinimg.com/originals/2e/73/36/2e7336d7c39412f45182401a0307917c.png",
+      "altText": "two mobile phones with cartoon characters on the screen and an app for children's books",
+      "width": 1600,
+      "height": 1200,
+      "dominantColor": "#d9ac73",
+      "collection": {
+        "name": "手机UI",
+        "url": "https://www.pinterest.com/luke463450038/%E6%89%8B%E6%9C%BAui/"
+      },
+      "author": "luke463450038",
+      "saves": 2792,
+      "createdAt": "2025-11-17",
+      "dhash": "76747cdc79337131",
+      "palette": ["#bc8e67", "#f7f7f4", "#5d8290", "#60b26d", "#eb9b31"]
+    },
+    "…"
+  ],
+  "dropped": [
+    {
+      "key": "4b0ec42974b1124d",
+      "reason": "blocked domain: payhip.com"
+    }
+  ],
+  "next": "eyJza2lwIjo4fQ"
+}
+```
+
+As Refs são numeradas a partir de `#1` e não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. O `related` não tem o parâmetro `cursor`. O `next` é devolvido só a título de informação.
+
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Um Handle vindo de um resultado de busca dá `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+
+### `collection`
+
+As Refs dentro de um board do Pinterest, a partir da URL dele. **Somente leitura.**
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `url` | string | obrigatório | `https://www.pinterest.com/<user>/<board>/` ou `<user>/<board>`. Só boards públicos |
+| `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
+| `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
+
+Requisição:
+
+```json
+{
+  "url": "https://www.pinterest.com/candidasintbk/magazine-typography/",
+  "limit": 12,
+  "sheet": true
+}
+```
+
+Resultado, cortado. Tem o mesmo formato do `related`, mais um objeto `collection`:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:4b90",
+      "source": "pinterest",
+      "key": "db588f9a73c418d0",
+      "imageUrl": "https://i.pinimg.com/originals/24/c0/67/24c067d1281d9d2fc3cba603b9dea348.png",
+      "title": "Minimal Gothic Fonts for Elegant Poster Designs and Branding🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Stylish Fonts For Titles, Best Lettering Fonts, Clean Sans Serif Typography, Font…",
+      "altText": "some type of font and numbers that are in different colors, sizes, and shapes",
+      "width": 1143,
+      "height": 2048,
+      "dominantColor": "#f0f1eb",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "saves": 1,
+      "dhash": "e8d0c8ac8ccccccc",
+      "palette": ["#f1f1ec", "#080806", "#4a4a47", "#9c9c98"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:cceb",
+      "source": "pinterest",
+      "key": "2cd81cc327734db2",
+      "imageUrl": "https://i.pinimg.com/originals/43/0b/aa/430baa23a363897346f89da5c749aef2.png",
+      "title": "Minimal Business Logo Ideas: Create Modern, Geometric Lines Fonts for Impact🔺",
+      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Gray Logo Aesthetic, Simplest Logos, Minimalist Saas Logo Design, Social Platform…",
+      "altText": "the logos for different brands are shown in black and white, including one that says less is more minimalist logo design",
+      "width": 1000,
+      "height": 1500,
+      "dominantColor": "#f9f9f9",
+      "sourceLink": "https://trimrly.com/tajqH",
+      "sourceDomain": "trimrly.com",
+      "collection": {
+        "name": "Magazine Typography",
+        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
+      },
+      "author": "candidasintbk",
+      "saves": 1,
+      "dhash": "44dc70b60e92aaba",
+      "palette": ["#f9f9f8", "#c7c7c7", "#191818", "#7c7b79"]
+    },
+    "…"
+  ],
+  "dropped": [],
+  "collection": {
+    "url": "https://www.pinterest.com/candidasintbk/magazine-typography/",
+    "name": "Magazine Typography",
+    "count": 805,
+    "owner": "candidasintbk"
+  },
+  "next": "eyJza2lwIjoxMn0"
+}
+```
+
+O `collection` sempre traz `url`, e `name`, `description`, `count` e `owner` quando o Pinterest fornece. As Refs vêm na ordem do próprio board. O `count` é o que o Pinterest diz. O feed pode entregar menos.
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `"hello" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada não é um endereço de board |
+| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe, ou é privado |
+
+## Inspect (inspecionar)
+
+### `look`
+
+Mostra as Refs escolhidas lado a lado, em tamanho maior que o da Sheet da busca. Não renumera. **Somente leitura.**
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
+| `size` | `thumb`, `medium`, `large` | `medium` | As células têm 236×314, 360×480 e 520×693 px |
+
+Requisição:
+
+```json
+{
+  "refs": ["#1", "#2", "#3"],
+  "size": "medium"
+}
+```
+
+Resultado:
+
+```json
+{
+  "refs": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1"
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c"
+    },
+    {
+      "input": "#3",
+      "stable": "p:b1b6"
+    }
+  ],
+  "failed": []
+}
+```
+
+![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
+
+Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias.
+
+Uma imagem direta da CDN também funciona. Este é um `look` com `size: "thumb"` de uma URL `i.pinimg.com`:
+
+```json
+{
+  "refs": [
+    {
+      "input": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
+      "stable": "p:15d4"
+    }
+  ],
+  "failed": []
+}
+```
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `#99 is not in the last result (it has 11 refs)` | O número passa do último resultado |
+| `p:ffff is not a handle from this session` | O Handle estável nunca apareceu nesta sessão |
+| `https://example.com/a.jpg is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | Uma URL que não está na CDN do Pinterest |
+| `https://i.pinimg.com/originals/aa/bb/cc/doesnotexist.jpg answered HTTP 403` | A CDN não tem esse arquivo |
+
+### `get`
+
+Detalhes completos de um pin. Não renumera. **Somente leitura.**
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin |
+
+Requisição:
+
+```json
+{
+  "ref": "https://www.pinterest.com/pin/1128714725389331478/"
+}
+```
+
+Resultado:
+
+```json
+{
+  "stable": "p:7dd2",
+  "source": "pinterest",
+  "key": "1128714725389331478",
+  "imageUrl": "https://i.pinimg.com/originals/30/60/8b/30608b7df4499769fea5216ad87f1372.jpg",
+  "id": "1128714725389331478",
+  "pageUrl": "https://www.pinterest.com/pin/1128714725389331478/",
+  "title": "AI Learning App Onboarding Screens - Abdullah Zia",
+  "description": "31-Jan-2026 — Product Design, UI/UX, Web Design, Adobe Photoshop, Figma | Three smartphone screens displaying an educational app interface. The first screen welcomes users to EduMind and offers a \"Get Started\" button. App onboarding screens, Ux app design, Mobile app designs",
+  "width": 404,
+  "height": 316,
+  "lowRes": true,
+  "dominantColor": "#f5f1fd",
+  "sourceLink": "https://www.behance.net/gallery/251355231/The-Future-of-User-Experience/?ai-learning-app-onboarding-screens-abdullah-zia",
+  "sourceDomain": "behance.net",
+  "collection": {
+    "name": "Learning App UI Design",
+    "url": "https://www.pinterest.com/future_studiouiux/learning-app-ui-design/"
+  },
+  "author": "future_studiouiux",
+  "saves": 7,
+  "createdAt": "2026-08-09"
+}
+```
+
+O resultado é a Ref inteira mais o Handle `stable` dela. O `author` é a conta do Pinterest que fixou o pin, nem sempre a pessoa que fez a imagem. O `sourceLink` é a página para a qual o pin aponta. Use os dois ao dar crédito. A descrição pode chegar a 2000 caracteres aqui (os resultados de busca cortam em 160). `id` e `pageUrl` estão presentes porque esta Ref veio de um pin de verdade. Use o Handle `stable` com `related`, `look`, `palette` ou `save` pelo resto da sessão.
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `"hello" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin |
+| `https://www.pinterest.com/<user>/<board>/ is not a pin. Pass a numeric pin id, …` | Uma URL de board ou de perfil. Use `collection` para boards |
+| `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id anônimo `e1_…` ou uma URL `/pin/e1_…/` |
+| `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | Um id de pin que não existe |
+| `The short link https://pin.it/… did not lead to a pin` | Um link `pin.it` morto |
+
+### `palette`
+
+As cores de cada Ref, mais uma paleta combinada para o conjunto todo. **Somente leitura.**
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
+
+Requisição:
+
+```json
+{
+  "refs": ["#1", "#2"]
+}
+```
+
+Resultado:
+
+```json
+{
+  "refs": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c",
+      "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
+    }
+  ],
+  "set": ["#1e1d1e", "#5b5b5b", "#96968b", "#ebebeb", "#c0c0b2"],
+  "failed": []
+}
+```
+
+Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
+
+## Keep (guardar)
+
+### `save`
+
+Baixa a imagem original de cada ref para um Board da Library, com um Sidecar (um `.json` com a origem da imagem) ao lado. **Escreve em disco**, só dentro da Library: `refs/<board>/` na pasta em que o servidor iniciou, ou a pasta em `library` do arquivo de configuração.
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
+| `board` | string | obrigatório | De 1 a 120 caracteres. Vira o nome de uma pasta (um slug). `warm light` vira `warm-light` |
+
+Requisição:
+
+```json
+{
+  "refs": ["#1", "#2", "#4"],
+  "board": "poster typography"
+}
+```
+
+Resultado, cortado (caminhos encurtados):
+
+```json
+{
+  "board": "poster typography",
+  "saved": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
+      "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
+      "bytes": 1896741
+    },
+    {
+      "input": "#2",
+      "stable": "p:e37c",
+      "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
+      "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
+      "bytes": 1935949
+    },
+    "…"
+  ],
+  "failed": []
+}
+```
+
+Cada Ref salva ganha uma imagem `NN_<key>.<ext>` e um Sidecar `NN_<key>.<ext>.json` com origem, paleta e dhash. Uma ref que falha não interrompe as outras: ela vai para `failed` com o motivo. Quando todas as refs falham, a chamada volta com `isError` marcado. Um Handle estável de antes na sessão salva a Ref que ele nomeou, mesmo depois que uma busca mais nova renumerou o `#1`.
+
+Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library. Aqui está o `#1` salvo de novo:
+
+```json
+{
+  "board": "poster typography",
+  "saved": [
+    {
+      "input": "#1",
+      "stable": "p:9dc1",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
+      "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
+      "bytes": 1896741
+    }
+  ],
+  "failed": []
+}
+```
+
+A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](../library-and-moodboards.md).
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` é um symlink e `library` não está definido |
+| `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
+| `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
+| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
+
+### `moodboard`
+
+Monta a página HTML estática de um Board. **Escreve em disco**: exatamente um arquivo, `<library>/<board>/moodboard.html`.
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `board` | string | obrigatório | Um Board que tenha Refs salvas. O mesmo nome que você deu ao `save` |
+
+Requisição:
+
+```json
+{
+  "board": "poster typography"
+}
+```
+
+Resultado:
+
+```json
+{
+  "path": "/home/you/project/refs/poster-typography/moodboard.html",
+  "refs": 3,
+  "palette": ["#e8eeea", "#1e1d1e", "#5b5b5b", "#96968b", "#fc719b"]
+}
+```
+
+A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](../library-and-moodboards.md#moodboards).
+
+![Uma página de Moodboard para o Board poster typography](../assets/examples/moodboard.jpg)
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `Board "nothing here" has no saved refs` | Não há Board com esse nome, ou ele está vazio |
+| `<path> is a directory` | Há uma pasta onde o `moodboard.html` deveria ficar |
+| `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
+
+## Filtros do arquivo de configuração
+
+Defina os padrões uma vez no `botticelli.config.json` e o `search` os usa sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
+
+```json
+{
+  "filters": { "minWidth": 1000, "orientation": "portrait", "media": "image" },
+  "search": { "limit": 6 }
+}
+```
+
+Aí o `search` só com uma query (`{"query": "editorial photography warm light"}`) devolve isto, cortado:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:42c0",
+      "source": "pinterest",
+      "key": "8e64248501c7412c",
+      "imageUrl": "https://i.pinimg.com/originals/32/d4/6f/32d46fc3fc0a27e255777fcd8bdb1f40.png",
+      "title": "The Scent of Light 03",
+      "description": "High resolution interior cinematic editorial photography of a minimalist sanctuary. Soft amber gold sunset light filtering through a large window, creating a w…",
+      "altText": "a woman sitting in a leather chair with her eyes closed, looking off to the side",
+      "width": 1792,
+      "height": 2688,
+      "dominantColor": "#583b28",
+      "sourceLink": "https://www.instagram.com/fromunilog_",
+      "sourceDomain": "instagram.com",
+      "collection": {
+        "name": "프롬프트",
+        "url": "https://www.pinterest.com/fromunilog/%ED%94%84%EB%A1%AC%ED%94%84%ED%8A%B8/"
+      },
+      "author": "fromunilog",
+      "createdAt": "2026-04-20",
+      "dhash": "2f6fefaf6f6f9a0e",
+      "palette": ["#322a20", "#52321f", "#d7ba86", "#c07937", "#854924"]
+    }
+  ],
+  "dropped": [
+    {
+      "key": "617382b5359d822e",
+      "reason": "min-width: 810 < 1000"
+    },
+    {
+      "key": "783fa290cd8d4f11",
+      "reason": "min-width: 612 < 1000"
+    },
+    {
+      "key": "6faa7f96a5679834",
+      "reason": "min-width: 928 < 1000"
+    },
+    "…"
+  ],
+  "next": "eyJza2lwIjo2fQ"
+}
+```
+
+Cinco das seis Refs que a Source deu eram mais estreitas que 1000 px, então sobrou uma. Passe o `next` como `cursor` para as próximas seis. Veja [Receitas](./recipes.md#presets-de-filtro-no-arquivo-de-config).
+
+## Planejadas
+
+### `visual_search`
+
+> Só será lançada se o teste com login passar ([ADR 0004](../adr/0004-optional-login.md)). Senão, fica desligada e o motivo é documentado.
+
+Recebe `image`, um caminho de arquivo local, e devolve Refs parecidas com ela. A busca visual do Pinterest responde 401 sem login (medido em 2026-12-02), então ela precisa de um [login](../login.md). Não está registrada hoje.
+
+### `health`
+
+Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunter. Não está registrada hoje. Veja [Resiliência](../resilience.md#hunter-and-health-planned-m4).
+
+## Solução de problemas / FAQ
+
+Mais respostas: [FAQ](./faq.md) e [Solução de problemas](./troubleshooting.md).
+
+**Por que não consigo chamar o `related` em um resultado de busca?** A busca do Pinterest sem login devolve Refs sem id de pin, então não há nada para consultar. Isso foi medido em 2026-12-02. Cole um link de pin, ou faça login (planejado).
+
+**O que acontece quando uma Source não consegue fazer algo?** A ferramenta devolve um erro claro que nomeia a Source e a Capability. Um `CapabilityError` carrega o motivo.
+
+**Os Handles são guardados entre sessões?** Não. Um Handle vive em uma sessão MCP. O que persiste são os arquivos da Library.
+
+**O `visual_search` é garantido?** Não. Ele só será lançado se o teste com login funcionar.
+
+**Por que o `search` devolve menos Refs que o meu `limit`?** Os filtros e a remoção de Reposts rodam depois que o Pinterest responde. O Pinterest também encerra alguns feeds mais cedo. Passe o `next` como `cursor` para receber mais.
