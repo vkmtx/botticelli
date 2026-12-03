@@ -2,7 +2,7 @@
 
 # Install
 
-> **Status:** v0.1.0 is released on GitHub only. There is no npm package yet, so there is no `npx botticelli`. You install from the release tarball or from a clone. The client settings below were checked against each client's own docs on 2026-12-02. Clients change their settings often, so if one does not match, follow the client's docs and keep the same `command`.
+> **Status:** v0.1.0 is released on GitHub only. There is no npm package yet, so there is no `npx botticelli`. You install from the release tarball or from a clone. The client settings below were checked against each client's own docs on 2026-12-02. Only Claude Code was tested with a running client; the others are not verified in the app itself, and the Windows `cmd` working-directory wrapper is not verified. Clients change their settings often, so if one does not match, follow the client's docs and keep the same `command`.
 
 ## In one minute
 
@@ -100,7 +100,6 @@ On Windows, use `"command": "cmd"` and `"args": ["/c", "cd /d C:\\path\\to\\proj
 
 Without any of this, the Library lands at `refs/` inside whatever folder the client picked. That can be a folder you cannot write to, and then `save` fails with a permission error. To keep the Library somewhere fixed, put a `botticelli.config.json` with an absolute `library` path in the folder the wrapper changes to ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
 
-<!-- ORCHESTRATOR (não verifiquei): the working directory that Claude Desktop, Cursor and Windsurf give a stdio server is not stated in their docs as of 2026-12-02, so the page says "not set by the config format" and gives the wrapper. The sh -c wrapper was tested with the MCP SDK client (cwd "/" -> server read botticelli.config.json from the folder named in the wrapper). The Windows cmd wrapper was NOT run. -->
 
 ## Claude Code
 
@@ -128,7 +127,6 @@ Add the [standard configuration](#the-one-configuration), with the [wrapper](#wh
 
 If it fails, check the JSON for a trailing comma. A desktop app may not share your terminal's PATH. If `botticelli` is not found, put its full path in `command`.
 
-<!-- ORCHESTRATOR: Linux path comes from the MCP docs page "Connect to local MCP servers" (modelcontextprotocol.io); Anthropic ships no Linux Claude Desktop, não verifiquei that the path is used in practice. The PATH remark is general stdio-client behaviour, não verifiquei it on Claude Desktop. -->
 
 ## Cursor
 
@@ -139,7 +137,6 @@ Put the [standard configuration](#the-one-configuration) in one of these files:
 
 Restart Cursor, then open its MCP settings and check that `botticelli` shows its tools. For a fixed project folder use the [wrapper](#where-the-server-starts-matters). Cursor expands `${workspaceFolder}` in `command` and `args`, so inside the wrapper you can write `cd ${workspaceFolder} && exec botticelli`.
 
-<!-- ORCHESTRATOR: .cursor/mcp.json, ~/.cursor/mcp.json, the mcpServers shape and ${workspaceFolder} are from cursor.com/docs/context/mcp fetched 2026-12-02. That page was served under a different product name ("SpaceXSI Docs" / "Grok Build") and its stdio table lists "type":"stdio" as required while its own examples omit it. I kept the standard config without "type". Não verifiquei in a running Cursor. -->
 
 ## VS Code
 
@@ -160,7 +157,6 @@ VS Code starts the server in your workspace folder, so the Library lands in your
 
 VS Code's own docs now call `.vscode/mcp.json` the format of a deprecated harness. They point new setups to a workspace-root `.mcp.json` that uses the standard `mcpServers` entry, behind an experimental setting (`chat.mcp.workspaceRootConfig.enabled`). If the server does not show up from `.vscode/mcp.json` in your version, try that file with the [standard configuration](#the-one-configuration).
 
-<!-- ORCHESTRATOR: from code.visualstudio.com/docs/agents/reference/mcp-configuration (fetched 2026-12-02). That page marks the .vscode/mcp.json "servers" format as the deprecated Local harness format and recommends .mcp.json + mcpServers (experimental setting) or ~/.copilot/mcp-config.json. The task asked for .vscode/mcp.json, so it leads; the note covers the newer path. Não verifiquei in a running VS Code. -->
 
 ## Codex CLI
 
@@ -187,7 +183,6 @@ In Cascade, open the MCP menu and choose **Open MCP config file**. That opens `m
 
 Use the menu action instead of a path. Windsurf has moved this file between versions (older ones used `~/.codeium/windsurf/mcp_config.json`, current docs name `~/.config/devin/mcp_config.json` on macOS and Linux and `%AppData%/devin/mcp_config.json` on Windows).
 
-<!-- ORCHESTRATOR: from docs.windsurf.com/plugins/cascade/mcp (fetched 2026-12-02): the "Open MCP config file" action, mcp_config.json with an mcpServers object, and the two paths above. The older docs.windsurf.com/windsurf/cascade/mcp URL now redirects to the Devin docs. Não verifiquei in a running Windsurf. -->
 
 ## Check that it works
 
