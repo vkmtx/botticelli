@@ -2,7 +2,7 @@
 
 # Troubleshooting
 
-> **Status:** an index of every message a user can see from the server, the Pinterest source and the Library, taken from `src/server/`, `src/sources/pinterest/` and `src/library/` on 2026-12-02. Parts in `<angle brackets>` change from call to call.
+> **Status:** covers what is built up to M3b (#4). An index of every message a user can see from the server, the Pinterest source and the Library, taken from `src/server/`, `src/sources/pinterest/` and `src/library/` on 2026-12-02. Parts in `<angle brackets>` change from call to call.
 
 ## In one minute
 
@@ -113,7 +113,7 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | Message | Cause | Fix |
 |---|---|---|
 | `Pinterest <capability> failed on every known endpoint: <Resource>: <reason>` | Every way to call Pinterest failed. `<reason>` is Pinterest's own message or `HTTP <status>`. With a cursor it reads `on the endpoint that issued the cursor` | Retry. If all show 403 or 404, see [Pinterest changed something](#pinterest-changed-something) |
-| `Pinterest <capability>: no endpoint is registered` | The endpoint file lists nothing for that call | Delete `~/.config/botticelli/endpoints.json` |
+| `Pinterest <capability>: no endpoint is registered` | The bundled endpoint table has no entry for that call (a build or packaging problem) | Reinstall botticelli. If it persists, open a source-broken issue |
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | Pinterest sent a page, not data. Often a block or a change | Retry later, then report |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | The answer had the wrong shape | Check the link, then report |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS or timeout. Details include `no response within <ms> ms`, `no data for <ms> ms while reading the body` | See [Network errors](#network-errors) |

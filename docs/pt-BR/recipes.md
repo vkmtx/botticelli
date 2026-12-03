@@ -2,7 +2,7 @@
 
 # Receitas
 
-> **Status:** todas as receitas usam as oito ferramentas já construídas. As chamadas e os resultados mostrados foram capturados do servidor real, contra o Pinterest ao vivo, em 2026-12-02. Os seus resultados vão ser diferentes, porque o Pinterest muda.
+> **Status:** pronto (M3b, #4). Todas as receitas usam as oito ferramentas já construídas. As chamadas e os resultados mostrados foram capturados do servidor real, contra o Pinterest ao vivo, em 2026-12-02. Os seus resultados vão ser diferentes, porque o Pinterest muda.
 
 ## Em um minuto
 

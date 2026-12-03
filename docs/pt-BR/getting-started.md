@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** o servidor MCP está pronto e a v0.1.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -47,7 +47,7 @@ O agente chama o `search`:
 
 Você recebe de volta uma lista numerada de Refs e uma imagem, a Sheet. O servidor consultou o Pinterest, descartou lojas e imagens de baixa resolução, removeu Reposts (a mesma imagem repostada), ranqueou o que sobrou e desenhou os números.
 
-![A contact Sheet: eleven numbered poster references](../assets/examples/sheet.jpg)
+![Uma Sheet de contatos: onze referências de pôster numeradas](../assets/examples/sheet.jpg)
 
 A parte de texto do resultado lista cada Ref (`#1`, `#2`, …) com título, tamanho, site de origem, autor e paleta. Ela também lista o que foi descartado e por quê. O `next` é um cursor para pedir mais.
 
@@ -59,7 +59,7 @@ Diga quais números você gostou:
 
 O agente chama o `look` com `{"refs": ["#1", "#2", "#3"], "size": "medium"}` e devolve uma nova Sheet só com essas três, rotuladas com os números que você deu.
 
-![A look Sheet: three posters at medium size](../assets/examples/look.jpg)
+![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
 O `look` não renumera a lista, então `#4` continua sendo a mesma Ref.
 
@@ -111,7 +111,7 @@ O agente chama o `moodboard` e te dá o caminho:
 
 Abra `refs/poster-typography/moodboard.html` no navegador. É uma página estática com as Refs, a paleta combinada e os créditos.
 
-![The Moodboard page](../assets/examples/moodboard.jpg)
+![A página de Moodboard](../assets/examples/moodboard.jpg)
 
 ## Para onde ir depois
 

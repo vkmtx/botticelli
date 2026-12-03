@@ -2,7 +2,7 @@
 
 # Getting started
 
-> **Status:** the MCP server is built and v0.1.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). The MCP server is built and v0.1.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 

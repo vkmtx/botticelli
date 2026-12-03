@@ -2,7 +2,7 @@
 
 # Install
 
-> **Status:** v0.1.0 is released on GitHub only. There is no npm package yet, so there is no `npx botticelli`. You install from the release tarball or from a clone. The client settings below were checked against each client's own docs on 2026-12-02. Only Claude Code was tested with a running client; the others are not verified in the app itself, and the Windows `cmd` working-directory wrapper is not verified. Clients change their settings often, so if one does not match, follow the client's docs and keep the same `command`.
+> **Status:** built (M3b, #4). v0.1.0 is released on GitHub only. There is no npm package yet, so there is no `npx botticelli`. You install from the release tarball or from a clone. The client settings below were checked against each client's own docs on 2026-12-02. Only Claude Code was tested with a running client; the others are not verified in the app itself, and the Windows `cmd` working-directory wrapper is not verified. Clients change their settings often, so if one does not match, follow the client's docs and keep the same `command`.
 
 ## In one minute
 

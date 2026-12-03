@@ -35,7 +35,7 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
 | **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | `npm publish botticelli` and per-project install. v0.1.0 is already on GitHub as a tarball ([Releasing](./releasing.md)) |
-| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. Portuguese versions of the guides still to come |
+| **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. The user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) are in Portuguese. Sources, Login, Library and moodboards, Resilience, Privacy and terms, and the contributor pages are still English only, so M8 stays in progress |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | done | Mark, banner, social preview, palette, plates, moodboard theme |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
 

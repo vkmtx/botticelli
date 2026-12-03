@@ -2,7 +2,7 @@
 
 # Releasing
 
-> **Status:** built. A release goes out as a GitHub release with a tarball. v0.1.0 was made this way. Publishing to npm is planned (M7, [#8](https://github.com/vkmtx/botticelli/issues/8)). This page is for the maintainer.
+> **Status:** built (M8, #9). A release goes out as a GitHub release with a tarball. v0.1.0 was made this way. Publishing to npm is planned (M7, [#8](https://github.com/vkmtx/botticelli/issues/8)). This page is for the maintainer.
 
 ## In one minute
 

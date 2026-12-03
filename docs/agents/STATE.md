@@ -11,7 +11,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 | Release | v0.1.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
 | MCP server | 8 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`. `visual_search` and `health` are not registered |
 | Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
-| Milestones | M0–M3b and M9 done. M8 docs in progress (#9). Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
+| Milestones | M0–M3b and M9 done. M8 docs in progress (#9): the user guides are in Portuguese; Sources, Login, Library and moodboards, Resilience, Privacy and terms and the contributor pages are still English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
 | Open bugs | #29 Windows test failures (one is a security property: dangling symlink on a Sidecar name), #30 `related`/`collection` return `next` without taking `cursor` |
 
 ## How work flows

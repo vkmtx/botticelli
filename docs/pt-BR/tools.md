@@ -2,7 +2,7 @@
 
 # Ferramentas
 
-> **Status:** as oito ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). As oito ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -18,7 +18,7 @@ O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, 
 
 O servidor fala MCP por stdio. Esta página é a referência. O código está em `src/server/`. Para instalar, veja [Instalação](./install.md).
 
-![A contact Sheet from search: eleven numbered poster references](../assets/examples/sheet.jpg)
+![Uma Sheet de contatos vinda de search: onze referências de pôster numeradas](../assets/examples/sheet.jpg)
 
 Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O número em cada canto é o Handle.
 
@@ -400,7 +400,7 @@ Resultado:
 }
 ```
 
-![A look Sheet: three posters at medium size](../assets/examples/look.jpg)
+![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
 Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias.
 
@@ -628,7 +628,7 @@ Resultado:
 
 A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](../library-and-moodboards.md#moodboards).
 
-![A Moodboard page for the poster typography Board](../assets/examples/moodboard.jpg)
+![Uma página de Moodboard para o Board poster typography](../assets/examples/moodboard.jpg)
 
 **Erros**
 

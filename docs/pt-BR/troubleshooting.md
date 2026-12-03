@@ -2,7 +2,7 @@
 
 # Solução de problemas
 
-> **Status:** um índice de todas as mensagens que um usuário pode ver vindas do servidor, da Source Pinterest e da Library, extraído de `src/server/`, `src/sources/pinterest/` e `src/library/` em 2026-12-02. As partes entre `<angle brackets>` mudam de chamada para chamada. As mensagens ficam em inglês, exatamente como aparecem, para você conseguir buscá-las.
+> **Status:** cobre o que está pronto até o M3b (#4). Um índice de todas as mensagens que um usuário pode ver vindas do servidor, da Source Pinterest e da Library, extraído de `src/server/`, `src/sources/pinterest/` e `src/library/` em 2026-12-02. As partes entre `<angle brackets>` mudam de chamada para chamada. As mensagens ficam em inglês, exatamente como aparecem, para você conseguir buscá-las.
 
 ## Em um minuto
 
@@ -113,7 +113,7 @@ Link: [Configuration](../configuration.md#project-config-file-botticelliconfigjs
 | Mensagem | Causa | Como resolver |
 |---|---|---|
 | `Pinterest <capability> failed on every known endpoint: <Resource>: <reason>` | Todas as formas de chamar o Pinterest falharam. `<reason>` é a mensagem do próprio Pinterest ou `HTTP <status>`. Com um cursor, aparece `on the endpoint that issued the cursor` | Tente de novo. Se tudo mostrar 403 ou 404, veja [O Pinterest mudou alguma coisa](#o-pinterest-mudou-alguma-coisa) |
-| `Pinterest <capability>: no endpoint is registered` | O arquivo de endpoints não lista nada para essa chamada | Apague `~/.config/botticelli/endpoints.json` |
+| `Pinterest <capability>: no endpoint is registered` | A tabela de endpoints que vem com o botticelli não tem entrada para essa chamada (problema de build ou de empacotamento) | Reinstale o botticelli. Se continuar, abra uma issue de source-broken |
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | O Pinterest enviou uma página, não dados. Costuma ser um bloqueio ou uma mudança | Tente mais tarde e depois reporte |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | A resposta veio em um formato inesperado | Confira o link e depois reporte |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS ou timeout. Os detalhes incluem `no response within <ms> ms`, `no data for <ms> ms while reading the body` | Veja [Erros de rede](#erros-de-rede) |

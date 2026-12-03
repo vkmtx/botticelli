@@ -2,7 +2,7 @@
 
 # Tools
 
-> **Status:** eight tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). Eight tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 
