@@ -1,0 +1,17 @@
+name: labeler
+# pull_request_target so labels can be written on PRs from forks. It only reads the labeler
+# config from the base branch and never checks out or runs code from the pull request.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          sync-labels: true

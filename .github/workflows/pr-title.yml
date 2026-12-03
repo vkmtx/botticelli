@@ -1,0 +1,46 @@
+name: pr-title
+# pull_request_target gives the token write access to PR metadata. This workflow never checks
+# out or runs code from the pull request: keep it that way.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  pull-requests: read
+jobs:
+  lint:
+    name: pr-title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            test
+            refactor
+            perf
+            build
+            ci
+            chore
+          scopes: |
+            core
+            pinterest
+            pipeline
+            library
+            cache
+            server
+            docs
+            brand
+            ci
+            deps
+            deps-dev
+            release
+          requireScope: true
+          subjectPattern: ^[a-z].*[^.]$
+          subjectPatternError: |
+            The subject "{subject}" does not follow the rules in CONTRIBUTING.md (Commits):
+            imperative, starts lower case, no full stop at the end.
