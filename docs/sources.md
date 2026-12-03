@@ -48,7 +48,7 @@ The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 n
 
 What was measured on 2026-12-02, from the plan and the ADRs:
 
-- Logged-out search never returns a real pin id. It returns anonymous `e1_…` ids that cannot be looked up again.
+- Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `get` and `related` on a Handle from those results are refused with "… is not a pin". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs login (M5).
 - `RelatedPinFeedResource` works logged out. `RelatedModulesResource` needs a login.
 - `VisualSearchFlashlightUnifiedResource` answers 401 logged out.
 - The Are.na v3 API answers 401 without a token.
@@ -64,7 +64,7 @@ Built in M1. It reads the JSON resources of `www.pinterest.com` with no browser 
 |---|---|
 | Pin (`related`, `get`) | A numeric id. A `pinterest.<tld>/pin/<id>/` URL on any regional Pinterest domain. A `pin.it` short link |
 | Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, or `<user>/<board>` |
-| Anonymous id | `e1_…` ids from logged-out search are refused with a `CapabilityError` that says what to do |
+| Anonymous id | An `e1_…` id, when one shows up, is refused with a `CapabilityError` that says what to do. Results with no id at all are refused with "… is not a pin" |
 
 A pin URL may carry a slug before the id (`/pin/<slug>--<id>`). The id is extracted.
 
