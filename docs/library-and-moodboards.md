@@ -4,7 +4,7 @@
 
 ![TAB. IV — Thesaurus](assets/plates/tab-iv-thesaurus.jpg)
 
-> **Status:** the Library store, the disk cache, the Moodboard page and the `save` and `moodboard` tools are built (M3a, M3b).
+> **Status:** the Library store, the disk cache, the Moodboard page and the `save` and `moodboard` tools are built (M3a, M3b). The examples were captured from the real server on 2026-12-02.
 
 ## In one minute
 
@@ -20,8 +20,8 @@ refs/
   warm-light/
     01_1128714725389331478.jpg
     01_1128714725389331478.jpg.json
-    02_3f9a1c2b7d4e5f60.jpg
-    02_3f9a1c2b7d4e5f60.jpg.json
+    02_3f9a1c2b7d4e5f60.png
+    02_3f9a1c2b7d4e5f60.png.json
     moodboard.html            (written by the moodboard tool)
   poster-typography/
     ...
@@ -38,28 +38,39 @@ Saving a Ref that is already in the Board (same `source` and `key`) writes nothi
 
 ## Sidecar fields
 
+A real Sidecar, written by `save` on 2026-12-02 for a pin that was saved by its URL:
+
 ```json
 {
   "ref": {
     "source": "pinterest",
     "key": "1128714725389331478",
+    "imageUrl": "https://i.pinimg.com/originals/30/60/8b/30608b7df4499769fea5216ad87f1372.jpg",
     "id": "1128714725389331478",
     "pageUrl": "https://www.pinterest.com/pin/1128714725389331478/",
-    "imageUrl": "https://i.pinimg.com/originals/aa/bb/cc/hash.jpg",
-    "width": 1200,
-    "height": 1600,
-    "sourceDomain": "example.com",
-    "sourceLink": "https://example.com/post",
-    "author": "someone",
-    "collection": { "name": "App design", "url": "https://www.pinterest.com/user/app-design/" }
+    "title": "AI Learning App Onboarding Screens - Abdullah Zia",
+    "description": "31-Jan-2026 — Product Design, UI/UX, Web Design, Adobe Photoshop, Figma | Three smartphone screens displaying an educational app interface. The first screen welcomes users to EduMind and offers a \"Get Started\" button. App onboarding screens, Ux app design, Mobile app designs",
+    "width": 404,
+    "height": 316,
+    "lowRes": true,
+    "dominantColor": "#f5f1fd",
+    "sourceLink": "https://www.behance.net/gallery/251355231/The-Future-of-User-Experience/?ai-learning-app-onboarding-screens-abdullah-zia",
+    "sourceDomain": "behance.net",
+    "collection": {
+      "name": "Learning App UI Design",
+      "url": "https://www.pinterest.com/future_studiouiux/learning-app-ui-design/"
+    },
+    "author": "future_studiouiux",
+    "saves": 7,
+    "createdAt": "2026-08-09"
   },
   "file": "01_1128714725389331478.jpg",
   "mimeType": "image/jpeg",
-  "bytes": 183422,
-  "savedAt": "2026-12-02T20:15:00.000Z",
-  "palette": ["#3a2a1c", "#efe3c8", "#c47b6c", "#62809b", "#d2a653"],
-  "dhash": "9f3a5c2b1e7d4a60",
-  "imageUrl": "https://i.pinimg.com/736x/aa/bb/cc/hash.jpg"
+  "bytes": 19340,
+  "savedAt": "2026-12-03T02:54:38.421Z",
+  "palette": ["#e7e3ef", "#fbfbfa", "#3c393f", "#9579c9", "#e8aa7c"],
+  "dhash": "3096acca8ecc7196",
+  "imageUrl": "https://i.pinimg.com/originals/30/60/8b/30608b7df4499769fea5216ad87f1372.jpg"
 }
 ```
 
@@ -72,13 +83,15 @@ Saving a Ref that is already in the Board (same `source` and `key`) writes nothi
 | `palette`, `dhash` | Present when the caller gave them (the pipeline computes both) |
 | `imageUrl` | The URL that actually answered the download, after size fallbacks. It can differ from `ref.imageUrl` |
 
+`ref.author` is the Pinterest account that pinned the image, often a collector and not the creator. `ref.sourceLink` is the page the pin points to. Use both when you credit, and see [Credit your references](./recipes.md#credit-your-references).
+
 ## `index.json`
 
 ```json
 {
   "version": 1,
   "boards": {
-    "warm-light": { "name": "warm light", "files": ["01_1128714725389331478.jpg", "02_3f9a1c2b7d4e5f60.jpg"] }
+    "warm-light": { "name": "warm light", "files": ["01_1128714725389331478.jpg"] }
   }
 }
 ```
@@ -133,14 +146,23 @@ The TTLs are not in the cache code. The server chooses them: 24 hours for search
 
 A Moodboard is a static HTML page for one Board: the saved Refs, the consolidated palette and the credits. The `moodboard` tool writes it to `refs/<board>/moodboard.html` and returns `{ path, refs, palette }`. Run the tool again after you save more Refs, and it replaces the page. It never touches the images, the Sidecars or `index.json`.
 
-- The Refs and credits come from the Board's Sidecars. A Board with no saved Refs is an error.
-- The consolidated palette comes from `mergePalettes`. It uses the palette in each Sidecar.
+![A Moodboard page for the poster typography Board: the combined palette, the numbered Refs with their credits](assets/examples/moodboard.jpg)
+
+- The Refs and credits come from the Board's Sidecars. A Board with no saved Refs is an error (`Board "<name>" has no saved refs`).
+- The consolidated palette (headed *Palettæ*) comes from `mergePalettes`. It uses the palette in each Sidecar.
 - The look follows the identity in [Visual identity](./brand.md): Charta paper, Sepia ink, one red rule under the title.
-- The Refs sit in columns: 4 on a wide screen, 2 under 700 px and 1 under 400 px. Each has a number, its author, a link to its source and its own swatches. The credits list is at the foot.
+- The Refs sit in columns: 4 on a wide screen, 2 under 700 px and 1 under 400 px. Each has a number (`Tab. 01`), its title, its author, a link to its source site and its own swatches.
+- The credits list (headed *Fontes*) is at the foot, numbered like the Refs. Each line has the author, the source link and the Pinterest page when the Ref has one:
+
+```html
+<li value="1">candidasintbk &middot; source <a href="https://trimrly.com/tajqH" rel="noopener noreferrer">https://trimrly.com/tajqH</a></li>
+```
+
 - It is plain HTML and CSS, with no script. Images are linked by relative file name, so you can open the page from disk or host the whole Board folder anywhere.
 - Text from a Sidecar is escaped. A link is made only for `http:` and `https:` addresses.
 - It asks for two fonts, Cinzel and EB Garamond, from Google Fonts. Offline, or if the request is blocked, the page falls back to Georgia. The server itself makes no such request. Your browser does, when you open the page.
 - The page is written to a temporary file and renamed, so a symlink at `moodboard.html` is replaced, not followed.
+- The `save` tool downloads the image of a Ref at its original size, so a video Ref is saved as its still image.
 
 ## Troubleshooting / FAQ
 
@@ -148,7 +170,7 @@ A Moodboard is a static HTML page for one Board: the saved Refs, the consolidate
 
 **`index.json is not valid JSON`.** Fix the file by hand or delete it. Deleting it forgets the Board list, not the files. A saved file you want back in the index must be re-saved.
 
-**`Cannot save "text/html"`.** The download was not an image. Check the URL.
+**`Cannot save "text/html": not a supported image or video type`.** The download was not an image. Check the URL. A CDN page that is not a picture usually stops earlier, with `<url> answered with text/html, not an image`.
 
 **A file has a `-2` suffix.** The first name was taken, maybe by a file you added by hand. The suffix is by design: nothing is overwritten.
 
@@ -157,3 +179,5 @@ A Moodboard is a static HTML page for one Board: the saved Refs, the consolidate
 **Can I move or rename a Board folder?** Do not. `index.json` lists the folder by its slug.
 
 **Where is my cache?** `~/.cache/botticelli`, or `BOTTICELLI_CACHE_DIR`. It is safe to delete.
+
+More messages are in [Troubleshooting](./troubleshooting.md#library). More questions are in the [FAQ](./faq.md#library).
