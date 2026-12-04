@@ -1,6 +1,6 @@
 # Security policy
 
-> **Status:** botticelli is under construction. v0.1.0 is released on GitHub. The npm package is not published yet. Fixes land on `dev` and ship in the next release.
+> **Status:** botticelli is under construction. v0.1.1 is released on GitHub. The npm package is not published yet. Fixes land on `dev` and ship in the next release.
 
 ## Supported versions
 
@@ -10,7 +10,7 @@
 | `dev` | yes, as the next release |
 | anything older | no |
 
-The latest release is [v0.1.0](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0), a tarball on GitHub. There is no npm package yet (M7, [#8](https://github.com/vkmtx/botticelli/issues/8)). While botticelli is 0.x, only the newest minor version is supported.
+The latest release is [v0.1.1](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1), a tarball on GitHub. There is no npm package yet (M7, [#8](https://github.com/vkmtx/botticelli/issues/8)). While botticelli is 0.x, only the newest minor version is supported.
 
 ## Reporting a vulnerability
 

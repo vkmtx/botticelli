@@ -24,8 +24,8 @@ Uma chamada de ferramenta que falha volta com `isError` definido e uma única me
 O npm 12 se recusa a instalar um tarball direto de uma URL. Baixe o arquivo primeiro e depois instale o arquivo local:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 A flag `--allow-remote=all` também funciona, mas um arquivo local é mais seguro e funciona no npm 10, 11 e 12.
@@ -35,8 +35,8 @@ A flag `--allow-remote=all` também funciona, mas um arquivo local é mais segur
 Use o downloader do próprio PowerShell, ou salve o arquivo pela página da release no navegador:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz -OutFile botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 ### Nenhum resultado ou tudo filtrado
