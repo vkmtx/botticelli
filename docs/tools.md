@@ -597,7 +597,7 @@ The tool downloads the image of a Ref at its largest size, not a video file. Lay
 | Message | Cause |
 |---|---|
 | `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` is a symlink and `library` is not set |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` is a symlink and `library` is not set |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
 | `#2 is not in the last result (it has 1 ref)` | In `failed`: the Handle is stale |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited into something broken |

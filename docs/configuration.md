@@ -6,7 +6,7 @@
 
 ## In one minute
 
-botticelli reads a few environment variables (a proxy, a timeout, a folder for learned endpoints and a folder for the cache) and one optional file, `botticelli.config.json`, for the default filters, the search size and the Library folder. Everything has a default, so you set none of them unless you need to.
+botticelli reads a few environment variables (a proxy, a timeout, a folder for learned endpoints, a folder for the cache and one for the Library) and one optional file, `botticelli.config.json`, for the default filters, the search size and the Library folder. Everything has a default, so you set none of them unless you need to.
 
 ## Environment variables (built)
 
@@ -17,6 +17,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Zero or a non-number falls back to the default. A negative value is not rejected today, so set a positive one | `src/sources/pinterest/transport.ts:18` (default at line 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
+| `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. Like `library`, it is your choice, so a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
 
 An empty value counts as unset for all of them. `~` is the home directory of the user running the process.
 
@@ -102,6 +103,6 @@ These are not environment variables. They are arguments to the functions, for sc
 
 **The server exits with `[botticelli] botticelli.config.json: …`.** The file has bad JSON, an unknown key or a value out of range. The message names the key. Fix it and start again.
 
-**Can I change the Library folder?** Yes. Set `library` in `botticelli.config.json`. The default is `refs/` in the working directory.
+**Can I change the Library folder?** Yes. Set `library` in `botticelli.config.json`, or `BOTTICELLI_LIBRARY` in the server's environment (it wins over the file). The default is `refs/` in the working directory.
 
 **Does the cache folder grow without limit?** No. It holds at most 200 MB and prunes the oldest entries.

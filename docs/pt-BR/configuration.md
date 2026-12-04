@@ -6,7 +6,7 @@
 
 ## Em um minuto
 
-O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta para os endpoints aprendidos e uma pasta para o cache) e um arquivo opcional, `botticelli.config.json`, para os filtros padrão, o tamanho da busca e a pasta da Library. Tudo tem um padrão, então você não precisa definir nada, a menos que queira.
+O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta para os endpoints aprendidos, uma para o cache e uma para a Library) e um arquivo opcional, `botticelli.config.json`, para os filtros padrão, o tamanho da busca e a pasta da Library. Tudo tem um padrão, então você não precisa definir nada, a menos que queira.
 
 ## Variáveis de ambiente (prontas)
 
@@ -17,6 +17,7 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
+| `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. Como o `library`, é escolha sua, então um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
 
 Um valor vazio conta como não definido em todas elas. `~` é a pasta pessoal do usuário que roda o processo.
 
@@ -102,6 +103,6 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 **O servidor sai com `[botticelli] botticelli.config.json: …`.** O arquivo tem JSON inválido, uma chave desconhecida ou um valor fora do intervalo. A mensagem nomeia a chave. Corrija e inicie de novo.
 
-**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`. O padrão é `refs/` no diretório de trabalho.
+**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`, ou `BOTTICELLI_LIBRARY` no ambiente do servidor (vence o arquivo). O padrão é `refs/` no diretório de trabalho.
 
 **A pasta do cache cresce sem limite?** Não. Ela guarda no máximo 200 MB e apaga as entradas mais antigas.

@@ -141,7 +141,7 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 |---|---|---|
 | `Board name "<name>" leaves nothing usable for a folder name` | O nome não tem letras nem dígitos | Escolha outro nome |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library, por exemplo por um symlink | Use uma pasta dentro da Library |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` é um symlink e `library` não está definido | Defina `library`, ou remova o symlink |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` é um symlink e `library` não está definido | Defina `library`, ou remova o symlink |
 | `Path <path> goes through a broken symlink` | Um symlink quebrado no caminho | Remova-o |
 | `Cannot save "<mime>": not a supported image or video type` | O download não era uma imagem (`jpg`, `png`, `gif`, `webp`, `mp4`) | Confira a URL |
 | `Image is <n> bytes, over the <max> byte limit` | Um arquivo acima de 30 MB | Escolha outra Ref |
