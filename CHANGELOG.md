@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Fixed
 
+- `related` and `collection` take `cursor`, so the `next` they return gets the next page (#30).
 - On Windows, a dangling symlink on a save name counts as taken, as it does on Linux and macOS (#29).
 
 ### Changed
