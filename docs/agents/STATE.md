@@ -1,6 +1,6 @@
 # State of the project, for agents
 
-> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-03.
+> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-04.
 
 Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; a tradeoff recorded there is by design), `CONTRIBUTING.md` (rules), `docs/architecture.md`.
 
@@ -12,13 +12,13 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 | MCP server | 8 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`. `visual_search` and `health` are not registered |
 | Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
 | Milestones | M0–M3b and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
-| Open bugs | #29 Windows test failures (one is a security property: dangling symlink on a Sidecar name), #30 `related`/`collection` return `next` without taking `cursor` |
+| Open bugs | None. #29 (Windows: a dangling symlink on a Sidecar name let `save` write outside the Library) and #30 (`cursor` on `related`/`collection`) are fixed on `dev`, not yet released |
 
 ## How work flows
 
 - Branch from `dev` (`feat/`, `fix/`, `docs/`, `ci/`). PR into `dev`. `main` only takes release PRs from `dev` with a merge commit; a `vX.Y.Z` tag on `main` runs `release.yml`. See [Releasing](../releasing.md).
 - PR titles are linted (Conventional Commits with a scope, list in CONTRIBUTING and `.github/workflows/pr-title.yml`). Squash merges use the PR title.
-- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional; Windows fails on #29), `deps`, `docs`, CodeQL.
+- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional), `deps`, `docs`, CodeQL.
 - Before a PR: `npm run lint && npm run typecheck && npm test`. After changing `src/server/**` or the Pinterest adapter, also run `npm run build && node scripts/e2e.mjs` (live Pinterest) and `node scripts/smoke.mjs <bin>`.
 
 ## Things that are easy to get wrong
