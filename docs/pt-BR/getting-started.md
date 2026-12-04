@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.1 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -11,8 +11,8 @@ Instale o servidor, adicione ao seu agente e peça referências. Em cerca de cin
 ## 1. Instale
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 Depois registre no seu agente. No Claude Code, a partir da pasta do seu projeto:
