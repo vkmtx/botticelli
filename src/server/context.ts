@@ -169,7 +169,7 @@ export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
   if (stat?.isSymbolicLink()) {
     throw new RefusedError(
       `Path ${ctx.root} is outside the library: the default Library folder is a symlink. ` +
-        'Set "library" in botticelli.config.json to use a symlinked folder on purpose'
+        'Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose'
     );
   }
 }

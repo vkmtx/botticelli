@@ -98,7 +98,7 @@ For a client with no working-directory setting, run the server through a shell t
 
 On Windows, use `"command": "cmd"` and `"args": ["/c", "cd /d C:\\path\\to\\project && botticelli"]`.
 
-Without any of this, the Library lands at `refs/` inside whatever folder the client picked. That can be a folder you cannot write to, and then `save` fails with a permission error. To keep the Library somewhere fixed, put a `botticelli.config.json` with an absolute `library` path in the folder the wrapper changes to ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
+Without any of this, the Library lands at `refs/` inside whatever folder the client picked. That can be a folder you cannot write to, and then `save` fails with a permission error. To keep the Library somewhere fixed, set `BOTTICELLI_LIBRARY` to an absolute path in the client's `env` for the server, or put a `botticelli.config.json` with an absolute `library` path in the folder the wrapper changes to ([Configuration](./configuration.md#environment-variables-built)).
 
 
 ## Claude Code

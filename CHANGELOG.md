@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- `BOTTICELLI_LIBRARY` sets the Library folder from the environment and wins over `library` in `botticelli.config.json`, so refs land in one place when the server starts in a worktree or a subfolder.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added

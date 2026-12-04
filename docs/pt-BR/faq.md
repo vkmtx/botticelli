@@ -48,7 +48,7 @@ Encontre a sua pergunta em Instalação, Uso, Library, Pinterest e termos ou Pri
 
 ## Library
 
-**Para onde vão as imagens que eu salvo?** Para `refs/<board>/`, na pasta em que o servidor iniciou, ou na pasta indicada em `library` no arquivo de config ([Library and moodboards](./library-and-moodboards.md#estrutura-em-disco)).
+**Para onde vão as imagens que eu salvo?** Para `refs/<board>/`, na pasta em que o servidor iniciou, ou na pasta indicada em `BOTTICELLI_LIBRARY` ou em `library` no arquivo de config ([Library and moodboards](./library-and-moodboards.md#estrutura-em-disco)).
 
 **O que é um Sidecar?** O arquivo `.json` ao lado de cada imagem salva. Ele registra de onde a imagem veio, a paleta e o dhash ([Library and moodboards](./library-and-moodboards.md#campos-do-sidecar)).
 

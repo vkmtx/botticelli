@@ -98,7 +98,7 @@ Para um cliente sem configuração de diretório de trabalho, rode o servidor po
 
 No Windows, use `"command": "cmd"` e `"args": ["/c", "cd /d C:\\path\\to\\project && botticelli"]`.
 
-Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, defina `BOTTICELLI_LIBRARY` com um caminho absoluto no `env` do servidor no cliente, ou coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 
 
 ## Claude Code

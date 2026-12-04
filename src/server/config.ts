@@ -51,7 +51,14 @@ function jsonPosition(text: string, err: unknown): string {
  * Reads `<cwd>/botticelli.config.json` (missing → all defaults) and resolves the Library root.
  * Errors name the file and the dotted path of the first bad key; values are never echoed.
  */
-export async function loadConfig(cwd: string): Promise<{ config: BotticelliConfig; root: string }> {
+/**
+ * Reads `botticelli.config.json` from `cwd`. A non-empty `BOTTICELLI_LIBRARY` in `env` wins over the
+ * file's `library` and counts as the user's own choice of folder (a symlink there is allowed).
+ */
+export async function loadConfig(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<{ config: BotticelliConfig; root: string }> {
   let text: string | undefined;
   try {
     text = await readFile(path.join(cwd, CONFIG_FILE), 'utf8');
@@ -75,6 +82,7 @@ export async function loadConfig(cwd: string): Promise<{ config: BotticelliConfi
     const where = issue?.path.length ? issue.path.map(String).join('.') : '(root)';
     fail(`${where}: ${issue?.message ?? 'invalid'}`);
   }
-  const config = parsed.data;
+  const envLibrary = env.BOTTICELLI_LIBRARY;
+  const config = envLibrary ? { ...parsed.data, library: envLibrary } : parsed.data;
   return { config, root: libraryRoot({ cwd, configured: config.library }) };
 }
