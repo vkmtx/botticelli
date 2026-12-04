@@ -12,7 +12,7 @@ A Library é uma pasta de Refs salvas. Cada Board é uma subpasta. Toda imagem s
 
 ## Estrutura em disco
 
-Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)), e `BOTTICELLI_LIBRARY` no ambiente do servidor vence as duas ([Configuração](./configuration.md#variáveis-de-ambiente-construídas)).
+Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)), e `BOTTICELLI_LIBRARY` no ambiente do servidor vence as duas ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 
 ```text
 refs/
