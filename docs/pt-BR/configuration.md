@@ -1,0 +1,107 @@
+<p align="center"><img src="../assets/brand/mark-transparent.png" width="72" alt="botticelli"></p>
+
+# Configuração
+
+> **Status:** as variáveis de ambiente e o arquivo de config do projeto `botticelli.config.json` estão prontos (M1, M3a, M3b). A variável do cookie e o token do Are.na estão planejados.
+
+## Em um minuto
+
+O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta para os endpoints aprendidos e uma pasta para o cache) e um arquivo opcional, `botticelli.config.json`, para os filtros padrão, o tamanho da busca e a pasta da Library. Tudo tem um padrão, então você não precisa definir nada, a menos que queira.
+
+## Variáveis de ambiente (prontas)
+
+| Variável | Padrão | O que faz | Definida em |
+|---|---|---|---|
+| `BOTTICELLI_PROXY` | nenhum | URL de proxy HTTP(S) para toda requisição ao Pinterest. Vence as variáveis padrão | `src/sources/pinterest/transport.ts:14` |
+| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | nenhum | Usadas quando `BOTTICELLI_PROXY` está vazia, nesta ordem | `src/sources/pinterest/transport.ts:14` |
+| `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
+| `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
+| `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
+
+Um valor vazio conta como não definido em todas elas. `~` é a pasta pessoal do usuário que roda o processo.
+
+Exemplo:
+
+```sh
+BOTTICELLI_PROXY=http://127.0.0.1:8080 \
+BOTTICELLI_TIMEOUT_MS=40000 \
+BOTTICELLI_CACHE_DIR=/tmp/botticelli-cache \
+npm run test:live
+```
+
+## Arquivo de configuração do projeto: `botticelli.config.json`
+
+O servidor procura `botticelli.config.json` na pasta onde ele inicia (o diretório de trabalho). Com `claude mcp add -s project`, essa é a pasta do projeto. Se o arquivo não existe, valem todos os padrões. O arquivo é lido uma vez, quando o servidor inicia, então reinicie o servidor depois de mudá-lo.
+
+```json
+{
+  "library": "./refs",
+  "filters": {
+    "minWidth": 600,
+    "orientation": "portrait",
+    "excludeLowRes": true,
+    "media": "image",
+    "blockDomains": ["etsy.com", "shutterstock.com"]
+  },
+  "search": { "limit": 24 }
+}
+```
+
+| Chave | Tipo | Padrão | O que faz |
+|---|---|---|---|
+| `library` | string, não vazia | `<cwd>/refs` | Pasta da Library. Um caminho relativo é resolvido a partir do diretório de trabalho |
+| `filters.minWidth` | inteiro maior que 0 | nenhum | Descarta Refs mais estreitas que isto |
+| `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Mantém uma orientação |
+| `filters.excludeLowRes` | booleano | `true` | Descarta Refs que a Source marca como baixa resolução |
+| `filters.media` | `any`, `image`, `video` | `any` | Mantém um tipo de mídia. Também é enviado à Source junto com a busca |
+| `filters.blockDomains` | string[] | a lista embutida de lojas e sites de banco de imagens | Substitui essa lista |
+| `search.limit` | inteiro de 1 a 100 | `24` | Quantas Refs `search`, `related` e `collection` devolvem quando a chamada não traz `limit`. Os padrões do próprio adapter do Pinterest (20, e 25 para um board) só valem quando você o chama pelo código ([Fontes](./sources.md#de-onde-vêm-os-padrões)) |
+
+Estes são padrões. Os filtros passados em uma chamada de `search` vencem o arquivo. Veja [Ferramentas](./tools.md#search).
+
+O arquivo é estrito. Uma chave desconhecida, em qualquer nível, é um erro. É de propósito: um cookie ou um token não tem lugar nele ([Login](./login.md) usa um arquivo de cookie separado). Um arquivo inválido faz o servidor parar na partida. A mensagem nomeia o arquivo e o caminho da chave (`(root)` para uma chave no nível de cima) e nunca repete o seu valor:
+
+```text
+[botticelli] botticelli.config.json: filters.minWidth: Too small: expected number to be >0
+[botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
+```
+
+`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. Se você deixar `library` de fora, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` é permitido, porque esse caminho foi escolha sua.
+
+## Opções no código (prontas)
+
+Elas não são variáveis de ambiente. São argumentos das funções, para scripts e testes.
+
+| Opção | Onde | Padrão |
+|---|---|---|
+| `registryFile` | `createPinterestSource({ registryFile })` | `BOTTICELLI_ENDPOINTS_FILE`, depois o caminho acima |
+| `locale` | `createPinterestSource({ locale })` | `en-US`. Enviado como `Accept-Language` |
+| `transport` | `createPinterestSource({ transport })` | `fetch` do undici, pelo proxy se houver um |
+| `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | a variável de ambiente ou `~/.cache/botticelli`, 200 MB, `Date.now` |
+| `maxBytes` | `saveRef({ … })` | 30 MB |
+| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `library` do arquivo de config |
+
+## Planejado
+
+> **Status:** planejado. Os nomes podem mudar.
+
+| Configuração | De onde vem | Notas |
+|---|---|---|
+| `BOTTICELLI_PINTEREST_COOKIE_FILE` | ambiente | Caminho de um arquivo de cookie, `chmod 600`. Veja [Login](./login.md). M5 |
+| Variável do token do Are.na | ambiente | Nome ainda não decidido. M6 |
+
+## Solução de problemas / FAQ
+
+**Defini `BOTTICELLI_TIMEOUT_MS=0` e nada mudou.** Zero e valores que não são número voltam para 20000.
+
+**Qual proxy vence?** `BOTTICELLI_PROXY`, depois `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
+
+**Onde fica o meu arquivo de configuração?** `botticelli.config.json`, na pasta onde o servidor inicia. Ele é opcional. O servidor não procura nas pastas acima.
+
+**Mudei o arquivo e nada aconteceu.** O servidor lê o arquivo na partida. Reinicie o servidor.
+
+**O servidor sai com `[botticelli] botticelli.config.json: …`.** O arquivo tem JSON inválido, uma chave desconhecida ou um valor fora do intervalo. A mensagem nomeia a chave. Corrija e inicie de novo.
+
+**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`. O padrão é `refs/` no diretório de trabalho.
+
+**A pasta do cache cresce sem limite?** Não. Ela guarda no máximo 200 MB e apaga as entradas mais antigas.
