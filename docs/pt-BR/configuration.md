@@ -19,7 +19,7 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. Como o `library`, é escolha sua, então um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
 
-Um valor vazio conta como não definido em todas elas. `~` é a pasta pessoal do usuário que roda o processo.
+Um valor vazio conta como não definido em todas elas. Nos padrões acima, `~` é a pasta pessoal do usuário que roda o processo. Um `~` que você escreve num valor não é expandido: no `env` de um cliente MCP, onde nenhum shell roda, escreva o caminho absoluto.
 
 Exemplo:
 
@@ -67,7 +67,7 @@ O arquivo é estrito. Uma chave desconhecida, em qualquer nível, é um erro. É
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. Se você deixar `library` de fora, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` é permitido, porque esse caminho foi escolha sua.
+`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. `BOTTICELLI_LIBRARY` no ambiente é o mesmo tipo de escolha e vence o `library`. Se você não definir nenhum dos dois, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` ou `BOTTICELLI_LIBRARY` é permitido, porque esse caminho foi escolha sua.
 
 ## Opções no código (prontas)
 
@@ -80,7 +80,7 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 | `transport` | `createPinterestSource({ transport })` | `fetch` do undici, pelo proxy se houver um |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | a variável de ambiente ou `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
-| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `library` do arquivo de config |
+| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `BOTTICELLI_LIBRARY` quando definido, senão o `library` do arquivo de config |
 
 ## Planejado
 

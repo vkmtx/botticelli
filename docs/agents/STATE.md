@@ -24,7 +24,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 ## Things that are easy to get wrong
 
 - **The server stays Source-agnostic** (ADR 0001). A Source marks a refusal `final` (`RefusedError`, `{ final: true }`) when the input is its own page that is not a ref; the server never carries a host list.
-- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config may point anywhere (the user's choice). Saves never overwrite.
+- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config or `BOTTICELLI_LIBRARY` (which wins) may point anywhere (the user's choice). Saves never overwrite.
 - **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" until login (M5).
 - **Install from the release:** download the tarball first. npm 12 refuses `npm install -g <url>` by default (`allow-remote=none`).
 - **The wiki is generated.** Edit `docs/`, then `npm run wiki:check` and `npm run wiki:sync -- <clone of botticelli.wiki.git>`. Never edit the wiki by hand. Home comes from `docs/README.md`; Portuguese pages live in `docs/pt-BR/`.

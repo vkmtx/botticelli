@@ -1,14 +1,17 @@
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_FILE, ConfigSchema, loadConfig } from '../../src/server/config.js';
 
 let cwd: string;
 beforeEach(async () => {
+  // A BOTTICELLI_LIBRARY exported in the developer's shell must not leak into the file-only cases.
+  vi.stubEnv('BOTTICELLI_LIBRARY', '');
   cwd = await realpath(await mkdtemp(path.join(tmpdir(), 'botticelli-config-')));
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(cwd, { recursive: true, force: true });
 });
 

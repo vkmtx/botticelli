@@ -12,7 +12,7 @@ The Library is a folder of saved Refs. Each Board is a subfolder. Every saved im
 
 ## Layout on disk
 
-By default the Library is `refs/` in the current working directory (`libraryRoot` resolves `<cwd>/refs`). The `library` key in `botticelli.config.json` sets another folder ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
+By default the Library is `refs/` in the current working directory (`libraryRoot` resolves `<cwd>/refs`). The `library` key in `botticelli.config.json` sets another folder ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)), and `BOTTICELLI_LIBRARY` in the server's environment wins over both ([Configuration](./configuration.md#environment-variables-built)).
 
 ```text
 refs/
@@ -109,7 +109,7 @@ Saving writes files, so it is built defensively. These rules are tested in `test
 | Rule | How |
 |---|---|
 | Nothing outside the Library | `assertInside` refuses a path that leaves the root, by `..` or an absolute path, and again after resolving symlinks of the nearest existing parent |
-| A symlinked default root is refused | When `library` is not set in the config, the MCP server's `save` and `moodboard` refuse (`outside the library`) if `refs/` itself is a symlink; a symlink at a `library` path you set yourself is allowed |
+| A symlinked default root is refused | When neither `library` in the config nor `BOTTICELLI_LIBRARY` is set, the MCP server's `save` and `moodboard` refuse (`outside the library`) if `refs/` itself is a symlink; a symlink at a `library` or `BOTTICELLI_LIBRARY` path you set yourself is allowed |
 | No broken symlinks | A dangling symlink on the path is refused: the code never trusts where it points |
 | No overwriting | A save first checks the name with `lstat`, so anything on it, a dangling symlink included, counts as taken. Then the file is created with exclusive create (`O_EXCL`). If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |

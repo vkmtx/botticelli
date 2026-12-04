@@ -19,7 +19,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. Like `library`, it is your choice, so a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
 
-An empty value counts as unset for all of them. `~` is the home directory of the user running the process.
+An empty value counts as unset for all of them. In the defaults above, `~` is the home directory of the user running the process. A `~` you write in a value is not expanded: in an MCP client's `env`, where no shell runs, write the absolute path.
 
 Example:
 
@@ -67,7 +67,7 @@ The file is strict. An unknown key, at any level, is an error. This is on purpos
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder. If you leave `library` out, the MCP server's `save` and `moodboard` refuse to run when the default `refs/` folder is itself a symlink (a cloned repo could point it at a folder you did not mean to write to); a symlink at a path you set in `library` is allowed, because that path is your choice.
+`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder. `BOTTICELLI_LIBRARY` in the environment is the same kind of choice and wins over `library`. If you set neither, the MCP server's `save` and `moodboard` refuse to run when the default `refs/` folder is itself a symlink (a cloned repo could point it at a folder you did not mean to write to); a symlink at a path you set in `library` or `BOTTICELLI_LIBRARY` is allowed, because that path is your choice.
 
 ## Options in code (built)
 
@@ -80,7 +80,7 @@ These are not environment variables. They are arguments to the functions, for sc
 | `transport` | `createPinterestSource({ transport })` | undici `fetch`, through the proxy if set |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | env or `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
-| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. The server passes `library` from the config file |
+| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. The server passes `BOTTICELLI_LIBRARY` when set, else `library` from the config file |
 
 ## Planned
 
