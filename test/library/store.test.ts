@@ -234,8 +234,9 @@ describe('hostile library contents', () => {
       ref: makeRef('k1'),
       image: makeImage({ mimeType: 'image/png' }),
     });
-    expect(path.basename(saved.path)).toBe('01_k1-2.png');
+    // The security property first: nothing was written through the link, outside the library.
     await expect(readFile(outsideFile)).rejects.toThrow();
+    expect(path.basename(saved.path)).toBe('01_k1-2.png');
     expect((await readJson(saved.sidecarPath)).file).toBe('01_k1-2.png');
     // The image saved under the contested name was rolled back.
     expect(await readdir(boardDir)).not.toContain('01_k1.png');

@@ -1,0 +1,75 @@
+<p align="center"><img src="../assets/brand/mark-transparent.png" width="72" alt="botticelli"></p>
+
+# Privacidade e termos
+
+> **Status:** descreve o código pronto (M0 a M3b, incluindo o servidor MCP) e as decisões do [ADR 0002](../adr/0002-scraping-and-terms.md). Login, Are.na e o Hunter estão planejados, então o que eles enviariam está marcado como planejado.
+
+## Em um minuto
+
+O botticelli não tem vínculo com o Pinterest. Ele lê os mesmos recursos públicos da web que o site do Pinterest lê, porque a API oficial não tem busca por palavra-chave para apps de terceiros. Isso vai contra o espírito dos Termos de Serviço do Pinterest, e você precisa saber disso antes de usar a ferramenta. O servidor só envia requisições ao Pinterest e à CDN de imagens dele. Não há telemetria. As imagens salvas servem de referência, e cada imagem salva guarda a sua origem para você poder dar crédito a quem criou.
+
+## Termos de Serviço
+
+- A API oficial v5 do Pinterest não tem busca pública por palavra-chave para apps de terceiros. Ela só alcança os pins e boards do próprio usuário logado, e o acesso Standard exige a revisão do app.
+- Para buscar referências, o botticelli lê os recursos JSON que o pinterest.com usa (`/resource/<Name>Resource/get/`). Eles não são uma API pública. Podem mudar ou ser bloqueados sem aviso.
+- Usá-los vai contra o espírito dos Termos de Serviço do Pinterest. Este projeto aceita essa troca e diz isso abertamente. Você usa por sua conta e risco. Leia os termos atuais do Pinterest e decida.
+- O botticelli mantém uma taxa de requisições modesta e descarta anúncios. Ele envia um `User-Agent` de navegador desktop e os headers que os próprios scripts do site enviam (`X-Requested-With`, `X-Pinterest-AppState`). Ele não usa navegador nem tenta se passar por uma pessoa.
+- Se você fizer login (planejado), a sua conta do Pinterest pode ser restringida. Use uma conta secundária ([Login](./login.md)).
+
+Sem vínculo: o botticelli é um projeto open source independente. Não tem a marca do Pinterest. "Pinterest" é marca registrada do seu titular.
+
+## Uso como referência e crédito
+
+- As imagens baixadas servem de referência: estudo, mood boards, briefs. Elas não são suas para republicar.
+- Respeite quem criou. Quando usar uma referência em um trabalho que você publica, dê crédito à origem e peça permissão onde for preciso.
+- Toda imagem salva ganha um [Sidecar](./library-and-moodboards.md#campos-do-sidecar) com `pageUrl`, `sourceLink`, `sourceDomain`, `author` e `collection`. Os créditos de um Moodboard vêm dali.
+
+## Taxa de requisições
+
+- Não existe crawler em segundo plano. As requisições acontecem quando você ou o seu agente chama uma ferramenta ou uma função.
+- Uma chamada lê no máximo 12 páginas de resultado. As ferramentas MCP pedem 24 Refs, a menos que a chamada ou o `search.limit` diga outra coisa ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O adapter do Pinterest, chamado pelo código, pede 20 (25 para um board).
+- Respostas 429 e 5xx são repetidas duas vezes, com espera de 1 s e de 2 s.
+- Hoje não há limitador global de taxa no código. Uma medição em 2026-12-02 fez 30 buscas seguidas sem login e 10 em paralelo, sem bloqueio. Isso não é garantia. Mantenha um ritmo modesto.
+
+## O que é enviado para onde
+
+| Para | O quê | Por quê |
+|---|---|---|
+| `www.pinterest.com` | O texto da busca, pin ids, caminhos de board e um pequeno objeto JSON `options`, como parâmetros de query. Headers: um `User-Agent` de navegador desktop, `Accept-Language` (`en-US` por padrão), `X-Pinterest-Source-Url` (o caminho de página que a chamada representa, como os scripts do próprio site enviam) e os cookies de sessão e o token CSRF que o próprio Pinterest emitiu durante a execução | Chamadas de recurso |
+| `pin.it` e hosts do Pinterest | Um GET sem corpo, só quando você passa um link curto | Resolver o link até um pin |
+| `*.pinimg.com` (HTTPS) | Um GET com `Referer: https://www.pinterest.com/` | Baixar imagens e vídeos |
+| O seu proxy, se você definir um | Tudo o que está acima | A política da sua rede |
+
+Nada além disso. O servidor MCP só busca no Pinterest e na CDN de imagens dele. Uma busca com o seu texto vai para o Pinterest. Ela não vai para nenhum outro serviço.
+
+Uma requisição não é feita pelo botticelli. Uma página de [Moodboard](./library-and-moodboards.md#moodboards) pede ao Google Fonts duas fontes (Cinzel e EB Garamond). Quem faz essa requisição é o seu navegador, quando você abre a página. O servidor não faz, e a página usa Georgia se a requisição for bloqueada.
+
+## O que é guardado, e onde
+
+| O quê | Onde | Notas |
+|---|---|---|
+| Refs salvas, Sidecars e páginas de Moodboard | A Library, `refs/` por padrão | Seus arquivos |
+| Configurações do projeto | `botticelli.config.json` na pasta onde o servidor inicia | Opcional. Sem segredos |
+| Endpoints aprendidos | `~/.config/botticelli/endpoints.json` | Nomes de recurso e opções. Sem dados pessoais |
+| Cache | `~/.cache/botticelli` | Pastas `0700`, arquivos `0600`. Pode apagar sem medo |
+| Cookies de sessão do Pinterest | Só na memória | Um jar para a execução. Nunca escrito em disco |
+| Logs | stderr | Mensagens curtas. Valores de cookie nunca aparecem (planejado: vale também para o cookie de login) |
+
+## Telemetria
+
+Nenhuma. O código-fonte não tem analytics, nem relatório de falhas, nem chamada a qualquer host além do Pinterest, `pin.it` e `*.pinimg.com`. Você pode conferir: procure URLs e `fetch` em `src/`. O servidor MCP fala com o cliente por stdio e não abre porta de rede. A única requisição de terceiros em todo o projeto é a das fontes que uma página de Moodboard faz no seu navegador (veja acima).
+
+## Reportar um problema
+
+- Uma vulnerabilidade: use um Security Advisory privado, veja [SECURITY.md](../../SECURITY.md).
+- Um pedido de remoção do Pinterest ou uma dúvida sobre estes termos: abra uma issue ou fale com o mantenedor, @vkmtx.
+
+## Solução de problemas / FAQ
+
+**Posso usar as imagens no meu produto?** Do jeito que estão, não. Elas são referências. Peça a quem criou.
+
+**O Pinterest vai me banir?** O uso anônimo não causou bloqueio nos testes. Uma sessão com login pode restringir a conta. É por isso que o login é opcional.
+
+**O botticelli envia as minhas buscas para alguém além do Pinterest?** Não.
+
+**Ele guarda a minha senha do Pinterest?** Não. Ele nunca pede uma.

@@ -6,11 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
 ### Added
 
 - Docs: Install (Claude Code, Claude Desktop, Cursor, VS Code, Codex CLI, Windsurf), Recipes, FAQ, Troubleshooting (every user-facing error), Writing a Source, Decisions (ADR index) and Releasing. Tools now shows real captured requests and results, a real contact sheet and a real Moodboard.
-- Portuguese versions of the user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) in `docs/pt-BR/`.
+- Portuguese versions of every guide in `docs/pt-BR/`: Install, Getting started, Tools, Recipes, FAQ, Troubleshooting, Sources, Login, Library and moodboards, Configuration, Resilience, Privacy and terms, Architecture and Writing a Source.
 - Wiki sync: Portuguese pages with a language switch, ADR, Support and Context pages, images copied into the wiki, and `npm run wiki:check` for broken links and anchors.
+
+### Fixed
+
+- `related` and `collection` take `cursor`, so the `next` they return gets the next page (#30).
+- **Security.** On Windows, a dangling symlink on a save name counts as taken, as it does on Linux and macOS. Before, `save` could create the file the link pointed to, outside the Library ([GHSA-gcjr-r22j-mxc6](https://github.com/vkmtx/botticelli/security/advisories/GHSA-gcjr-r22j-mxc6), #29).
 
 ### Changed
 
@@ -48,5 +55,6 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.1.0...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.1.1...dev
+[0.1.1]: https://github.com/vkmtx/botticelli/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/vkmtx/botticelli/releases/tag/v0.1.0

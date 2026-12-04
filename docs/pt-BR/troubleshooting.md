@@ -24,8 +24,8 @@ Uma chamada de ferramenta que falha volta com `isError` definido e uma única me
 O npm 12 se recusa a instalar um tarball direto de uma URL. Baixe o arquivo primeiro e depois instale o arquivo local:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 A flag `--allow-remote=all` também funciona, mas um arquivo local é mais seguro e funciona no npm 10, 11 e 12.
@@ -35,8 +35,8 @@ A flag `--allow-remote=all` também funciona, mas um arquivo local é mais segur
 Use o downloader do próprio PowerShell, ou salve o arquivo pela página da release no navegador:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz -OutFile botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 ### Nenhum resultado ou tudo filtrado
@@ -53,7 +53,7 @@ Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
 | `repost of <key>` | A mesma imagem já aparece no resultado |
 
-Os filtros rodam depois que o Pinterest responde, então um filtro apertado com um `limit` pequeno deixa poucas Refs. Aumente o `limit`, passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](../configuration.md#project-config-file-botticelliconfigjson)).
+Os filtros rodam depois que o Pinterest responde, então um filtro apertado com um `limit` pequeno deixa poucas Refs. Aumente o `limit`, passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ### Uma Ref de search não funciona em get ou related
 
@@ -61,11 +61,11 @@ O Pinterest sem login não dá pin id aos resultados de busca, de board e de rel
 
 ### Erros de rede
 
-`Network error reaching <host>` significa que o host não pode ser alcançado. Nenhum outro endpoint é tentado. Confira a sua conexão e depois defina `BOTTICELLI_PROXY` (ou `HTTPS_PROXY`) se o Pinterest estiver bloqueado. Para conexões lentas, aumente `BOTTICELLI_TIMEOUT_MS` (padrão 20000). Veja [Configuration](../configuration.md#environment-variables-built).
+`Network error reaching <host>` significa que o host não pode ser alcançado. Nenhum outro endpoint é tentado. Confira a sua conexão e depois defina `BOTTICELLI_PROXY` (ou `HTTPS_PROXY`) se o Pinterest estiver bloqueado. Para conexões lentas, aumente `BOTTICELLI_TIMEOUT_MS` (padrão 20000). Veja [Configuration](./configuration.md#variáveis-de-ambiente-prontas).
 
 ### O Pinterest mudou alguma coisa
 
-Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o Pinterest provavelmente mudou. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](../resilience.md).
+Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o Pinterest provavelmente mudou. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](./resilience.md).
 
 ## Mensagens de inicialização (stderr)
 
@@ -76,7 +76,7 @@ Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTT
 | `[botticelli] botticelli.config.json: <key path>: <reason>` | Um valor está fora do intervalo ou a chave é desconhecida. `(root)` indica uma chave de nível superior. Exemplos: `filters.minWidth: Too small: expected number to be >0`, `(root): Unrecognized key: "cookie"` | Corrija ou remova a chave. O seu valor nunca é repetido na mensagem |
 | `[botticelli] startup failed` | Um erro de partida sem mensagem | Rode `botticelli` em um terminal e reporte |
 
-Link: [Configuration](../configuration.md#project-config-file-botticelliconfigjson).
+Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson).
 
 ## Mensagens das ferramentas
 
@@ -118,7 +118,7 @@ Link: [Configuration](../configuration.md#project-config-file-botticelliconfigjs
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | A resposta veio em um formato inesperado | Confira o link e depois reporte |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS ou timeout. Os detalhes incluem `no response within <ms> ms`, `no data for <ms> ms while reading the body` | Veja [Erros de rede](#erros-de-rede) |
 
-Link: [Resilience](../resilience.md), [Sources](../sources.md#troubleshooting--faq).
+Link: [Resilience](./resilience.md), [Sources](./sources.md#solução-de-problemas--faq).
 
 ### Imagens
 
@@ -150,7 +150,7 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `Board "<name>" has no saved refs` | `moodboard` em um Board desconhecido ou vazio | Use o nome que você deu ao `save` |
 | `<path> is a directory` | Uma pasta está onde `moodboard.html` deveria ficar | Renomeie a pasta |
 
-Link: [Library and moodboards](../library-and-moodboards.md#path-confinement-and-safety).
+Link: [Library and moodboards](./library-and-moodboards.md#confinamento-de-caminho-e-segurança).
 
 ## Mensagens em segundo plano (stderr)
 

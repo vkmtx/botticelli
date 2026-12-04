@@ -44,5 +44,13 @@
 - [Receitas](Recipes-pt-BR)
 - [Perguntas frequentes](FAQ-pt-BR)
 - [Solução de problemas](Troubleshooting-pt-BR)
+- [Fontes](Sources-pt-BR)
+- [Biblioteca e moodboards](Library-And-Moodboards-pt-BR)
+- [Configuração](Configuration-pt-BR)
+- [Login](Login-pt-BR)
+- [Resiliência](Resilience-pt-BR)
+- [Privacidade e termos](Privacy-And-Terms-pt-BR)
+- [Arquitetura](Architecture-pt-BR)
+- [Escrevendo uma Source](Writing-A-Source-pt-BR)
 
 </details>

@@ -18,11 +18,11 @@
 
 Motor de referências visuais para agentes de IA, como servidor MCP. Garimpe o Pinterest (mais fontes em breve), descarte o ruído (lojas de templates, miniaturas de baixa resolução, reposts), veja o que sobrou em uma única folha de contato numerada, salve as escolhidas com a origem e a paleta, e monte um moodboard.
 
-> **Status:** em construção. A v0.1.0 está publicada no GitHub; o pacote npm ainda não. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
+> **Status:** em construção. A v0.1.1 está publicada no GitHub; o pacote npm ainda não. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
 
 ## O que funciona hoje
 
-O servidor MCP funciona. Ele tem oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` e `palette`. Instale a [release v0.1.0](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0) baixando `botticelli-0.1.0.tgz` e rodando `npm install -g ./botticelli-0.1.0.tgz`, depois `claude mcp add -s project botticelli -- botticelli`. Veja [Primeiros passos](./docs/pt-BR/getting-started.md#install-as-an-mcp-server). O pacote npm ainda não foi publicado.
+O servidor MCP funciona. Ele tem oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard` e `palette`. Instale a [release v0.1.1](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1) baixando `botticelli-0.1.1.tgz` e rodando `npm install -g ./botticelli-0.1.1.tgz`, depois `claude mcp add -s project botticelli -- botticelli`. Veja [Primeiros passos](./docs/pt-BR/getting-started.md#install-as-an-mcp-server). O pacote npm ainda não foi publicado.
 
 <p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roteiro como um mapa estelar. Pronto: M0 fundação, M1 adaptador do Pinterest, M2 pipeline, M3a biblioteca e cache, M3b servidor MCP. Próximo: M4 caçador e saúde. Planejado: M5 login, M6 Are.na, M7 primeira versão. Depois: Cosmos e mais."></a></p>
 
@@ -49,10 +49,10 @@ Veja o [roteiro](./docs/roadmap.md) para o quadro completo.
 
 Comece em [docs/README.md](./docs/README.md). Os guias:
 
-- [Primeiros passos](./docs/pt-BR/getting-started.md) e [Arquitetura](./docs/architecture.md)
-- [Ferramentas](./docs/pt-BR/tools.md), [Fontes](./docs/sources.md) e [Biblioteca e moodboards](./docs/library-and-moodboards.md)
-- [Resiliência](./docs/resilience.md), [Login](./docs/login.md) e [Configuração](./docs/configuration.md)
-- [Privacidade e termos](./docs/privacy-and-terms.md), [Glossário](./docs/glossary.md) e [Roteiro](./docs/roadmap.md)
+- [Primeiros passos](./docs/pt-BR/getting-started.md) e [Arquitetura](./docs/pt-BR/architecture.md)
+- [Ferramentas](./docs/pt-BR/tools.md), [Fontes](./docs/pt-BR/sources.md) e [Biblioteca e moodboards](./docs/pt-BR/library-and-moodboards.md)
+- [Resiliência](./docs/pt-BR/resilience.md), [Login](./docs/pt-BR/login.md) e [Configuração](./docs/pt-BR/configuration.md)
+- [Privacidade e termos](./docs/pt-BR/privacy-and-terms.md), [Glossário](./docs/glossary.md) e [Roteiro](./docs/roadmap.md)
 
 Os mesmos guias estão espelhados na [wiki](https://github.com/vkmtx/botticelli/wiki).
 

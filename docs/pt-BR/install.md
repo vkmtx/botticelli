@@ -2,7 +2,7 @@
 
 # Instalação
 
-> **Status:** pronto (M3b, #4). A v0.1.0 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
+> **Status:** pronto (M3b, #4). A v0.1.1 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
 
 ## Em um minuto
 
@@ -11,17 +11,17 @@ Você precisa do Node 22.19 ou mais novo. Baixe o arquivo da release, instale co
 ## Requisitos
 
 - Node.js `22.19.0` ou mais novo. Confira com `node --version`. O CI roda Node 22 e 24.
-- Acesso de rede a `www.pinterest.com`, `pin.it` e `*.pinimg.com`. Nenhum outro endereço é contatado ([Privacidade e termos](../privacy-and-terms.md#what-is-sent-where)).
+- Acesso de rede a `www.pinterest.com`, `pin.it` e `*.pinimg.com`. Nenhum outro endereço é contatado ([Privacidade e termos](./privacy-and-terms.md#o-que-é-enviado-para-onde)).
 
 ## Instale o servidor
 
 ### A partir da release
 
-Baixe o tarball da [release v0.1.0](https://github.com/vkmtx/botticelli/releases/tag/v0.1.0) e instale. Isso coloca o comando `botticelli` no seu PATH.
+Baixe o tarball da [release v0.1.1](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1) e instale. Isso coloca o comando `botticelli` no seu PATH.
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma URL, a menos que você passe `--allow-remote=all`. Instalar o arquivo local funciona com o npm 10, 11 e 12. Você pode apagar o tarball depois da instalação.
@@ -29,8 +29,8 @@ Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma
 No Windows PowerShell, baixe com:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz -OutFile botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 Confira o comando:
@@ -74,7 +74,7 @@ As diferenças são o arquivo onde ela vai, o nome da chave em alguns clientes e
 
 ## Onde o servidor inicia importa
 
-O servidor usa a pasta em que ele é iniciado. Essa pasta guarda a sua Library (a biblioteca de imagens salvas, `refs/`) e o seu `botticelli.config.json` opcional ([Configuração](../configuration.md#project-config-file-botticelliconfigjson)). O servidor não procura nas pastas acima.
+O servidor usa a pasta em que ele é iniciado. Essa pasta guarda a sua Library (a biblioteca de imagens salvas, `refs/`) e o seu `botticelli.config.json` opcional ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O servidor não procura nas pastas acima.
 
 | Cliente | Inicia o servidor em | O que fazer |
 |---|---|---|
@@ -98,7 +98,7 @@ Para um cliente sem configuração de diretório de trabalho, rode o servidor po
 
 No Windows, use `"command": "cmd"` e `"args": ["/c", "cd /d C:\\path\\to\\project && botticelli"]`.
 
-Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](../configuration.md#project-config-file-botticelliconfigjson)).
+Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 
 ## Claude Code

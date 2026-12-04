@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.1 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -11,8 +11,8 @@ Instale o servidor, adicione ao seu agente e peça referências. Em cerca de cin
 ## 1. Instale
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.0/botticelli-0.1.0.tgz
-npm install -g ./botticelli-0.1.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
+npm install -g ./botticelli-0.1.1.tgz
 ```
 
 Depois registre no seu agente. No Claude Code, a partir da pasta do seu projeto:
@@ -117,7 +117,7 @@ Abra `refs/poster-typography/moodboard.html` no navegador. É uma página estát
 
 - [Receitas](./recipes.md): prompts para trabalhos comuns. Um briefing até um Moodboard, mais como este, importar um board, filtros.
 - [Ferramentas](./tools.md): cada parâmetro, valor padrão e erro.
-- [Configuração](../configuration.md): filtros padrão e a pasta da Library.
+- [Configuração](./configuration.md): filtros padrão e a pasta da Library.
 - [FAQ](./faq.md) e [Solução de problemas](./troubleshooting.md).
 
 <a id="install-as-an-mcp-server"></a>
@@ -178,7 +178,7 @@ const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, la
 await writeFile('sheet.jpg', sheet);
 ```
 
-O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](../sources.md)).
+O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](./sources.md)).
 
 ## Solução de problemas / FAQ
 
