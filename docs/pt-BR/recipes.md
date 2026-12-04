@@ -207,9 +207,9 @@ O resultado também tem um objeto `collection` com `name`, `count` e `owner` do 
 }
 ```
 
-Cada imagem salva ganha um Sidecar (o arquivo `.json` ao lado dela), e o Sidecar guarda em `ref.collection` o board de onde ela veio. Veja [Library and moodboards](../library-and-moodboards.md#sidecar-fields).
+Cada imagem salva ganha um Sidecar (o arquivo `.json` ao lado dela), e o Sidecar guarda em `ref.collection` o board de onde ela veio. Veja [Library and moodboards](./library-and-moodboards.md#campos-do-sidecar).
 
-`collection` aceita no máximo 100 Refs, e `save` aceita no máximo 36 por chamada. Para um board grande, o agente salva em lotes. A URL do board precisa ser pública. Um board privado dá `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` e exige [login](../login.md), que está planejado.
+`collection` aceita no máximo 100 Refs, e `save` aceita no máximo 36 por chamada. Para um board grande, o agente salva em lotes. A URL do board precisa ser pública. Um board privado dá `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` e exige [login](./login.md), que está planejado.
 
 ## Presets de filtro no arquivo de config
 
@@ -266,7 +266,7 @@ Reinicie o servidor depois de editar o arquivo. Ele é lido uma vez, na partida.
 
 Cinco das seis Refs eram mais estreitas que 1000 px, então sobrou uma. Um filtro apertado com um `limit` pequeno devolve poucas Refs. Aumente o `limit` ou peça ao agente a próxima página.
 
-Para ignorar o arquivo em uma busca, diga isso no prompt: "busque de novo sem largura mínima". O agente passa `filters: {"minWidth": 1}` (o valor precisa ser um número inteiro maior que zero). Todas as chaves estão em [Configuration](../configuration.md#project-config-file-botticelliconfigjson).
+Para ignorar o arquivo em uma busca, diga isso no prompt: "busque de novo sem largura mínima". O agente passa `filters: {"minWidth": 1}` (o valor precisa ser um número inteiro maior que zero). Todas as chaves estão em [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson).
 
 ## Comparar duas direções lado a lado
 
@@ -318,7 +318,7 @@ Você tem duas ideias e quer ver uma ao lado da outra.
 
 ## Dar crédito às suas referências
 
-As imagens do Pinterest pertencem aos seus criadores. Você guarda a origem junto com cada imagem para poder dar o crédito ([Privacy and terms](../privacy-and-terms.md#reference-use-and-credit)).
+As imagens do Pinterest pertencem aos seus criadores. Você guarda a origem junto com cada imagem para poder dar o crédito ([Privacy and terms](./privacy-and-terms.md#uso-como-referência-e-crédito)).
 
 **Prompt**
 

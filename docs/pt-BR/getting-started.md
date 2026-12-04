@@ -117,7 +117,7 @@ Abra `refs/poster-typography/moodboard.html` no navegador. É uma página estát
 
 - [Receitas](./recipes.md): prompts para trabalhos comuns. Um briefing até um Moodboard, mais como este, importar um board, filtros.
 - [Ferramentas](./tools.md): cada parâmetro, valor padrão e erro.
-- [Configuração](../configuration.md): filtros padrão e a pasta da Library.
+- [Configuração](./configuration.md): filtros padrão e a pasta da Library.
 - [FAQ](./faq.md) e [Solução de problemas](./troubleshooting.md).
 
 <a id="install-as-an-mcp-server"></a>
@@ -178,7 +178,7 @@ const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, la
 await writeFile('sheet.jpg', sheet);
 ```
 
-O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](../sources.md)).
+O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](./sources.md)).
 
 ## Solução de problemas / FAQ
 

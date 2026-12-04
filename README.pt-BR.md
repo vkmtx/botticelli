@@ -49,10 +49,10 @@ Veja o [roteiro](./docs/roadmap.md) para o quadro completo.
 
 Comece em [docs/README.md](./docs/README.md). Os guias:
 
-- [Primeiros passos](./docs/pt-BR/getting-started.md) e [Arquitetura](./docs/architecture.md)
-- [Ferramentas](./docs/pt-BR/tools.md), [Fontes](./docs/sources.md) e [Biblioteca e moodboards](./docs/library-and-moodboards.md)
-- [Resiliência](./docs/resilience.md), [Login](./docs/login.md) e [Configuração](./docs/configuration.md)
-- [Privacidade e termos](./docs/privacy-and-terms.md), [Glossário](./docs/glossary.md) e [Roteiro](./docs/roadmap.md)
+- [Primeiros passos](./docs/pt-BR/getting-started.md) e [Arquitetura](./docs/pt-BR/architecture.md)
+- [Ferramentas](./docs/pt-BR/tools.md), [Fontes](./docs/pt-BR/sources.md) e [Biblioteca e moodboards](./docs/pt-BR/library-and-moodboards.md)
+- [Resiliência](./docs/pt-BR/resilience.md), [Login](./docs/pt-BR/login.md) e [Configuração](./docs/pt-BR/configuration.md)
+- [Privacidade e termos](./docs/pt-BR/privacy-and-terms.md), [Glossário](./docs/glossary.md) e [Roteiro](./docs/roadmap.md)
 
 Os mesmos guias estão espelhados na [wiki](https://github.com/vkmtx/botticelli/wiki).
 

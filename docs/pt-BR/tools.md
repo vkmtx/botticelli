@@ -35,7 +35,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 
-"Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](../library-and-moodboards.md#the-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+"Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
 
 Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
 
@@ -75,7 +75,7 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 |---|---|---|---|
 | `query` | string | obrigatório | Sem espaços nas pontas, pelo menos 1 caractere |
 | `sources` | string[] | toda Source com `search` | Hoje só `pinterest`. Um id desconhecido é recusado |
-| `limit` | inteiro de 1 a 100 | `search.limit` do [`botticelli.config.json`](../configuration.md#project-config-file-botticelliconfigjson), senão 24 | Quantas Refs pedir à Source, e o máximo a devolver |
+| `limit` | inteiro de 1 a 100 | `search.limit` do [`botticelli.config.json`](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson), senão 24 | Quantas Refs pedir à Source, e o máximo a devolver |
 | `cursor` | string | nenhum | O `next` de um resultado anterior da mesma busca |
 | `filters.minWidth` | inteiro maior que 0 | nenhum | Descarta Refs com largura conhecida abaixo disto |
 | `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Quadrado é uma razão largura/altura a até 10% de 1 |
@@ -178,7 +178,7 @@ Uma busca cujos filtros removem todas as Refs devolve `"refs": []` e os motivos 
 | `Unknown source "arena"` | `sources` cita uma Source que não está instalada |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | O `cursor` foi editado, ou veio de outro lugar |
 | `MCP error -32602: Input validation error: Invalid arguments for tool search: Too big: expected number to be <=100 at limit` | Um parâmetro está fora do intervalo (aqui `limit: 500`) |
-| `Pinterest search failed on every known endpoint: …` | O Pinterest recusou ou mudou. Veja [Resiliência](../resilience.md) |
+| `Pinterest search failed on every known endpoint: …` | O Pinterest recusou ou mudou. Veja [Resiliência](./resilience.md) |
 | `Network error reaching www.pinterest.com: …` | Sem conexão. Veja [Solução de problemas](./troubleshooting.md#erros-de-rede) |
 
 ### `related`
@@ -588,7 +588,7 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
 }
 ```
 
-A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](../library-and-moodboards.md).
+A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
 
 **Erros**
 
@@ -626,7 +626,7 @@ Resultado:
 }
 ```
 
-A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](../library-and-moodboards.md#moodboards).
+A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](./library-and-moodboards.md#moodboards).
 
 ![Uma página de Moodboard para o Board poster typography](../assets/examples/moodboard.jpg)
 
@@ -705,11 +705,11 @@ Cinco das seis Refs que a Source deu eram mais estreitas que 1000 px, então sob
 
 > Só será lançada se o teste com login passar ([ADR 0004](../adr/0004-optional-login.md)). Senão, fica desligada e o motivo é documentado.
 
-Recebe `image`, um caminho de arquivo local, e devolve Refs parecidas com ela. A busca visual do Pinterest responde 401 sem login (medido em 2026-12-02), então ela precisa de um [login](../login.md). Não está registrada hoje.
+Recebe `image`, um caminho de arquivo local, e devolve Refs parecidas com ela. A busca visual do Pinterest responde 401 sem login (medido em 2026-12-02), então ela precisa de um [login](./login.md). Não está registrada hoje.
 
 ### `health`
 
-Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunter. Não está registrada hoje. Veja [Resiliência](../resilience.md#hunter-and-health-planned-m4).
+Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunter. Não está registrada hoje. Veja [Resiliência](./resilience.md#hunter-e-health-planejado-m4).
 
 ## Solução de problemas / FAQ
 
