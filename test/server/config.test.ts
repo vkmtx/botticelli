@@ -115,9 +115,11 @@ describe('loadConfig — happy', () => {
 
 describe('loadConfig — BOTTICELLI_LIBRARY', () => {
   it('sets the library from the environment when the file has none', async () => {
-    const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: '/abs/refs' });
-    expect(root).toBe(path.resolve('/abs/refs'));
-    expect(config.library).toBe('/abs/refs');
+    // A truly absolute path (with its drive on Windows), so resolving against cwd leaves it as is.
+    const abs = path.join(tmpdir(), 'botticelli-env-library');
+    const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: abs });
+    expect(root).toBe(abs);
+    expect(config.library).toBe(abs);
   });
 
   it('wins over library in the file', async () => {
