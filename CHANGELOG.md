@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Portuguese versions of the user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) in `docs/pt-BR/`.
 - Wiki sync: Portuguese pages with a language switch, ADR, Support and Context pages, images copied into the wiki, and `npm run wiki:check` for broken links and anchors.
 
+### Fixed
+
+- On Windows, a dangling symlink on a save name no longer lets `save` write the Sidecar outside the Library (#29).
+
 ### Changed
 
 - CI adds a packed-tarball MCP smoke on Linux, macOS and Windows, tests on macOS and Windows, dependency review, and a docs job (offline link check, actionlint, wiki-sync dry run).
