@@ -189,6 +189,7 @@ More Refs like one pin, in Pinterest's own order (no ranking). **Read-only.**
 |---|---|---|---|
 | `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
+| `cursor` | string | none | The `next` of an earlier `related` result for the same ref |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. The Handle `p:7dd2` is the pin that `get` returned in the same session (see [`get`](#get)):
@@ -261,7 +262,7 @@ Result, trimmed:
 }
 ```
 
-The Refs are numbered from `#1` and carry no pin id, so `related` is one hop: you cannot chain it from its own results. `related` has no `cursor` param. `next` is returned for information.
+The Refs are numbered from `#1` and carry no pin id, so `related` is one hop: you cannot chain it from its own results. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
 **Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. A Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
 
@@ -273,6 +274,7 @@ The Refs inside a Pinterest board, given its URL. **Read-only.**
 |---|---|---|---|
 | `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
+| `cursor` | string | none | The `next` of an earlier `collection` result for the same board |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request:

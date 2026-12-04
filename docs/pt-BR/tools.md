@@ -189,6 +189,7 @@ Mais Refs parecidas com um pin, na ordem do próprio Pinterest (sem ranking). **
 |---|---|---|---|
 | `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin. Precisa ser um pin de verdade |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
+| `cursor` | string | nenhum | O `next` de um resultado anterior do `related` para a mesma ref |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição. O Handle `p:7dd2` é o pin que o `get` devolveu na mesma sessão (veja [`get`](#get)):
@@ -261,7 +262,7 @@ Resultado, cortado:
 }
 ```
 
-As Refs são numeradas a partir de `#1` e não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. O `related` não tem o parâmetro `cursor`. O `next` é devolvido só a título de informação.
+As Refs são numeradas a partir de `#1` e não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
 **Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Um Handle vindo de um resultado de busca dá `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
 
@@ -273,6 +274,7 @@ As Refs dentro de um board do Pinterest, a partir da URL dele. **Somente leitura
 |---|---|---|---|
 | `url` | string | obrigatório | `https://www.pinterest.com/<user>/<board>/` ou `<user>/<board>`. Só boards públicos |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
+| `cursor` | string | nenhum | O `next` de um resultado anterior do `collection` para o mesmo board |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição:
