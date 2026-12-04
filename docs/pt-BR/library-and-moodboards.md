@@ -12,7 +12,7 @@ A Library é uma pasta de Refs salvas. Cada Board é uma subpasta. Toda imagem s
 
 ## Estrutura em disco
 
-Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md)).
+Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ```text
 refs/
@@ -120,7 +120,7 @@ Salvar escreve arquivos, então tudo é feito de forma defensiva. Estas regras s
 
 Um limite que vale conhecer: os saves dentro de um mesmo processo esperam a sua vez, então o `index.json` não perde atualizações. Dois processos salvando na mesma Library ao mesmo tempo não são coordenados.
 
-O download é uma etapa separada. `fetchImage` só aceita URLs HTTPS nos hosts de CDN da própria Source ([Fontes](./sources.md)).
+O download é uma etapa separada. `fetchImage` só aceita URLs HTTPS nos hosts de CDN da própria Source ([Fontes](./sources.md#hosts-com-que-o-código-fala)).
 
 ## O cache
 

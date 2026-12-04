@@ -4,13 +4,13 @@
 
 ![TAB. III — Resilientia](../assets/plates/tab-iii-resilientia.jpg)
 
-> **Status:** o registro de endpoints, o failover, a extração por formato e os timeouts estão prontos (M1). O Hunter e a ferramenta `health` estão planejados (M4, #5).
+> **Status:** o Endpoint registry, o failover, a extração por formato e os timeouts estão prontos (M1). O Hunter e a ferramenta `health` estão planejados (M4, #5).
 
 ## Em um minuto
 
 O Pinterest não tem API pública de busca, e os recursos web que ele serve mudam sem aviso. O botticelli se prepara para isso. Cada Capability tem uma lista ordenada de jeitos de chamá-la (Candidates). Quando o primeiro falha, o próximo é tentado, e o que funcionou fica guardado em disco. Os pins são encontrados pelo formato, não por um caminho fixo, então pequenas mudanças no JSON não quebram a leitura. Quando todos os Candidates falham, um Hunter (planejado) vai olhar como o site de verdade faz hoje.
 
-## Registro de endpoints
+## Endpoint registry
 
 Um Endpoint registry (registro de endpoints) liga cada Capability a uma lista ordenada de Candidates.
 
@@ -60,7 +60,7 @@ Os placeholders são `{name}` dentro de qualquer string, inclusive em valores an
 ### Promoção e persistência
 
 - `candidates(capability)` devolve primeiro os Candidates aprendidos, depois os padrões, sem duplicatas (um Candidate é o mesmo quando resource, handler, sourceUrl e options são todos iguais).
-- Quando um Candidate funciona depois que um anterior falhou na mesma chamada, ele é promovido: vai para a frente e o registro é escrito em disco.
+- Quando um Candidate funciona depois que um anterior falhou na mesma chamada, ele é promovido: vai para a frente e o Endpoint registry é escrito em disco.
 - Arquivo: `BOTTICELLI_ENDPOINTS_FILE`, senão `~/.config/botticelli/endpoints.json`. A pasta é criada se não existir.
 - O arquivo é um objeto JSON do nome da Capability para uma lista de Candidates. Entradas com formato ruim são ignoradas. Um arquivo ilegível conta como vazio.
 - O arquivo é lido uma vez, quando a Source Pinterest é criada. Um processo em execução não o lê de novo.
@@ -121,12 +121,12 @@ Defina `BOTTICELLI_TIMEOUT_MS` com um número positivo. Zero ou algo que não se
 3. Ele captura as respostas `/resource/*/get/` que contêm `pinimg`.
 4. Ele extrai `resource`, `X-Pinterest-PWS-Handler`, `source_url` e `options`, e troca os valores conhecidos (`pin`, `query`, `board_id`) por placeholders.
 5. Ele repete a chamada sem o navegador para validá-la.
-6. Se funcionar, ele promove o Candidate no registro.
+6. Se funcionar, ele promove o Candidate no Endpoint registry.
 7. Timeout: 30 segundos.
 
 **Health** confere cada Capability de cada Source. Uma falha dispara o Hunter. A ferramenta `health` devolve o que foi conferido e o que foi recuperado. O Health roda localmente. Uma checagem diária no GitHub Actions é uma automação e fica fora do escopo, a menos que o dono peça.
 
-O teste de aceitação planejado para o M4: apontar o registro para um endpoint morto, rodar `health` e ver o `search` responder de novo sem nenhum passo manual.
+O teste de aceitação planejado para o M4: apontar o Endpoint registry para um endpoint morto, rodar `health` e ver o `search` responder de novo sem nenhum passo manual.
 
 ## Solução de problemas / FAQ
 
@@ -134,7 +134,7 @@ O teste de aceitação planejado para o M4: apontar o registro para um endpoint 
 
 **Eu consertei um endpoint localmente e ele sumiu.** O arquivo aprendido é `~/.config/botticelli/endpoints.json` (ou o caminho da sua variável de ambiente). Um conserto que vale para todos entra em `endpoints.default.json` por um PR.
 
-**O registro mantém um Candidate ruim na frente.** Apague o arquivo aprendido ou remova a entrada. Um Candidate promovido continua na frente até que um diferente seja promovido.
+**O Endpoint registry mantém um Candidate ruim na frente.** Apague o arquivo aprendido ou remova a entrada. Um Candidate promovido continua na frente até que um diferente seja promovido.
 
 **Por que o `related` usou o segundo Candidate?** O primeiro falhou e o segundo respondeu. Isso é failover.
 

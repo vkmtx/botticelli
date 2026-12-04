@@ -76,7 +76,7 @@ O adapter segue um link curto à mão, um salto por vez: `pin.it`, depois o redi
 
 `search`, `related` e `collection` devolvem `next` quando existem mais Refs. Passe-o de volta como `cursor` na mesma chamada. Trate-o como opaco. Ele guarda o bookmark que busca uma página e quantas Refs dessa página você já recebeu, então nenhuma página é cortada e perdida.
 
-Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o primeiro Candidate de endpoint, porque um bookmark pertence ao recurso que o emitiu ([Resiliência](./resilience.md)).
+Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o primeiro Candidate de endpoint, porque um bookmark pertence ao recurso que o emitiu ([Resiliência](./resilience.md#regras-de-failover)).
 
 Uma chamada lê no máximo 12 páginas. Quando o adapter é chamado pelo código sem `limit`, o padrão é 20 para `search` e `related`, e 25 para `collection`. As ferramentas MCP usam `search.limit` no lugar ([De onde vêm os padrões](#de-onde-vêm-os-padrões)). Anúncios (pins promovidos) são descartados.
 

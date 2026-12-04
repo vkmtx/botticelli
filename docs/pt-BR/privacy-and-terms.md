@@ -22,7 +22,7 @@ Sem vínculo: o botticelli é um projeto open source independente. Não tem a ma
 
 - As imagens baixadas servem de referência: estudo, mood boards, briefs. Elas não são suas para republicar.
 - Respeite quem criou. Quando usar uma referência em um trabalho que você publica, dê crédito à origem e peça permissão onde for preciso.
-- Toda imagem salva ganha um [Sidecar](./library-and-moodboards.md) com `pageUrl`, `sourceLink`, `sourceDomain`, `author` e `collection`. Os créditos de um Moodboard vêm dali.
+- Toda imagem salva ganha um [Sidecar](./library-and-moodboards.md#campos-do-sidecar) com `pageUrl`, `sourceLink`, `sourceDomain`, `author` e `collection`. Os créditos de um Moodboard vêm dali.
 
 ## Taxa de requisições
 
@@ -42,7 +42,7 @@ Sem vínculo: o botticelli é um projeto open source independente. Não tem a ma
 
 Nada além disso. O servidor MCP só busca no Pinterest e na CDN de imagens dele. Uma busca com o seu texto vai para o Pinterest. Ela não vai para nenhum outro serviço.
 
-Uma requisição não é feita pelo botticelli. Uma página de [Moodboard](./library-and-moodboards.md) pede ao Google Fonts duas fontes (Cinzel e EB Garamond). Quem faz essa requisição é o seu navegador, quando você abre a página. O servidor não faz, e a página usa Georgia se a requisição for bloqueada.
+Uma requisição não é feita pelo botticelli. Uma página de [Moodboard](./library-and-moodboards.md#moodboards) pede ao Google Fonts duas fontes (Cinzel e EB Garamond). Quem faz essa requisição é o seu navegador, quando você abre a página. O servidor não faz, e a página usa Georgia se a requisição for bloqueada.
 
 ## O que é guardado, e onde
 
