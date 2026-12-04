@@ -21,7 +21,7 @@ describe('libraryRoot', () => {
     expect(libraryRoot({ cwd: '/work/project', configured: 'inspo/library' })).toBe(
       path.resolve('/work/project', 'inspo/library')
     );
-    expect(libraryRoot({ cwd: '/work/project', configured: '/abs/refs' })).toBe('/abs/refs');
+    expect(libraryRoot({ cwd: '/work/project', configured: '/abs/refs' })).toBe(path.resolve('/abs/refs'));
   });
 });
 

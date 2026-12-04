@@ -12,6 +12,11 @@ updates:
       prefix: build
       include: scope
     labels: [dependencies]
+    ignore:
+      # The types follow the oldest supported Node (engines: >=22.19). Newer majors would let
+      # code use APIs that Node 22 lacks without the typecheck noticing.
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     groups:
       npm-minor-patch:
         update-types: [minor, patch]

@@ -134,6 +134,19 @@ describe('search → look → get → palette', () => {
     expect(two.next).toBeUndefined();
   });
 
+  it.each([
+    ['related', { ref: 'a' }],
+    ['collection', { url: 'https://www.pinterest.com/x/y/' }],
+  ] as const)('%s takes the cursor its next hands out', async (tool, args) => {
+    const refs = ['a', 'b', 'c', 'd'].map((k) => makeRef(k));
+    const client = await connect(await makeCtx({ sources: [fakeSource(refs)] }));
+    const one = json(await call(client, tool, { ...args, limit: 2 }));
+    expect(one.next).toBe('2');
+    const two = json(await call(client, tool, { ...args, limit: 2, cursor: one.next }));
+    expect(two.refs.map((r: { key: string }) => r.key)).toEqual(['c', 'd']);
+    expect(two.next).toBeUndefined();
+  });
+
   it('config filters apply and input filters override them', async () => {
     const refs = [makeRef('wide', { width: 900, height: 600 }), makeRef('tall')];
     const ctx = await makeCtx({ sources: [fakeSource(refs)] });

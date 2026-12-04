@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type FileHandle, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
@@ -152,8 +152,24 @@ function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Creates a file that must not exist yet; false when the name is taken. */
+/** True when anything sits on the name, a dangling symlink included (lstat does not follow it). */
+async function nameTaken(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw err;
+  }
+}
+
+/**
+ * Creates a file that must not exist yet; false when the name is taken. On POSIX, O_EXCL alone
+ * refuses a symlink on the name. On Windows it did not: a dangling symlink on the name was not
+ * seen as taken (#29), so the name is checked with lstat first.
+ */
 async function createExclusive(file: string, data: Uint8Array | string): Promise<boolean> {
+  if (await nameTaken(file)) return false;
   let handle: FileHandle;
   try {
     handle = await open(file, 'wx');
@@ -202,7 +218,7 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
     const last = Math.max(0, ...entry.files.map((f) => Number(/^(\d+)_/.exec(f)?.[1] ?? 0)));
     const base = `${String(last + 1).padStart(2, '0')}_${safeKey(ref.key)}`;
 
-    // Both files are created exclusively (O_EXCL never follows a symlink), so a planted file or
+    // Both files are created exclusively (lstat check, then O_EXCL), so a planted file or
     // dangling symlink on either name only moves us on to the next suffix.
     let file = '';
     let filePath = '';

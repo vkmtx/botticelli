@@ -12,6 +12,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Portuguese versions of every guide in `docs/pt-BR/`: Install, Getting started, Tools, Recipes, FAQ, Troubleshooting, Sources, Login, Library and moodboards, Configuration, Resilience, Privacy and terms, Architecture and Writing a Source.
 - Wiki sync: Portuguese pages with a language switch, ADR, Support and Context pages, images copied into the wiki, and `npm run wiki:check` for broken links and anchors.
 
+### Fixed
+
+- `related` and `collection` take `cursor`, so the `next` they return gets the next page (#30).
+- On Windows, a dangling symlink on a save name counts as taken, as it does on Linux and macOS (#29).
+
 ### Changed
 
 - CI adds a packed-tarball MCP smoke on Linux, macOS and Windows, tests on macOS and Windows, dependency review, and a docs job (offline link check, actionlint, wiki-sync dry run).

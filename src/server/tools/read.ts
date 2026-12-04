@@ -190,13 +190,13 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'related',
     {
       description: 'More refs like this one, in the source\'s own order. `ref` is a handle (#3, p:3f9a) or a page URL / id.',
-      inputSchema: { ref: text.min(1), limit: limitShape, sheet: z.boolean().optional() },
+      inputSchema: { ref: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
     },
-    guard(async ({ ref, limit, sheet }) => {
+    guard(async ({ ref, limit, cursor, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
-      const page = await source.related!(arg, { limit: n });
+      const page = await source.related!(arg, { limit: n, ...(cursor ? { cursor } : {}) });
       const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
       return withSheet(result, page.next ? { next: page.next } : {});
     })
@@ -206,13 +206,13 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'collection',
     {
       description: 'The refs inside a collection (a Pinterest board, an Are.na channel) given its URL.',
-      inputSchema: { url: text.min(1), limit: limitShape, sheet: z.boolean().optional() },
+      inputSchema: { url: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
     },
-    guard(async ({ url, limit, sheet }) => {
+    guard(async ({ url, limit, cursor, sheet }) => {
       const source = firstWith(ctx, 'collection');
       requireCapability(source, 'collection');
       const n = limit ?? ctx.config.search.limit;
-      const page = await source.collection!(url, { limit: n });
+      const page = await source.collection!(url, { limit: n, ...(cursor ? { cursor } : {}) });
       const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
       const info: CollectionInfo = page.collection;
       return withSheet(result, { collection: info, ...(page.next ? { next: page.next } : {}) });
