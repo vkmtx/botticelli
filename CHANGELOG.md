@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Fixed
 
-- On Windows, a dangling symlink on a save name no longer lets `save` write the Sidecar outside the Library (#29).
+- On Windows, a dangling symlink on a save name counts as taken, as it does on Linux and macOS (#29).
 
 ### Changed
 

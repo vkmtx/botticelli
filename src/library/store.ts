@@ -165,8 +165,8 @@ async function nameTaken(file: string): Promise<boolean> {
 
 /**
  * Creates a file that must not exist yet; false when the name is taken. On POSIX, O_EXCL alone
- * refuses a symlink on the name. On Windows, CREATE_NEW follows a dangling symlink and creates
- * its target, so the name is checked with lstat first.
+ * refuses a symlink on the name. On Windows it did not: a dangling symlink on the name was not
+ * seen as taken (#29), so the name is checked with lstat first.
  */
 async function createExclusive(file: string, data: Uint8Array | string): Promise<boolean> {
   if (await nameTaken(file)) return false;
