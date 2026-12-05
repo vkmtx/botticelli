@@ -119,6 +119,27 @@ export interface Capabilities {
 
 export type Capability = keyof Capabilities;
 
+/** The outcome of one health check: one Capability, one small real request. */
+export interface CapabilityHealth {
+  capability: Capability;
+  ok: boolean;
+  /** The endpoint (resource) that answered, when the Source has one to name. */
+  endpoint?: string;
+  error?: string;
+  /** Why the check did not run (for example it needs a login). */
+  skipped?: string;
+  /** The Source tried to repair a broken endpoint during this check. */
+  hunted?: boolean;
+  /** Set when that repair worked: the endpoint now in use. */
+  recovered?: { resource: string };
+  ms: number;
+}
+
+export interface HealthReport {
+  source: SourceId;
+  checks: CapabilityHealth[];
+}
+
 /** Image sizes every source maps onto its own CDN renditions. */
 export type ImageSize = 'thumb' | 'medium' | 'large' | 'original';
 

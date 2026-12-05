@@ -3,6 +3,7 @@ import type {
   CollectionPage,
   FetchedImage,
   FetchedVideo,
+  HealthReport,
   ImageSize,
   Page,
   PageOptions,
@@ -26,6 +27,9 @@ export interface Source {
    * trusts them, for instance to key a cache. Throws when the Source cannot work as configured.
    */
   prepare?(): Promise<void>;
+
+  /** Check every Capability with one small real request each. Absent when the Source has no check. */
+  health?(): Promise<HealthReport>;
 
   search(query: string, opts?: PageOptions): Promise<Page>;
 
