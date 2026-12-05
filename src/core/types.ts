@@ -85,6 +85,29 @@ export interface PageOptions {
   media?: MediaFilter;
 }
 
+/** A region of an image, as fractions of its size, measured from the top-left corner. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface VisualSearchOptions extends PageOptions {
+  /** Look for what this region looks like. Defaults to the whole image. */
+  crop?: Crop;
+}
+
+/** Why a crop is not a region inside the image, or undefined when it is one. */
+export function cropProblem(crop: Crop): string | undefined {
+  const { x, y, w, h } = crop;
+  if (![x, y, w, h].every((n) => Number.isFinite(n))) return 'crop x, y, w and h must be numbers';
+  if (x < 0 || x >= 1 || y < 0 || y >= 1) return 'crop x and y are fractions of the image from 0 up to (not including) 1';
+  if (w <= 0 || w > 1 || h <= 0 || h > 1) return 'crop w and h are fractions of the image above 0 up to 1';
+  if (x + w > 1 + 1e-9 || y + h > 1 + 1e-9) return 'crop must stay inside the image: x + w and y + h can be 1 at most';
+  return undefined;
+}
+
 /** What a source can do right now (may depend on whether it is logged in). */
 export interface Capabilities {
   search: boolean;

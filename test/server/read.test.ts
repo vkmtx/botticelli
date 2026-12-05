@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { CapabilityError } from '../../src/core/errors.js';
 import type { Ref } from '../../src/core/types.js';
 import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage } from './helpers.js';
 
@@ -242,5 +243,109 @@ describe('related and collection', () => {
     const res = await call(client, 'collection', { url: 'https://www.pinterest.com/x/y/' });
     expect(res.isError).toBe(true);
     expect(text(res)).toContain('collection');
+  });
+});
+
+describe('visual_search', () => {
+  const login = { visualSearch: true };
+
+  it('hands the Source the Ref page of a Handle, keeps its order and numbers the refs', async () => {
+    const refs = ['a', 'b', 'c'].map((k) => makeRef(k));
+    const source = fakeSource(refs, { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'visual_search', { ref: '#2', limit: 2 });
+    expect(res.isError).toBeFalsy();
+    expect(source.calls.visualSearch).toEqual([{ ref: 'https://www.pinterest.com/pin/b/', opts: { limit: 2 } }]);
+    const body = json(res);
+    expect(body.refs.map((r: { handle: string; key: string }) => `${r.handle} ${r.key}`)).toEqual(['#1 a', '#2 b']);
+    expect(body.next).toBe('2');
+  });
+
+  it('a stable Handle, a pin URL and a bare id all reach the Source', async () => {
+    const source = fakeSource([makeRef('a')], { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const first = json(await call(client, 'search', { query: 'x' }));
+    await call(client, 'visual_search', { ref: first.refs[0].stable });
+    await call(client, 'visual_search', { ref: ' https://www.pinterest.com/pin/777/ ' });
+    await call(client, 'visual_search', { ref: '777' });
+    expect(source.calls.visualSearch.map((c) => c.ref)).toEqual([
+      'https://www.pinterest.com/pin/a/',
+      'https://www.pinterest.com/pin/777/',
+      '777',
+    ]);
+  });
+
+  it('passes the crop through and takes the cursor its next hands out', async () => {
+    const refs = ['a', 'b', 'c', 'd'].map((k) => makeRef(k));
+    const source = fakeSource(refs, { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const crop = { x: 0.1, y: 0.5, w: 0.4, h: 0.4 };
+    const one = json(await call(client, 'visual_search', { ref: '777', crop, limit: 2 }));
+    const two = json(await call(client, 'visual_search', { ref: '777', crop, limit: 2, cursor: one.next }));
+    expect(two.refs.map((r: { key: string }) => r.key)).toEqual(['c', 'd']);
+    expect(source.calls.visualSearch.map((c) => c.opts)).toEqual([
+      { crop, limit: 2 },
+      { crop, limit: 2, cursor: '2' },
+    ]);
+  });
+
+  it('sheet: true also returns the contact sheet', async () => {
+    const source = fakeSource([makeRef('a'), makeRef('b')], { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777', sheet: true });
+    expect(content(res)[1]!.mimeType).toBe('image/jpeg');
+  });
+
+  it.each([
+    ['x of 1', { x: 1, y: 0, w: 0.5, h: 0.5 }],
+    ['a negative x', { x: -0.1, y: 0, w: 0.5, h: 0.5 }],
+    ['y over 1', { x: 0, y: 1.2, w: 0.5, h: 0.5 }],
+    ['a zero width', { x: 0, y: 0, w: 0, h: 0.5 }],
+    ['a height over 1', { x: 0, y: 0, w: 0.5, h: 1.5 }],
+    ['x + w over 1', { x: 0.7, y: 0, w: 0.4, h: 0.5 }],
+    ['y + h over 1', { x: 0, y: 0.8, w: 0.5, h: 0.3 }],
+    ['a missing side', { x: 0, y: 0, w: 0.5 }],
+  ])('refuses a crop with %s without calling the Source', async (_why, crop) => {
+    const source = fakeSource([makeRef('a')], { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777', crop });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('crop');
+    expect(source.calls.visualSearch).toEqual([]);
+  });
+
+  it('the refusal of an out-of-image crop says what to change', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([], { capabilities: login })] }));
+    const res = await call(client, 'visual_search', { ref: '777', crop: { x: 0.7, y: 0, w: 0.4, h: 0.5 } });
+    expect(text(res)).toContain('x + w and y + h can be 1 at most');
+  });
+
+  it('a crop that fills the image to the edge is accepted', async () => {
+    const source = fakeSource([makeRef('a')], { capabilities: login });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777', crop: { x: 0.7, y: 0.6, w: 0.3, h: 0.4 } });
+    expect(res.isError).toBeFalsy();
+  });
+
+  it('on a Source that is not logged in it is an error naming source and capability, and the Source is not called', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('pinterest');
+    expect(text(res)).toContain('visualSearch');
+    expect(source.calls.visualSearch).toEqual([]);
+  });
+
+  it('a CapabilityError from the Source reaches the client with its message only', async () => {
+    const source = fakeSource([makeRef('a')], { capabilities: login });
+    source.visualSearch = async () => {
+      throw new CapabilityError('pinterest', 'visualSearch', 'the Pinterest login was refused');
+    };
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toBe('pinterest cannot visualSearch: the Pinterest login was refused');
   });
 });

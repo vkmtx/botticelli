@@ -8,6 +8,7 @@ import type {
   PageOptions,
   Ref,
   SourceId,
+  VisualSearchOptions,
 } from '../core/types.js';
 
 /**
@@ -35,8 +36,11 @@ export interface Source {
    */
   get?(ref: string): Promise<Ref>;
 
-  /** Refs that look like a local image file. */
-  visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
+  /**
+   * Refs that look like this one, or like a region of it (`opts.crop`). `ref` is a page URL, short
+   * link or the source's own id. Throws `CapabilityError` when the Source is not logged in.
+   */
+  visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
 
   /**
    * Download an image of a ref at a given size. Only this source's CDN hosts are allowed;

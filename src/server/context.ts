@@ -49,7 +49,9 @@ export async function cachedSearch(
   query: string,
   opts: PageOptions
 ): Promise<Page> {
-  const key = JSON.stringify([source.id, query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
+  // The Capabilities are in the key: what a Source finds can change with a login, and results
+  // cached logged out must not be served after it.
+  const key = JSON.stringify([source.id, source.capabilities(), query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
   const hit = await ctx.cache.getJson<Page>('search', key);
   if (hit && Array.isArray(hit.refs)) return hit;
   requireCapability(source, 'search');
