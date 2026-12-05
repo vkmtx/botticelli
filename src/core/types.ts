@@ -107,5 +107,14 @@ export interface FetchedImage {
   url: string;
 }
 
+/** A video downloaded from a Source's CDN: one MP4 or fragmented MP4 file, never a playlist. */
+export interface FetchedVideo {
+  bytes: Uint8Array;
+  /** e.g. video/mp4 */
+  mimeType: string;
+  /** The URL that actually answered. */
+  url: string;
+}
+
 /** The network seam. Defaults to undici's fetch; tests pass a fake. */
 export type Transport = (url: string, init?: RequestInit) => Promise<Response>;

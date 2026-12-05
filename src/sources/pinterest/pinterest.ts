@@ -6,6 +6,7 @@ import type {
   Capabilities,
   CollectionPage,
   FetchedImage,
+  FetchedVideo,
   ImageSize,
   Page,
   PageOptions,
@@ -25,12 +26,6 @@ export interface PinterestOptions {
   registryFile?: string;
   /** Sent as Accept-Language. Defaults to en-US. */
   locale?: string;
-}
-
-export interface FetchedVideo {
-  bytes: Uint8Array;
-  mimeType: string;
-  url: string;
 }
 
 export interface PinterestSource extends Source {

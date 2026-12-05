@@ -1,5 +1,6 @@
-// A built-in 5×7 bitmap font for the sheet labels. Only the characters a handle needs:
-// digits, `#`, `p`, `:` and `a`-`f` (the hex digits of `p:3f9a`). Each glyph is 7 rows of 5 bits.
+// A built-in 5×7 bitmap font for the sheet labels. Only the characters a label needs: digits,
+// `#`, `p`, `:` and `a`-`f` (a handle like `p:3f9a`), plus space, `.`, `s` and `·` for the
+// `1 · 0.0s` of a `frames` strip. Each glyph is 7 rows of 5 bits.
 
 export const GLYPH_WIDTH = 5;
 export const GLYPH_HEIGHT = 7;
@@ -15,6 +16,10 @@ const GLYPHS: Record<string, readonly string[]> = {
   '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
   '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
   '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+  ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
+  '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+  '·': ['00000', '00000', '00000', '00100', '00000', '00000', '00000'],
+  s: ['00000', '00000', '01111', '10000', '01110', '00001', '11110'],
   '#': ['01010', '01010', '11111', '01010', '11111', '01010', '01010'],
   ':': ['00000', '00100', '00100', '00000', '00100', '00100', '00000'],
   a: ['00000', '00000', '01110', '00001', '01111', '10001', '01111'],
