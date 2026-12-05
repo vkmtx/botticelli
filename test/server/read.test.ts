@@ -175,6 +175,25 @@ describe('search → look → get → palette', () => {
     expect(res.dropped).toEqual([]);
   });
 
+  it('several queries keep their turns even when one ranks higher', async () => {
+    const source = fakeSource([], {
+      byQuery: {
+        pt: [makeRef('pt1'), makeRef('pt2')],
+        en: [makeRef('en1', { saves: 50 }), makeRef('en2', { saves: 40 })],
+      },
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['pt', 'en'], limit: 2 }));
+    expect(res.refs.map((r: { key: string }) => r.key)).toEqual(['pt1', 'en1']);
+  });
+
+  it('search refuses a cursor with several queries', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
+    const res = await call(client, 'search', { query: ['a', 'b'], cursor: '2' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('one query');
+  });
+
   it('search refuses more than three queries', async () => {
     const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
     expect((await call(client, 'search', { query: ['a', 'b', 'c', 'd'] })).isError).toBe(true);

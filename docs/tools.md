@@ -90,7 +90,7 @@ What happens, in order: the Source returns a page of up to `limit` Refs. Filters
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
-**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs; the results are taken in turn (first of each, then second…), a Ref both queries find comes back once, and the usual filters, Repost removal and ranking run on the whole set.
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query only.
 
 Request (this one produced the Sheet above):
 

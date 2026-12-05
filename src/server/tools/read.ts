@@ -147,7 +147,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'search',
     {
       description:
-        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together, e.g. the brief\'s language plus English: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
+        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
         query: z.union([text.min(1), z.array(text.min(1)).min(1).max(3)]),
         sources: z.array(text.min(1)).min(1).optional(),
@@ -167,9 +167,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const page: PageOptions = { limit: n, ...(cursor ? { cursor } : {}), ...(media ? { media } : {}) };
 
       const queries = typeof query === 'string' ? [query] : query;
+      if (queries.length > 1 && cursor) throw new RefusedError('`cursor` works with one query only');
       const pages = await Promise.all(chosen.flatMap((s) => queries.map((q) => cachedSearch(ctx, s, q, page))));
-      const refs = interleave(pages.map((p) => p.refs));
-      const result = await processRefs(ctx, refs, { filters, limit: n, rank: true, sheet: sheet ?? false });
+      // Several queries: each ranks on its own and they take turns, so one cannot crowd out another.
+      const several = queries.length > 1;
+      const refs = several ? interleave(pages.map((p) => rank(p.refs))) : pages.flatMap((p) => p.refs);
+      const result = await processRefs(ctx, refs, { filters, limit: n, rank: !several, sheet: sheet ?? false });
       const next = pages.length === 1 ? pages[0]!.next : undefined;
       return withSheet(result, next ? { next } : {});
     })
