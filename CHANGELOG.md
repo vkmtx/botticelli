@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- Optional Pinterest login: set `BOTTICELLI_PINTEREST_COOKIE_FILE` to a cookie file you made yourself ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md)). Logged in, `search` results carry real pin ids, so `get` works on them and `related` chains from search. Logged out stays the default and keeps working.
+- `visual_search` tool: Refs that look like a pin, or like a region of it (`crop`, as fractions of the image). It needs the login.
+
+### Changed
+
+- `Source.visualSearch` takes a pin ref and options (`VisualSearchOptions`: `PageOptions` plus `crop`) instead of an image path.
+- The search cache key includes the Source's capabilities, so results cached logged out are not reused after login.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

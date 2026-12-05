@@ -57,7 +57,7 @@ Os filtros rodam depois que o Pinterest responde, então um filtro apertado com 
 
 ### Uma Ref de search não funciona em get ou related
 
-O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save` e `palette`. Em `get` e `related` eles falham com `"<key>" is not a pin. …`. Cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save` e `palette`. Em `get` e `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -97,7 +97,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id | Passe a URL ou o id de um pin |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id (só sem login) | Passe a URL ou o id de um pin |
 | `<url> is not a pin. …` | A URL é de um board ou de um perfil | Use `collection` para boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada de `collection` não é um board | Passe a URL do board |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id `e1_…` ou uma URL `/pin/e1_…/` (`related` diz `cannot related`) | Use um link de pin de verdade |
@@ -106,7 +106,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `The short link <url> redirects to a non-https address` | O redirecionamento saiu do https | Use a URL do pin |
 | `The short link <url> redirects away from Pinterest (to <host>)` | O link aponta para outro site | Use a URL do pin |
 | `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | Esse pin não existe (apagado ou id errado) | Confira o link |
-| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe ou é privado | Confira a URL. Boards privados exigem login (planejado) |
+| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe ou é privado | Confira a URL. Boards privados com login não foram testados |
 
 ### Respostas do Pinterest
 
@@ -119,6 +119,22 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS ou timeout. Os detalhes incluem `no response within <ms> ms`, `no data for <ms> ms while reading the body` | Veja [Erros de rede](#erros-de-rede) |
 
 Link: [Resilience](./resilience.md), [Sources](./sources.md#solução-de-problemas--faq).
+
+### Login e arquivo de cookie
+
+Estas vêm do [login](./login.md) opcional. Um arquivo de cookie que está definido mas é recusado faz toda chamada ao Pinterest falhar, não só o `visual_search`. O botticelli não volta ao modo anônimo por conta própria.
+
+| Mensagem | Causa | Como resolver |
+|---|---|---|
+| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` sem login configurado | Crie um arquivo de cookie e defina a variável ([Login](./login.md)) |
+| `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão | Crie o arquivo de novo e reinicie o agente. Não clique em Sair naquela janela |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | O caminho está errado | Use um caminho absoluto até o arquivo. O `~` não é expandido no JSON |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | O arquivo existe mas a abertura falhou, por exemplo `EACCES` | Corrija as permissões |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is not a file` | O caminho é uma pasta ou outro tipo de entrada | Aponte para o arquivo |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which can be read by other users. Run: chmod 600 <path>` | O grupo ou outros usuários conseguem ler (macOS e Linux) | Rode o `chmod` indicado |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is larger than 64 KB` | O arquivo é grande demais para ser um arquivo de cookie | Guarde só os cookies do `pinterest.com` |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which has no live _pinterest_sess cookie. Export the cookies of a logged-in pinterest.com again` | Os cookies são de uma página sem login, de outro site, ou expiraram | Faça login e copie os cookies de novo |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be read (<code>)` | A leitura falhou depois da abertura | Confira o arquivo e o disco |
 
 ### Imagens
 

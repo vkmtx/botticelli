@@ -26,7 +26,7 @@ Example: `createPinterestSource()` returns the Pinterest Source. To add one, see
 
 Something a Source can do right now: `search`, `related`, `collection`, `get`, `visualSearch`. It can depend on login.
 
-Example: `pinterest.capabilities()` returns `visualSearch: false` while logged out.
+Example: `pinterest.capabilities()` returns `visualSearch: false` while logged out, and `true` once `BOTTICELLI_PINTEREST_COOKIE_FILE` points at a good cookie file.
 
 ### Collection (built)
 

@@ -2,7 +2,7 @@
 
 # Privacidade e termos
 
-> **Status:** descreve o código pronto (M0 a M3b, incluindo o servidor MCP) e as decisões do [ADR 0002](../adr/0002-scraping-and-terms.md). Login, Are.na e o Hunter estão planejados, então o que eles enviariam está marcado como planejado.
+> **Status:** descreve o código pronto (M0 a M3b, incluindo o servidor MCP) e as decisões do [ADR 0002](../adr/0002-scraping-and-terms.md). O login está pronto (M5). Are.na e o Hunter estão planejados, então o que eles enviariam está marcado como planejado.
 
 ## Em um minuto
 
@@ -14,7 +14,7 @@ O botticelli não tem vínculo com o Pinterest. Ele lê os mesmos recursos públ
 - Para buscar referências, o botticelli lê os recursos JSON que o pinterest.com usa (`/resource/<Name>Resource/get/`). Eles não são uma API pública. Podem mudar ou ser bloqueados sem aviso.
 - Usá-los vai contra o espírito dos Termos de Serviço do Pinterest. Este projeto aceita essa troca e diz isso abertamente. Você usa por sua conta e risco. Leia os termos atuais do Pinterest e decida.
 - O botticelli mantém uma taxa de requisições modesta e descarta anúncios. Ele envia um `User-Agent` de navegador desktop e os headers que os próprios scripts do site enviam (`X-Requested-With`, `X-Pinterest-AppState`). Ele não usa navegador nem tenta se passar por uma pessoa.
-- Se você fizer login (planejado), a sua conta do Pinterest pode ser restringida. Use uma conta secundária ([Login](./login.md)).
+- Se você fizer login, a sua conta do Pinterest pode ser restringida. Use uma conta secundária ([Login](./login.md)).
 
 Sem vínculo: o botticelli é um projeto open source independente. Não tem a marca do Pinterest. "Pinterest" é marca registrada do seu titular.
 
@@ -53,7 +53,7 @@ Uma requisição não é feita pelo botticelli. Uma página de [Moodboard](./lib
 | Endpoints aprendidos | `~/.config/botticelli/endpoints.json` | Nomes de recurso e opções. Sem dados pessoais |
 | Cache | `~/.cache/botticelli` | Pastas `0700`, arquivos `0600`. Pode apagar sem medo |
 | Cookies de sessão do Pinterest | Só na memória | Um jar para a execução. Nunca escrito em disco |
-| Logs | stderr | Mensagens curtas. Valores de cookie nunca aparecem (planejado: vale também para o cookie de login) |
+| Logs | stderr | Mensagens curtas. Valores de cookie nunca aparecem, também para o cookie de login (os testes conferem) |
 
 ## Telemetria
 

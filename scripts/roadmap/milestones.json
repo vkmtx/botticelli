@@ -8,7 +8,7 @@
     { "id": "M3a", "la": "THESAVRVS", "en": "Library & cache", "status": "done" },
     { "id": "M3b", "la": "SERVITOR", "en": "MCP server", "status": "done" },
     { "id": "M4", "la": "VENATOR", "en": "Hunter & health", "status": "next" },
-    { "id": "M5", "la": "CLAVIS", "en": "Login", "status": "planned" },
+    { "id": "M5", "la": "CLAVIS", "en": "Login", "status": "done" },
     { "id": "M6", "la": "ARE.NA", "en": "Second source", "status": "planned" },
     { "id": "M7", "la": "EDITIO", "en": "First release", "status": "planned" }
   ],
