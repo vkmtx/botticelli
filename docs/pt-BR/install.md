@@ -2,7 +2,7 @@
 
 # Instalação
 
-> **Status:** pronto (M3b, #4). A v0.1.1 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
+> **Status:** pronto (M3b, #4). A v0.2.0 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
 
 ## Em um minuto
 
@@ -17,11 +17,11 @@ Você precisa do Node 22.19 ou mais novo. Baixe o arquivo da release, instale co
 
 ### A partir da release
 
-Baixe o tarball da [release v0.1.1](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1) e instale. Isso coloca o comando `botticelli` no seu PATH.
+Baixe o tarball da [release v0.2.0](https://github.com/vkmtx/botticelli/releases/tag/v0.2.0) e instale. Isso coloca o comando `botticelli` no seu PATH.
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma URL, a menos que você passe `--allow-remote=all`. Instalar o arquivo local funciona com o npm 10, 11 e 12. Você pode apagar o tarball depois da instalação.
@@ -29,8 +29,8 @@ Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma
 No Windows PowerShell, baixe com:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Confira o comando:

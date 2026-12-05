@@ -24,8 +24,8 @@ A failed tool call comes back with `isError` set and one message, with no stack 
 npm 12 refuses to install a tarball straight from a URL. Download the file first, then install the local file:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 The flag `--allow-remote=all` also works, but a local file is safer and works on npm 10, 11 and 12.
@@ -35,8 +35,8 @@ The flag `--allow-remote=all` also works, but a local file is safer and works on
 Use PowerShell's own downloader, or save the file from the release page in your browser:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 ### No results or everything filtered
