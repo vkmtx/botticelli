@@ -2,15 +2,15 @@
 
 # Tools
 
-> **Status:** built (M3b, #4). Nine tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `frames`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames`, captured on 2026-12-04.
+> **Status:** built (M3b, #4; `visual_search` M5, #6). Ten tools are built and live-tested: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save` and `moodboard`. `health` is planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in).
 
 ## In one minute
 
-botticelli gives your agent nine tools, in three groups.
+botticelli gives your agent ten tools, in three groups.
 
 | Group | Tools | What they do |
 |---|---|---|
-| **Find** | `search`, `related`, `collection` | Get a numbered list of Refs, and optionally one contact Sheet |
+| **Find** | `search`, `related`, `collection`, `visual_search` | Get a numbered list of Refs, and optionally one contact Sheet |
 | **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
 | **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
 
@@ -29,6 +29,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`search`](#search) | Find | Search, filter, rank and number Refs. Optional Sheet | No (cache only) | `search` Capability |
 | [`related`](#related) | Find | "More like this" for one pin | No (cache only) | `related` Capability |
 | [`collection`](#collection) | Find | The Refs of a Pinterest board | No (cache only) | `collection` Capability |
+| [`visual_search`](#visual_search) | Find | "More like this" for one pin or a region of it | No (cache only) | `visualSearch` Capability, so a [login](./login.md) |
 | [`look`](#look) | Inspect | A Sheet of chosen Refs at a bigger size | No (cache only) | none |
 | [`get`](#get) | Inspect | Full details of one pin | No (cache only) | `get` Capability |
 | [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
@@ -46,7 +47,7 @@ Every result is JSON text. A tool that draws a Sheet adds one JPEG image after t
 
 A Handle is a short name for a Ref inside one MCP session. There are two forms.
 
-- `#3` is the position in the last numbered result. Each `search`, `related` or `collection` call replaces the numbering, so `#3` can point at a different Ref after the next call.
+- `#3` is the position in the last numbered result. Each `search`, `related`, `collection` or `visual_search` call replaces the numbering, so `#3` can point at a different Ref after the next call.
 - `p:3f9a` is a stable Handle. It does not change for the rest of the session. The `p` is the first letter of the Source. The four hex digits come from the SHA-256 of the Source, a NUL byte and the Ref's `key`. If two different Refs in one session would get the same Handle, the second one gets a longer one (6 hex digits, then 8, up to 16).
 
 Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Handles are not saved between sessions. The files in the Library are what persist.
@@ -66,7 +67,7 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 
 How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
-Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save` and `palette`. It does not work in `get` or `related`, because there is no pin to look up. Paste a pin URL for those. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save` and `palette`. It does not work in `get` or `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
 
 ## Find
 
@@ -267,9 +268,9 @@ Result, trimmed:
 }
 ```
 
-The Refs are numbered from `#1` and carry no pin id, so `related` is one hop: you cannot chain it from its own results. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
+The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` is one hop: you cannot chain it from its own results. With a [login](./login.md) the ids are real and `related` chains. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
-**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. A Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
 
 ### `collection`
 
@@ -364,6 +365,106 @@ Result, trimmed. It is the same shape as `related`, plus a `collection` object:
 |---|---|
 | `"hello" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input is not a board address |
 | `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | The board does not exist, or is private |
+
+### `visual_search`
+
+Refs that look like one pin, or like a region of it, in Pinterest's own order (no ranking). **Read-only.** It needs a [login](./login.md): the Source must have the `visualSearch` Capability. Today that is Pinterest with `BOTTICELLI_PINTEREST_COOKIE_FILE` set. Logged out, Pinterest answers 401.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin. With a login, search results have real ids |
+| `crop` | object | the whole image | A region of the image: `x`, `y`, `w`, `h`, as fractions measured from the top-left corner. `x` and `y` are 0 up to (not including) 1. `w` and `h` are above 0 up to 1. `x + w` and `y + h` can be 1 at most |
+| `limit` | integer 1 to 100 | `search.limit`, else 24 | |
+| `cursor` | string | none | The `next` of an earlier `visual_search` result for the same ref and crop |
+| `sheet` | boolean | `false` | Also return a numbered Sheet |
+
+Request. It asks for Refs like the top half of `#1`, a result of the earlier `search` for `swiss poster typography`:
+
+```json
+{
+  "ref": "#1",
+  "crop": { "x": 0, "y": 0, "w": 1, "h": 0.5 },
+  "limit": 6,
+  "sheet": true
+}
+```
+
+Result, trimmed. It is the same shape as `related`:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:42d5",
+      "source": "pinterest",
+      "key": "477100154289696324",
+      "imageUrl": "https://i.pinimg.com/originals/91/f4/90/91f490b2adc261b45be187363bb22db5.png",
+      "id": "477100154289696324",
+      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
+      "title": "Lolapalooza Music Projects :: Photos, videos, logos, illustrations and branding",
+      "description": "Sons da Rua 2022 no Behance",
+      "width": 1200,
+      "height": 675,
+      "dominantColor": "#df5e27",
+      "sourceLink": "https://www.behance.net/search/projects?search=lolapalooza+music",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "Cantarock",
+        "url": "https://www.pinterest.com/gabrielnm/cantarock/"
+      },
+      "createdAt": "2023-10-06",
+      "dhash": "69293bb99b962d94",
+      "palette": ["#e35b25", "#d4d1d0", "#2d2522", "#7f7975", "#b85e3d"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:47f1",
+      "source": "pinterest",
+      "key": "1092052609683570466",
+      "imageUrl": "https://i.pinimg.com/originals/11/49/f0/1149f04e61728c5df2473f2e454977ea.jpg",
+      "id": "1092052609683570466",
+      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
+      "title": "Colorful Vintage Poster with Diverse Pictures for Social Media Inspiration",
+      "description": "A vibrant orange and white poster features an array of diverse images on its side, serving as a rich source of inspiration for vintage design in social media c…",
+      "width": 1080,
+      "height": 1920,
+      "dominantColor": "#d86234",
+      "sourceLink": "https://app.notion.com/p/Colecci-n-de-Plantillas-de-Redes-Sociales-para-Profesionales-1396d3366dff820d8f0981a8e8ff3941?source=copy_link/?colorful-vintage-poster-with-diverse-pictures-for-social-media-inspiration",
+      "sourceDomain": "app.notion.com",
+      "collection": {
+        "name": "Vintage Social Media Templates 🕰️🎨",
+        "url": "https://www.pinterest.com/chassidyfailey038g/vintage-social-media-templates/"
+      },
+      "createdAt": "2026-11-08",
+      "dhash": "4db1b0157ada55a0",
+      "palette": ["#ede5e0", "#d9551a", "#a45631", "#1a0e0c", "#6e6b69"]
+    },
+    "…"
+  ],
+  "dropped": [],
+  "next": "eyJza2lwIjo2fQ"
+}
+```
+
+Pass `next` as `cursor`, with the same ref and crop, for the next page. Give the ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`. Because the Refs carry real pin ids, you can pass them to `get` and `related`.
+
+![A contact Sheet from visual_search: six numbered orange and red poster and social-media references](assets/examples/visual-search.jpg)
+
+This is the Sheet for that request: the top half of a search result for `swiss poster typography`.
+
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. The crop messages arrive inside the input-validation error of the call. Also:
+
+| Message | Meaning |
+|---|---|
+| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | No login is set. See [Login](./login.md) |
+| `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session. Make the file again |
+| `crop must stay inside the image: x + w and y + h can be 1 at most` | The region leaves the image |
+| `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` or `y` is below 0, or 1 or more |
+| `crop w and h are fractions of the image above 0 up to 1` | `w` or `h` is 0 or less, or above 1 |
+| `crop x, y, w and h must be numbers` | A crop value is not a finite number |
+
+A cookie file that Pinterest or botticelli refuses fails every Pinterest call, not only this tool. Those messages are in [Troubleshooting](./troubleshooting.md#login-and-cookie-file).
 
 ## Inspect
 
@@ -761,12 +862,6 @@ Five of the six Refs the Source gave were narrower than 1000 px, so one is left.
 
 ## Planned
 
-### `visual_search`
-
-> Ships only if the logged-in probe passes ([ADR 0004](./adr/0004-optional-login.md)). Otherwise it stays off and the reason is documented.
-
-Takes `image`, a local file path, and returns Refs that look like it. Pinterest's visual search answers 401 when logged out (measured 2026-12-02), so it needs a [login](./login.md). Not registered today.
-
 ### `health`
 
 No params. It tests each Capability of each Source, and a failure starts the Hunter. Not registered today. See [Resilience](./resilience.md#hunter-and-health-planned-m4).
@@ -775,12 +870,12 @@ No params. It tests each Capability of each Source, and a failure starts the Hun
 
 More answers: [FAQ](./faq.md) and [Troubleshooting](./troubleshooting.md).
 
-**Why can I not call `related` on a search result?** Logged-out Pinterest search returns Refs with no pin id, so there is nothing to look up. This was measured on 2026-12-02. Paste a pin link, or log in (planned).
+**Why can I not call `related` on a search result?** Only when logged out. Logged-out Pinterest search returns Refs with no pin id, so there is nothing to look up (measured 2026-12-02). Paste a pin link, or set up a [login](./login.md): with it, search results have real ids and `related` chains (probed 2026-12-05).
 
 **What happens when a Source cannot do something?** The tool returns a clear error that names the Source and the Capability. A `CapabilityError` carries the reason.
 
 **Are Handles saved between sessions?** No. A Handle lives in one MCP session. The files in the Library are what persist.
 
-**Is `visual_search` guaranteed?** No. It ships only if the logged-in probe works.
+**What does `crop` do in `visual_search`?** It limits the search to a region of the pin's image, so you can ask for "more like this part". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` is the top half. Leave it out to use the whole image. The numbers are fractions of the image from its top-left corner.
 
 **Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers. Pinterest also ends some feeds early. Pass `next` as `cursor` to get more.

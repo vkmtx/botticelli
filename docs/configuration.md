@@ -2,7 +2,7 @@
 
 # Configuration
 
-> **Status:** the environment variables and the project config file `botticelli.config.json` are built (M1, M3a, M3b). The cookie variable and the Are.na token are planned.
+> **Status:** the environment variables and the project config file `botticelli.config.json` are built (M1, M3a, M3b, M5). The Are.na token is planned.
 
 ## In one minute
 
@@ -19,6 +19,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. Like `library`, it is your choice, so a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
 | `BOTTICELLI_FFMPEG` | `ffmpeg` on `PATH` | Path to the ffmpeg binary that `frames` runs. Only `frames` needs ffmpeg; every other tool works without it. Read at each call | `src/video/ffmpeg.ts:50` |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE` | none (no login) | Path to a cookie file (a Netscape `cookies.txt` or one `Cookie` header line), `chmod 600`. Turns on the optional Pinterest [login](./login.md). Read once, on the first Pinterest call. A refused file fails every Pinterest call | `src/sources/pinterest/pinterest.ts:255` |
 
 An empty value counts as unset for all of them. In the defaults above, `~` is the home directory of the user running the process. A `~` you write in a value is not expanded: in an MCP client's `env`, where no shell runs, write the absolute path.
 
@@ -89,7 +90,6 @@ These are not environment variables. They are arguments to the functions, for sc
 
 | Setting | Source | Notes |
 |---|---|---|
-| `BOTTICELLI_PINTEREST_COOKIE_FILE` | environment | Path to a cookie file, `chmod 600`. See [Login](./login.md). M5 |
 | Are.na token variable | environment | Name not decided. M6 |
 
 ## Troubleshooting / FAQ

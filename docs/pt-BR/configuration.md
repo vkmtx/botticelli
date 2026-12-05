@@ -2,7 +2,7 @@
 
 # Configuração
 
-> **Status:** as variáveis de ambiente e o arquivo de config do projeto `botticelli.config.json` estão prontos (M1, M3a, M3b). A variável do cookie e o token do Are.na estão planejados.
+> **Status:** as variáveis de ambiente e o arquivo de config do projeto `botticelli.config.json` estão prontos (M1, M3a, M3b, M5). O token do Are.na está planejado.
 
 ## Em um minuto
 
@@ -19,6 +19,7 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. Como o `library`, é escolha sua, então um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
 | `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. Lida a cada chamada | `src/video/ffmpeg.ts:50` |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE` | nenhum (sem login) | Caminho de um arquivo de cookie (um `cookies.txt` Netscape ou uma linha de cabeçalho `Cookie`), `chmod 600`. Liga o [login](./login.md) opcional do Pinterest. Lida uma vez, na primeira chamada ao Pinterest. Um arquivo recusado faz toda chamada ao Pinterest falhar | `src/sources/pinterest/pinterest.ts:255` |
 
 Um valor vazio conta como não definido em todas elas. Nos padrões acima, `~` é a pasta pessoal do usuário que roda o processo. Um `~` que você escreve num valor não é expandido: no `env` de um cliente MCP, onde nenhum shell roda, escreva o caminho absoluto.
 
@@ -89,7 +90,6 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 | Configuração | De onde vem | Notas |
 |---|---|---|
-| `BOTTICELLI_PINTEREST_COOKIE_FILE` | ambiente | Caminho de um arquivo de cookie, `chmod 600`. Veja [Login](./login.md). M5 |
 | Variável do token do Are.na | ambiente | Nome ainda não decidido. M6 |
 
 ## Solução de problemas / FAQ

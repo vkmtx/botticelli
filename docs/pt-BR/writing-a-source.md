@@ -28,12 +28,13 @@ A interface está em `src/sources/types.ts`. Os tipos compartilhados que ela usa
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
   get?(ref: string): Promise<Ref>;
-  visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
+  visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
   fetchVideo?(url: string): Promise<FetchedVideo>;
 }
@@ -61,9 +62,11 @@ interface Capabilities {
 | `related` | `related(ref, opts)` | A URL de uma página, um link curto ou o id da própria Source | `Page` |
 | `collection` | `collection(url, opts)` | A URL ou o slug de uma coleção | `CollectionPage` (uma `Page` mais informações de `collection`) |
 | `get` | `get(ref)` | A URL de uma página ou um id | Uma `Ref` |
-| `visualSearch` | `visualSearch(imagePath, opts)` | O caminho de uma imagem local | `Page` |
+| `visualSearch` | `visualSearch(ref, opts)` | Um pin desta Source (a URL de uma página, um link curto ou o id da própria Source), mais um crop opcional | `Page` |
 
-`PageOptions` tem `limit`, `cursor` e `media` (`any`, `image` ou `video`). Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+`PageOptions` tem `limit`, `cursor` e `media` (`any`, `image` ou `video`). `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+
+O `prepare()` é opcional. Implemente quando `capabilities()` depender de algo que você lê sob demanda, como um arquivo de login. O servidor espera por ele antes de usar `capabilities()` na chave do cache de busca, e um erro ali faz a chamada falhar.
 
 Uma `Ref` precisa de `source` (o seu id), `key` e `imageUrl`. Todo o resto é opcional. Preencha o que a Source der. Não preencha `palette` nem `dhash`: quem preenche é o Pipeline.
 
@@ -419,7 +422,7 @@ Uma funcionalidade pronta diz `built (Mx)`. O trabalho planejado diz `planned`. 
 
 **A minha Source precisa de login para um método.** Informe `false` enquanto não houver sessão. Lance `CapabilityError` com o motivo se o método ainda estiver no objeto. O login é opcional e o segredo nunca passa por um chat ([ADR 0004](../adr/0004-optional-login.md)).
 
-**O servidor diz que `visualSearch` não está disponível.** Nenhuma ferramenta MCP chama `visualSearch` ainda (`visual_search` está planejada, M5). Implemente só quando a ferramenta existir.
+**O servidor diz que `visualSearch` não está disponível.** A ferramenta `visual_search` só chama `visualSearch` quando `capabilities().visualSearch` é `true`. Informe `true` quando a Source tiver uma sessão que consiga fazer isso, e `false` antes. Lance `CapabilityError` com o motivo se o método for chamado sem ela.
 
 **Onde coloco o código que dois adaptadores compartilham?** Ainda não existe um helper de adaptador compartilhado. Abra uma issue antes de importar da pasta de outro adaptador.
 

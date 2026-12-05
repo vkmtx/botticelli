@@ -17,6 +17,7 @@ import type {
   ImageSize,
   PageOptions,
   Ref,
+  VisualSearchOptions,
 } from '../../src/core/types.js';
 import { encodeJpeg, type RawImage } from '../../src/pipeline/image.js';
 import { ConfigSchema } from '../../src/server/config.js';
@@ -72,6 +73,7 @@ export interface FakeSource extends Source {
   calls: {
     search: Array<{ query: string; opts?: PageOptions }>;
     related: string[];
+    visualSearch: Array<{ ref: string; opts?: VisualSearchOptions }>;
     collection: string[];
     get: string[];
     /** URLs actually served (refused URLs never land here). */
@@ -91,7 +93,15 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     visualSearch: false,
     ...opts.capabilities,
   };
-  const calls: FakeSource['calls'] = { search: [], related: [], collection: [], get: [], fetchImage: [], fetchVideo: [] };
+  const calls: FakeSource['calls'] = {
+    search: [],
+    related: [],
+    visualSearch: [],
+    collection: [],
+    get: [],
+    fetchImage: [],
+    fetchVideo: [],
+  };
   const page = (o?: PageOptions, pool: Ref[] = refs) => {
     const start = o?.cursor ? Number(o.cursor) : 0;
     const end = start + (o?.limit ?? pool.length);
@@ -110,6 +120,10 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     },
     async related(ref, o) {
       calls.related.push(ref);
+      return page(o);
+    },
+    async visualSearch(ref, o) {
+      calls.visualSearch.push({ ref, opts: o });
       return page(o);
     },
     async collection(url, o) {

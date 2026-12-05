@@ -59,11 +59,11 @@ afterEach(() => {
 });
 
 describe('capabilities', () => {
-  it('reports what pinterest can do and has no visualSearch method', () => {
+  it('reports what pinterest can do: visualSearch is off without a cookie file', () => {
+    vi.stubEnv('BOTTICELLI_PINTEREST_COOKIE_FILE', '');
     const { src } = source(fake({}).transport);
     expect(src.id).toBe('pinterest');
     expect(src.capabilities()).toEqual({ search: true, related: true, collection: true, get: true, visualSearch: false });
-    expect('visualSearch' in src).toBe(false);
   });
 });
 

@@ -29,6 +29,23 @@
       }
     }
   ],
+  "visual_search": [
+    {
+      "resource": "VisualSearchFlashlightUnifiedResource",
+      "handler": "www/pin/[id]/visual-search.js",
+      "sourceUrl": "/pin/{pin}/visual-search/?x={x}&y={y}&w={w}&h={h}&cropSource=6",
+      "options": {
+        "pin_id": "{pin}",
+        "crop": { "x": "{x}", "y": "{y}", "w": "{w}", "h": "{h}" },
+        "crop_source": 5,
+        "entry_source": "flashlight",
+        "entrypoint": "deep_link",
+        "field_set_key": "shopping_grid_item",
+        "is_shopping": false,
+        "source": "deep_linking"
+      }
+    }
+  ],
   "pin": [
     {
       "resource": "PinResource",

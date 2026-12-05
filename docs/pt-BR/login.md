@@ -2,58 +2,92 @@
 
 # Login
 
-> **Status:** planejado (M5, #6). Esta página descreve o design do [ADR 0004](../adr/0004-optional-login.md). Os nomes podem mudar. Nada disto existe em `src/` ainda.
+> **Status:** pronto (M5, #6). Design e resultados do probe: [ADR 0004](../adr/0004-optional-login.md). Testado ao vivo em 2026-12-05.
 
 ## Em um minuto
 
-O botticelli funciona sem login e vai continuar assim. O login é opcional e você precisa ativar. Se você quer as poucas coisas que dependem dele, aponte uma variável de ambiente para um arquivo de cookie que você mesmo criou, fora de qualquer chat. Use uma conta secundária.
+O botticelli funciona sem login e sempre vai funcionar. O login é opcional e só liga se você ativar. Para isso, aponte `BOTTICELLI_PINTEREST_COOKIE_FILE` para um arquivo de cookie que você mesmo criou, fora de qualquer chat. Use uma conta secundária.
 
 ## O que o login libera
 
-| Capability | Sem login | Com login |
+| Capability | Sem login | Com login (testado em 2026-12-05) |
 |---|---|---|
-| Related encadeado a partir dos resultados de busca | Não. Os ids da busca são anônimos (`e1_…`) e não podem ser consultados | Sim. Voltam ids reais, então `related` pode dar um salto atrás do outro |
-| Boards privados | Não | Sim |
-| Visual search (`visual_search`) | Não. Responde 401 | Só se o probe do M5 passar. Se falhar, a Capability continua `false` e o motivo é documentado |
-| `RelatedModulesResource` | Precisa de login | Funciona |
+| Ids reais de pin nos resultados de `search` | Não. Os ids são anônimos (`e1_…`) | Sim |
+| `related` e `get` sobre um resultado de busca | Não. "… is not a pin" | Sim, então o `related` pode dar um salto atrás do outro |
+| `visual_search` (um pin, ou um recorte dele) | Não. O Pinterest responde 401 | Sim |
+| `RelatedModulesResource` (um segundo endpoint de related) | Não. Responde 412 | Sim |
 
-Todo o resto (search, related de um salto, boards públicos, detalhes de pin) funciona sem login ([Fontes](./sources.md)).
+Search, related de um salto a partir de um link de pin, boards públicos e detalhes de pin funcionam sem login ([Fontes](./sources.md)). Boards privados não foram testados.
 
-## Como vai funcionar
+## Criar o arquivo de cookie
 
-1. Você cria um arquivo de cookie. Faça isso fora de qualquer chat. O agente nunca vê o valor.
-2. Você define `BOTTICELLI_PINTEREST_COOKIE_FILE` com o caminho dele.
-3. O arquivo não pode ser legível por grupo nem por outros (por exemplo, `chmod 600`). Se for, o botticelli o recusa.
-4. O cookie só é usado nas capabilities que precisam dele, ou como alternativa quando uma chamada anônima responde `401` ou `412`.
-5. Daí `capabilities()` do Pinterest passa a refletir se existe uma sessão válida.
+Faça isso fora de qualquer chat. O agente nunca precisa ver o valor.
 
-O formato do arquivo de cookie e como exportá-lo serão decididos no M5. Esta página será atualizada então.
+1. Entre no pinterest.com com uma **conta secundária**. Use uma janela anônima ou outro perfil do navegador.
+2. Abra o DevTools (`Cmd+Opt+I` no macOS, `F12` nos outros), vá em **Network** e recarregue.
+3. Clique na primeira requisição para `www.pinterest.com`. Em **Request Headers**, clique com o botão direito no valor de `cookie` e escolha **Copy value**.
+4. Grave num arquivo que só você pode ler e depois limpe o clipboard:
 
 ```sh
-# Planned. Do not paste the cookie into a chat.
+mkdir -p ~/.config/botticelli
+(umask 077; pbpaste > ~/.config/botticelli/pinterest.cookie)   # Linux: xclip -o / wl-paste
 chmod 600 ~/.config/botticelli/pinterest.cookie
-export BOTTICELLI_PINTEREST_COOKIE_FILE=~/.config/botticelli/pinterest.cookie
+pbcopy < /dev/null
 ```
+
+5. Não clique em **Sair** nessa janela. Sair encerra a sessão e mata o cookie. Só feche a janela.
+
+O arquivo também pode ser um `cookies.txt` no formato Netscape, o que curl e yt-dlp usam e que as extensões de exportar cookies gravam. O botticelli detecta o formato.
+
+## Ativar
+
+Coloque a variável na config do servidor MCP:
+
+```json
+{
+  "mcpServers": {
+    "botticelli": {
+      "command": "botticelli",
+      "env": { "BOTTICELLI_PINTEREST_COOKIE_FILE": "/Users/voce/.config/botticelli/pinterest.cookie" }
+    }
+  }
+}
+```
+
+Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agente.
+
+## Como funciona
+
+- O arquivo é lido na primeira chamada ao Pinterest. Um arquivo recusado é lido de novo na chamada seguinte, então uma correção vale sem reiniciar.
+- O botticelli guarda só os cookies de `pinterest.com`, pula os vencidos e exige o `_pinterest_sess`.
+- A partir daí, toda chamada de resource do Pinterest leva a sessão. Downloads de imagem e vídeo do CDN nunca levam.
+- Se o Pinterest recusar a sessão (401 ou 403), o botticelli descarta a sessão até o fim da execução e segue sem login. Nesse caso o `visual_search` falha com uma mensagem pedindo para criar o arquivo de novo.
+- Se o arquivo estiver configurado mas for recusado, toda chamada ao Pinterest falha e a mensagem diz o motivo. O botticelli não volta para o modo anônimo em silêncio.
 
 ## Promessas de segurança
 
-- O valor do cookie nunca aparece em logs, erros nem na saída das ferramentas.
-- O arquivo é lido do disco. O valor nunca passa pelas ferramentas MCP.
-- Arquivos legíveis por grupo ou por todos são recusados.
-- O pull request do M5 passa por uma revisão de segurança, porque lida com uma credencial.
+- O valor do cookie nunca aparece em logs, erros nem na saída das ferramentas. Os testes verificam isso.
+- O valor é lido do disco. Ele nunca passa pelas ferramentas MCP.
+- No macOS e no Linux, um arquivo legível por grupo ou por outros é recusado.
+- Um arquivo acima de 64 KB é recusado.
+- O pull request do M5 passou por uma revisão de segurança.
 
 ## Use uma conta secundária
 
-Fazer scraping com login pode restringir a conta. Use uma conta que você possa perder. Não use a sua conta principal do Pinterest.
+Fazer scraping com login pode restringir a conta. Use uma conta que você possa perder, não a sua conta principal do Pinterest.
 
 ## Solução de problemas / FAQ
 
-**Preciso fazer login?** Não. Search, related de um salto, boards e detalhes de pin funcionam sem.
+**Preciso fazer login?** Não. Tudo funciona sem login, menos o `visual_search` e o `related` encadeado a partir de resultados de busca.
 
-**Onde eu colo o meu cookie?** Em nenhum chat. Coloque-o no arquivo. Se você colou um cookie em um chat ou em uma issue, saia dessa sessão no Pinterest para revogá-lo.
+**Onde eu colo o meu cookie?** No arquivo, nunca num chat. Se você colou um cookie num chat ou numa issue, saia dessa sessão no Pinterest para revogá-lo e crie um arquivo novo.
 
-**O arquivo é recusado.** Rode `chmod 600` nele.
+**"… can be read by other users".** Rode `chmod 600` no arquivo. A próxima chamada lê o arquivo de novo; não precisa reiniciar.
+
+**"… has no live _pinterest_sess cookie".** Você copiou os cookies de uma página sem login, ou de outro site. Entre na conta e copie de novo.
+
+**O `visual_search` diz que o login foi recusado.** A sessão venceu ou foi encerrada. Crie o arquivo de novo e reinicie o agente.
+
+**Quanto tempo o cookie dura?** O `_pinterest_sess` medido em 2026-12-05 tinha cerca de um ano pela frente. Sair da conta encerra antes.
 
 **O agente pode fazer login por mim?** Não. É de propósito.
-
-**O `visual_search` vai aparecer?** Só se o probe com login funcionar. Veja [Ferramentas](./tools.md#visual_search).

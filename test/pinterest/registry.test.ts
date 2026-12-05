@@ -74,8 +74,8 @@ describe('registry', () => {
 });
 
 describe('bundled endpoints', () => {
-  it('cover the five capabilities, related keeps its fallback second', () => {
-    expect(Object.keys(defaults)).toEqual(['search', 'related', 'pin', 'board_info', 'board']);
+  it('cover the six capabilities, related keeps its fallback second', () => {
+    expect(Object.keys(defaults)).toEqual(['search', 'related', 'visual_search', 'pin', 'board_info', 'board']);
     expect(defaults.related.map((c) => c.resource)).toEqual(['RelatedPinFeedResource', 'RelatedModulesResource']);
   });
 });

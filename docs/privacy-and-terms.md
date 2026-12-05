@@ -2,7 +2,7 @@
 
 # Privacy and terms
 
-> **Status:** describes the built code (M0 to M3b, including the MCP server) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md). Login, Are.na and the Hunter are planned, so what they would send is marked planned.
+> **Status:** describes the built code (M0 to M3b, including the MCP server) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md). Login is built (M5). Are.na and the Hunter are planned, so what they would send is marked planned.
 
 ## In one minute
 
@@ -14,7 +14,7 @@ botticelli is not affiliated with Pinterest. It reads the same public web resour
 - To search references, botticelli reads the JSON resources that pinterest.com uses (`/resource/<Name>Resource/get/`). Those are not a public API. They can change or be blocked without notice.
 - Using them is against the spirit of Pinterest's Terms of Service. This project accepts that tradeoff and says so openly. You use it at your own risk. Read Pinterest's current terms and decide.
 - botticelli keeps the request rate modest and drops ads. It sends a desktop-browser `User-Agent` and the headers the website's own scripts send (`X-Requested-With`, `X-Pinterest-AppState`). It does not use a browser or try to look like a person.
-- If you log in (planned), your Pinterest account can be restricted. Use a secondary account ([Login](./login.md)).
+- If you log in, your Pinterest account can be restricted. Use a secondary account ([Login](./login.md)).
 
 Not affiliated: botticelli is an independent open-source project. It has no Pinterest branding. "Pinterest" is a trademark of its owner.
 
@@ -53,7 +53,7 @@ One request is not made by botticelli. A [Moodboard](./library-and-moodboards.md
 | Learned endpoints | `~/.config/botticelli/endpoints.json` | Resource names and options. No personal data |
 | Cache | `~/.cache/botticelli` | Folders `0700`, files `0600`. Safe to delete |
 | Pinterest session cookies | Memory only | A jar for the run. Never written to disk |
-| Logs | stderr | Short messages. Cookie values never appear (planned: also for the login cookie) |
+| Logs | stderr | Short messages. Cookie values never appear, also for the login cookie (tests check this) |
 
 ## Telemetry
 

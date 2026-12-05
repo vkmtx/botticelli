@@ -4,11 +4,11 @@
 
 ![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
 
-> **Status:** M0, M1, M2, M3a and M3b are done. M9 is done and M8 is in progress. v0.2.0 is released. M4 is next. The rest is planned. Dates are not promised.
+> **Status:** M0, M1, M2, M3a, M3b and M5 are done. M9 is done and M8 is in progress. v0.2.0 is released. M4 is next. The rest is planned. Dates are not promised.
 
 ## In one minute
 
-botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The server has nine tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come login, Are.na and the npm package. v0.2.0 is already on GitHub.
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The optional login (M5) is done too. The server has ten tools, and an agent can use them today. The next big piece is the hunter and the `health` tool (M4), so the tool keeps working when Pinterest changes. After that come Are.na and the npm package. v0.2.0 is already on GitHub.
 
 ## Reading the chart
 
@@ -30,16 +30,16 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M1** Pinterest adapter | [#1](https://github.com/vkmtx/botticelli/issues/1) | done | Transport, session, endpoint registry with failover, shape-based extraction, `search`, `related`, `collection`, `get`, `pin.it`, cursors |
 | **M2** Pipeline | [#2](https://github.com/vkmtx/botticelli/issues/2) | done | Filters, dedupe by dhash, palette, numbered contact sheet, rank. Pure JS |
 | **M3a** Library and cache | [#3](https://github.com/vkmtx/botticelli/issues/3) | done | Library store with sidecars and `index.json`, path confinement, disk cache |
-| **M3b** MCP server | [#4](https://github.com/vkmtx/botticelli/issues/4) | done | Eight tools (`search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`), session handles, the config file, `moodboard.html`. `visual_search` and `health` come later |
+| **M3b** MCP server | [#4](https://github.com/vkmtx/botticelli/issues/4) | done | Eight tools (`search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`), session handles, the config file, `moodboard.html`. `frames` (v0.2.0) and `visual_search` (M5) came after. `health` comes later |
 | **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | next | Headless-browser endpoint discovery and the `health` check |
-| **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | planned | Cookie-file session, chained related, private boards, a visual-search probe |
+| **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | done | Cookie-file session (`BOTTICELLI_PINTEREST_COOKIE_FILE`), real pin ids in `search` so `related` chains, and the `visual_search` tool (a pin plus an optional crop). Probed live on 2026-12-05. Private boards: not tested ([Login](./login.md)) |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | planned | Search, channels and `get` through the v3 API with a token |
 | **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | `npm publish botticelli` and per-project install. v0.2.0 is already on GitHub as a tarball ([Releasing](./releasing.md)) |
 | **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. The user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) are in Portuguese. Sources, Login, Library and moodboards, Resilience, Privacy and terms, and the contributor pages are still English only, so M8 stays in progress |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | done | Mark, banner, social preview, palette, plates, moodboard theme |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
 
-Order of work: M1, M2 and M3a could run in parallel. M3b needs all three. M4 needs M1. M5 shares the Pinterest adapter with M4. M6 needs M3b. M7 needs everything. M8 and M9 run alongside.
+Order of work: M1, M2 and M3a could run in parallel. M3b needs all three. M4 needs M1. M5 shares the Pinterest adapter with M4 and is done. M6 needs M3b. M7 needs everything. M8 and M9 run alongside.
 
 The npm publish in M7 is confirmed with the owner before it happens.
 

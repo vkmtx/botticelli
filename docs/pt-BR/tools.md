@@ -2,15 +2,15 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4). As nove ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `frames`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames`, capturado em 2026-12-04.
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6). As dez ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save` e `moodboard`. A `health` está planejada. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login).
 
 ## Em um minuto
 
-O botticelli dá ao seu agente nove ferramentas, em três grupos.
+O botticelli dá ao seu agente dez ferramentas, em três grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
-| **Find** (encontrar) | `search`, `related`, `collection` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
+| **Find** (encontrar) | `search`, `related`, `collection`, `visual_search` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
 | **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
 | **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
 
@@ -29,6 +29,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`search`](#search) | Find | Busca, filtra, ranqueia e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
 | [`related`](#related) | Find | "Mais como este" para um pin | Não (só cache) | Capability `related` |
 | [`collection`](#collection) | Find | As Refs de um board do Pinterest | Não (só cache) | Capability `collection` |
+| [`visual_search`](#visual_search) | Find | "Mais como este" para um pin ou uma região dele | Não (só cache) | Capability `visualSearch`, ou seja, um [login](./login.md) |
 | [`look`](#look) | Inspect | Uma Sheet das Refs escolhidas em tamanho maior | Não (só cache) | nada |
 | [`get`](#get) | Inspect | Detalhes completos de um pin | Não (só cache) | Capability `get` |
 | [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
@@ -46,7 +47,7 @@ Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta um
 
 Um Handle é um nome curto para uma Ref dentro de uma sessão MCP. Existem duas formas.
 
-- `#3` é a posição no último resultado numerado. Cada chamada de `search`, `related` ou `collection` substitui a numeração, então `#3` pode apontar para outra Ref depois da próxima chamada.
+- `#3` é a posição no último resultado numerado. Cada chamada de `search`, `related`, `collection` ou `visual_search` substitui a numeração, então `#3` pode apontar para outra Ref depois da próxima chamada.
 - `p:3f9a` é um Handle estável. Ele não muda pelo resto da sessão. O `p` é a primeira letra da Source (a origem das Refs, hoje o Pinterest). Os quatro dígitos hexadecimais vêm do SHA-256 da Source, um byte NUL e a `key` da Ref. Se duas Refs diferentes na mesma sessão receberem o mesmo Handle, a segunda ganha um mais longo (6 dígitos hex, depois 8, até 16).
 
 Toda Ref em um resultado traz os dois: `handle` (`#3`) e `stable` (`p:3f9a`). Os Handles não são guardados entre sessões. O que persiste são os arquivos da Library.
@@ -66,7 +67,7 @@ Toda Ref em um resultado traz os dois: `handle` (`#3`) e `stable` (`p:3f9a`). Os
 
 Como uma string que não é um Handle é lida: o servidor consulta primeiro o `get` do Pinterest. Se o `get` disser "isto não é um pin" e a string for uma URL http(s), ela vira uma Ref de imagem. Aí o passo de download decide: só URLs `https` em `*.pinimg.com` são baixadas. Qualquer outro host é recusado com `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` Uma URL de board nunca vira imagem: ela é recusada como `… is not a pin`.
 
-As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save` e `palette`. Não funciona em `get` nem `related`, porque não há um pin para consultar. Cole uma URL de pin nesses casos. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
+As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save` e `palette`. Não funciona em `get` nem `related`, porque não há um pin para consultar. Cole uma URL de pin nesses casos, ou configure um [login](./login.md): aí os resultados de busca trazem pin ids reais. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
 
 ## Find (encontrar)
 
@@ -267,9 +268,9 @@ Resultado, cortado:
 }
 ```
 
-As Refs são numeradas a partir de `#1` e não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
+As Refs são numeradas a partir de `#1`. Sem login elas não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Com um [login](./login.md) os ids são reais e o `related` encadeia. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
-**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Um Handle vindo de um resultado de busca dá `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca dá `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
 
 ### `collection`
 
@@ -364,6 +365,106 @@ O `collection` sempre traz `url`, e `name`, `description`, `count` e `owner` qua
 |---|---|
 | `"hello" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada não é um endereço de board |
 | `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe, ou é privado |
+
+### `visual_search`
+
+Refs parecidas com um pin, ou com uma região dele, na ordem do próprio Pinterest (sem ranking). **Somente leitura.** Precisa de um [login](./login.md): a Source precisa ter a Capability `visualSearch`. Hoje isso é o Pinterest com `BOTTICELLI_PINTEREST_COOKIE_FILE` definido. Sem login, o Pinterest responde 401.
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin. Precisa ser um pin de verdade. Com login, os resultados de busca têm ids reais |
+| `crop` | objeto | a imagem inteira | Uma região da imagem: `x`, `y`, `w`, `h`, em frações medidas a partir do canto superior esquerdo. `x` e `y` vão de 0 até (sem incluir) 1. `w` e `h` ficam acima de 0 até 1. `x + w` e `y + h` podem ser no máximo 1 |
+| `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
+| `cursor` | string | nenhum | O `next` de um resultado anterior do `visual_search` para a mesma ref e o mesmo crop |
+| `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
+
+Requisição. Pede Refs parecidas com a metade de cima de `#1`, um resultado do `search` anterior por `swiss poster typography`:
+
+```json
+{
+  "ref": "#1",
+  "crop": { "x": 0, "y": 0, "w": 1, "h": 0.5 },
+  "limit": 6,
+  "sheet": true
+}
+```
+
+Resultado, resumido. Tem o mesmo formato do `related`:
+
+```json
+{
+  "refs": [
+    {
+      "handle": "#1",
+      "stable": "p:42d5",
+      "source": "pinterest",
+      "key": "477100154289696324",
+      "imageUrl": "https://i.pinimg.com/originals/91/f4/90/91f490b2adc261b45be187363bb22db5.png",
+      "id": "477100154289696324",
+      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
+      "title": "Lolapalooza Music Projects :: Photos, videos, logos, illustrations and branding",
+      "description": "Sons da Rua 2022 no Behance",
+      "width": 1200,
+      "height": 675,
+      "dominantColor": "#df5e27",
+      "sourceLink": "https://www.behance.net/search/projects?search=lolapalooza+music",
+      "sourceDomain": "behance.net",
+      "collection": {
+        "name": "Cantarock",
+        "url": "https://www.pinterest.com/gabrielnm/cantarock/"
+      },
+      "createdAt": "2023-10-06",
+      "dhash": "69293bb99b962d94",
+      "palette": ["#e35b25", "#d4d1d0", "#2d2522", "#7f7975", "#b85e3d"]
+    },
+    {
+      "handle": "#2",
+      "stable": "p:47f1",
+      "source": "pinterest",
+      "key": "1092052609683570466",
+      "imageUrl": "https://i.pinimg.com/originals/11/49/f0/1149f04e61728c5df2473f2e454977ea.jpg",
+      "id": "1092052609683570466",
+      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
+      "title": "Colorful Vintage Poster with Diverse Pictures for Social Media Inspiration",
+      "description": "A vibrant orange and white poster features an array of diverse images on its side, serving as a rich source of inspiration for vintage design in social media c…",
+      "width": 1080,
+      "height": 1920,
+      "dominantColor": "#d86234",
+      "sourceLink": "https://app.notion.com/p/Colecci-n-de-Plantillas-de-Redes-Sociales-para-Profesionales-1396d3366dff820d8f0981a8e8ff3941?source=copy_link/?colorful-vintage-poster-with-diverse-pictures-for-social-media-inspiration",
+      "sourceDomain": "app.notion.com",
+      "collection": {
+        "name": "Vintage Social Media Templates 🕰️🎨",
+        "url": "https://www.pinterest.com/chassidyfailey038g/vintage-social-media-templates/"
+      },
+      "createdAt": "2026-11-08",
+      "dhash": "4db1b0157ada55a0",
+      "palette": ["#ede5e0", "#d9551a", "#a45631", "#1a0e0c", "#6e6b69"]
+    },
+    "…"
+  ],
+  "dropped": [],
+  "next": "eyJza2lwIjo2fQ"
+}
+```
+
+Passe o `next` como `cursor`, com a mesma ref e o mesmo crop, para receber a próxima página. Dê a ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`. Como as Refs trazem pin ids reais, você pode passá-las ao `get` e ao `related`.
+
+![Uma Sheet de contatos vinda de visual_search: seis referências numeradas de pôsteres e posts em laranja e vermelho](../assets/examples/visual-search.jpg)
+
+Esta é a Sheet dessa requisição: a metade de cima de um resultado de busca por `swiss poster typography`.
+
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. As mensagens do crop chegam dentro do erro de validação da entrada da chamada. Além disso:
+
+| Mensagem | Significado |
+|---|---|
+| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | Nenhum login definido. Veja [Login](./login.md) |
+| `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão. Crie o arquivo de novo |
+| `crop must stay inside the image: x + w and y + h can be 1 at most` | A região sai da imagem |
+| `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` ou `y` é menor que 0, ou 1 ou mais |
+| `crop w and h are fractions of the image above 0 up to 1` | `w` ou `h` é 0 ou menos, ou passa de 1 |
+| `crop x, y, w and h must be numbers` | Um valor do crop não é um número finito |
+
+Um arquivo de cookie que o Pinterest ou o botticelli recusa faz toda chamada ao Pinterest falhar, não só esta ferramenta. Essas mensagens estão em [Solução de problemas](./troubleshooting.md#login-e-arquivo-de-cookie).
 
 ## Inspect (inspecionar)
 
@@ -761,12 +862,6 @@ Cinco das seis Refs que a Source deu eram mais estreitas que 1000 px, então sob
 
 ## Planejadas
 
-### `visual_search`
-
-> Só será lançada se o teste com login passar ([ADR 0004](../adr/0004-optional-login.md)). Senão, fica desligada e o motivo é documentado.
-
-Recebe `image`, um caminho de arquivo local, e devolve Refs parecidas com ela. A busca visual do Pinterest responde 401 sem login (medido em 2026-12-02), então ela precisa de um [login](./login.md). Não está registrada hoje.
-
 ### `health`
 
 Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunter. Não está registrada hoje. Veja [Resiliência](./resilience.md#hunter-e-health-planejado-m4).
@@ -775,12 +870,12 @@ Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunt
 
 Mais respostas: [FAQ](./faq.md) e [Solução de problemas](./troubleshooting.md).
 
-**Por que não consigo chamar o `related` em um resultado de busca?** A busca do Pinterest sem login devolve Refs sem id de pin, então não há nada para consultar. Isso foi medido em 2026-12-02. Cole um link de pin, ou faça login (planejado).
+**Por que não consigo chamar o `related` em um resultado de busca?** Só sem login. A busca do Pinterest sem login devolve Refs sem id de pin, então não há nada para consultar (medido em 2026-12-02). Cole um link de pin, ou configure um [login](./login.md): com ele, os resultados de busca têm ids reais e o `related` encadeia (testado em 2026-12-05).
 
 **O que acontece quando uma Source não consegue fazer algo?** A ferramenta devolve um erro claro que nomeia a Source e a Capability. Um `CapabilityError` carrega o motivo.
 
 **Os Handles são guardados entre sessões?** Não. Um Handle vive em uma sessão MCP. O que persiste são os arquivos da Library.
 
-**O `visual_search` é garantido?** Não. Ele só será lançado se o teste com login funcionar.
+**O que o `crop` faz no `visual_search`?** Ele limita a busca a uma região da imagem do pin, para você pedir "mais como esta parte". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` é a metade de cima. Deixe de fora para usar a imagem inteira. Os números são frações da imagem a partir do canto superior esquerdo.
 
 **Por que o `search` devolve menos Refs que o meu `limit`?** Os filtros e a remoção de Reposts rodam depois que o Pinterest responde. O Pinterest também encerra alguns feeds mais cedo. Passe o `next` como `cursor` para receber mais.

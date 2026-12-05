@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Every client takes the same entry, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. [Install](./install.md) has the file and steps for Claude Desktop, Cursor, VS Code, Codex CLI and Windsurf, Windows notes and how to uninstall. Start your agent from the project folder: the Library (`refs/`) is created there.
 
-Check it. In Claude Code, run `/mcp`. You should see `botticelli` with nine tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` and `moodboard`.
+Check it. In Claude Code, run `/mcp`. You should see `botticelli` with ten tools: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save` and `moodboard`.
 
 ## 2. Search, with a Sheet
 
@@ -176,7 +176,7 @@ const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, la
 await writeFile('sheet.jpg', sheet);
 ```
 
-`dropped` also holds the reason for each Ref, such as `min-width: 480 < 600` or `blocked domain: etsy.com`. A search with no login returns Refs without a pin `id`. That is normal ([Sources](./sources.md)).
+`dropped` also holds the reason for each Ref, such as `min-width: 480 < 600` or `blocked domain: etsy.com`. A search with no login returns Refs without a pin `id`. That is normal ([Sources](./sources.md)); an optional [login](./login.md) gives them real ids.
 
 ## Troubleshooting / FAQ
 

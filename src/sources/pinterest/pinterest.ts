@@ -1,5 +1,6 @@
 // The Pinterest source. It reads the JSON resources the website itself uses (ADR 0002):
-// no browser, no login. Which resource answers a capability is data (registry.ts), the
+// no browser, and no login unless the user points BOTTICELLI_PINTEREST_COOKIE_FILE at one (ADR 0004).
+// Which resource answers a capability is data (registry.ts), the
 // pins are found by shape (extract.ts), and the network rules live in transport.ts.
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
@@ -12,8 +13,11 @@ import type {
   PageOptions,
   Ref,
   Transport,
+  VisualSearchOptions,
 } from '../../core/types.js';
+import { cropProblem } from '../../core/types.js';
 import type { Source } from '../types.js';
+import { isPinterestHost, loadCookieFile } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
 import { createRegistry, defaultRegistryFile, type Candidate } from './registry.js';
 import { createSession } from './session.js';
@@ -26,6 +30,11 @@ export interface PinterestOptions {
   registryFile?: string;
   /** Sent as Accept-Language. Defaults to en-US. */
   locale?: string;
+  /**
+   * A cookie file of a logged-in Pinterest session (Netscape cookies.txt or one Cookie header line).
+   * Defaults to BOTTICELLI_PINTEREST_COOKIE_FILE; empty means no login. Read on the first call.
+   */
+  cookieFile?: string;
 }
 
 export interface PinterestSource extends Source {
@@ -46,7 +55,13 @@ const EARLY_END_SHARE = 0.9;
 const IMAGE_LIMIT = 30 * 1024 * 1024;
 const VIDEO_LIMIT = 200 * 1024 * 1024;
 const RESOURCE_LIMIT = 64 * 1024 * 1024;
-const DEFAULT_LIMIT = { search: 20, related: 20, board: 25 };
+const DEFAULT_LIMIT = { search: 20, related: 20, board: 25, visual_search: 20 };
+/** Endpoint capabilities that answer only to a logged-in session. */
+const LOGIN_ONLY = new Set(['visual_search']);
+const LOGIN_REFUSED = 'the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again';
+const LOGIN_NEEDED =
+  'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
+const FULL_IMAGE = { x: 0, y: 0, w: 1, h: 1 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
@@ -79,10 +94,6 @@ function decodeCursor(raw: string): Cursor {
   return { bm, skip };
 }
 
-/** pinterest.com, its subdomains, and the regional domains (pinterest.fr, pinterest.co.uk, pinterest.com.mx…). */
-const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)*pinterest\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/;
-const isPinterestHost = (host: string) => PINTEREST_HOST.test(host);
-
 /** A URL, with or without scheme; null when the text does not look like one. */
 function asUrl(text: string): URL | null {
   try {
@@ -94,7 +105,9 @@ function asUrl(text: string): URL | null {
   return null;
 }
 
-function anonymousId(capability: 'related' | 'get'): CapabilityError {
+type PinCapability = 'related' | 'get' | 'visualSearch';
+
+function anonymousId(capability: PinCapability): CapabilityError {
   return new CapabilityError(
     SOURCE,
     capability,
@@ -103,7 +116,7 @@ function anonymousId(capability: 'related' | 'get'): CapabilityError {
 }
 
 /** The numeric id in `/pin/<id>/` or `/pin/<slug>--<id>/`; undefined when the path is not a pin. */
-function pinIdIn(url: URL, capability: 'related' | 'get'): string | undefined {
+function pinIdIn(url: URL, capability: PinCapability): string | undefined {
   const segment = /^\/pin\/([^/]+)/.exec(url.pathname)?.[1];
   if (!segment) return undefined;
   if (/^e1_/i.test(segment)) throw anonymousId(capability);
@@ -206,7 +219,8 @@ const mimeOf = (res: Response) => (res.headers.get('content-type') ?? '').split(
 // The source
 // ---------------------------------------------------------------------------------------
 
-type Vars = Record<string, string>;
+/** A number fills a placeholder that is the whole string as a number, anywhere else as text. */
+type Vars = Record<string, string | number>;
 
 /** What one resource call gave back. */
 interface Reply {
@@ -215,10 +229,15 @@ interface Reply {
   next?: string;
 }
 
-/** Fill `{name}` placeholders in every string; a name with no variable stays as written. */
+/**
+ * Fill `{name}` placeholders in every string; a name with no variable stays as written. A string that
+ * is exactly one placeholder whose variable is a number becomes that number (a crop is sent as numbers).
+ */
 function fill<T>(value: T, vars: Vars): T {
   if (typeof value === 'string') {
-    return value.replace(/\{(\w+)\}/g, (whole, name: string) => (Object.hasOwn(vars, name) ? vars[name]! : whole)) as T;
+    const whole = /^\{(\w+)\}$/.exec(value)?.[1];
+    if (whole !== undefined && Object.hasOwn(vars, whole) && typeof vars[whole] === 'number') return vars[whole] as T;
+    return value.replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : all)) as T;
   }
   if (Array.isArray(value)) return value.map((v) => fill(v, vars)) as T;
   if (isObj(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, vars)])) as T;
@@ -228,12 +247,36 @@ function fill<T>(value: T, vars: Vars): T {
 export function createPinterestSource(opts: PinterestOptions = {}): PinterestSource {
   const http = createHttp(opts.transport ?? defaultTransport());
   const registry = createRegistry({ file: opts.registryFile ?? defaultRegistryFile() });
-  const session = createSession();
+  let session = createSession();
   const locale = opts.locale ?? 'en-US';
+
+  // ---- the login ----
+
+  const cookiePath = (opts.cookieFile ?? process.env.BOTTICELLI_PINTEREST_COOKIE_FILE) || undefined;
+  /** The site refused the login once: it stays dropped for the rest of the process. */
+  let dropped = false;
+  let loading: Promise<void> | undefined;
+  /**
+   * Reads the cookie file on the first resource call. A refused file makes every call fail with its
+   * RefusedError: the user asked for a login, and going anonymous quietly would hide the mistake.
+   * A refusal is not remembered, so a `chmod 600` takes effect without a restart.
+   */
+  const ready = (): Promise<void> =>
+    (loading ??= (async () => {
+      if (!cookiePath) return;
+      try {
+        session = createSession(await loadCookieFile(cookiePath));
+      } catch (err) {
+        loading = undefined; // not remembered: the next call reads the file again
+        throw err;
+      }
+    })());
 
   // ---- one resource call ----
 
-  async function attempt(candidate: Candidate, vars: Vars, bookmark: string | undefined): Promise<Reply> {
+  async function attempt(capability: string, candidate: Candidate, vars: Vars, bookmark: string | undefined): Promise<Reply> {
+    await ready();
+    const sentLoggedIn = session.loggedIn();
     const sourceUrl = fill(candidate.sourceUrl, vars);
     const options = fill(candidate.options, vars);
     if (bookmark) options.bookmarks = [bookmark];
@@ -274,6 +317,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!res.ok || error) {
       const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
+      if (sentLoggedIn && (status === 401 || status === 403)) {
+        // The site no longer takes the login. Forget it for good; what needs it stops, the rest goes on anonymously.
+        session.drop();
+        dropped = true;
+        if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', LOGIN_REFUSED);
+        return attempt(capability, candidate, vars, bookmark);
+      }
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
     }
     if (body === undefined) {
@@ -310,7 +360,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let status: number | undefined;
     for (const candidate of tried) {
       try {
-        const reply = await attempt(candidate, vars, bookmark);
+        const reply = await attempt(capability, candidate, vars, bookmark);
         check?.(reply);
         if (failures.length > 0) registry.promote(capability, candidate);
         return { candidate, reply };
@@ -360,7 +410,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         }
         let reply: Reply;
         if (chosen) {
-          reply = await attempt(chosen, w.vars, bm);
+          reply = await attempt(w.capability, chosen, w.vars, bm);
         } else {
           const first = await call(w.capability, w.vars, bm, solo);
           chosen = first.candidate;
@@ -425,7 +475,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const navHeaders = { 'User-Agent': USER_AGENT, 'Accept-Language': locale };
 
   /** Follow a pin.it link by hand: https only, pin.it or Pinterest hosts only, 5 requests at most. */
-  async function followShortLink(start: URL, capability: 'related' | 'get'): Promise<string> {
+  async function followShortLink(start: URL, capability: PinCapability): Promise<string> {
     // Every refusal here is final: a pin.it link is a Pinterest page, never an image.
     const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`, { final: true });
     if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`, { final: true });
@@ -456,7 +506,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     throw dead();
   }
 
-  async function pinId(input: string, capability: 'related' | 'get'): Promise<string> {
+  async function pinId(input: string, capability: PinCapability): Promise<string> {
     const text = input.trim();
     if (/^\d+$/.test(text)) return text;
     if (/^e1_/i.test(text)) throw anonymousId(capability);
@@ -508,8 +558,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const source: PinterestSource = {
     id: SOURCE,
 
+    prepare: ready,
+
     capabilities(): Capabilities {
-      return { search: true, related: true, collection: true, get: true, visualSearch: false };
+      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped };
     },
 
     async search(query, pageOpts = {}) {
@@ -526,6 +578,21 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     async related(ref, pageOpts = {}) {
       const pin = await pinId(ref, 'related');
       return walk({ capability: 'related', vars: { pin }, opts: pageOpts, defaultLimit: DEFAULT_LIMIT.related });
+    },
+
+    async visualSearch(ref, o: VisualSearchOptions = {}) {
+      const { crop = FULL_IMAGE, ...pageOpts } = o;
+      const problem = cropProblem(crop);
+      if (problem) throw new RefusedError(problem);
+      await ready();
+      if (!session.loggedIn()) throw new CapabilityError(SOURCE, 'visualSearch', dropped ? LOGIN_REFUSED : LOGIN_NEEDED);
+      const pin = await pinId(ref, 'visualSearch');
+      return walk({
+        capability: 'visual_search',
+        vars: { pin, x: crop.x, y: crop.y, w: crop.w, h: crop.h },
+        opts: pageOpts,
+        defaultLimit: DEFAULT_LIMIT.visual_search,
+      });
     },
 
     async get(ref) {
@@ -591,6 +658,5 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     },
   };
 
-  // `visualSearch` is not defined: it needs a login (ADR 0004).
   return source;
 }
