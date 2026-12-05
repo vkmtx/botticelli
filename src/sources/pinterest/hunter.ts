@@ -167,3 +167,229 @@ export function rankCandidates(capability: string, list: Candidate[]): Candidate
   const rest = list.filter((c) => !hit.includes(c));
   return [...hit, ...rest].slice(0, MAX_RANKED);
 }
+
+
+// ---------------------------------------------------------------------------------------------
+// The browser run. The browser is a seam: the subset of playwright's API the Hunter uses, so unit
+// tests inject a fake and `playwright-core` loads lazily, only when a hunt really runs (ADR 0003).
+
+/** A response the page received (playwright `Response` subset). */
+export interface HuntResponse {
+  url(): string;
+  text(): Promise<string>;
+  request(): { url(): string; headers(): Record<string, string> };
+}
+
+/** A browser tab (playwright `Page` subset). */
+export interface HuntPage {
+  on(event: 'response', fn: (response: HuntResponse) => void): unknown;
+  goto(url: string, options: { waitUntil: 'domcontentloaded'; timeout: number }): Promise<unknown>;
+  waitForTimeout(ms: number): Promise<void>;
+  mouse: { wheel(dx: number, dy: number): Promise<void> };
+}
+
+/** A cookie the Hunter hands to the browser: always scoped to `.pinterest.com`, secure. */
+export interface HuntCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  secure: boolean;
+}
+
+/** A browser context (playwright `BrowserContext` subset). */
+export interface HuntContext {
+  addCookies(cookies: HuntCookie[]): Promise<void>;
+  newPage(): Promise<HuntPage>;
+}
+
+/** A launched browser (playwright `Browser` subset). */
+export interface HuntBrowser {
+  newContext(options: { userAgent?: string; locale: string }): Promise<HuntContext>;
+  close(): Promise<void>;
+}
+
+export type LaunchBrowser = () => Promise<HuntBrowser>;
+
+interface Chromium {
+  launch(options: { channel?: string; headless: boolean }): Promise<HuntBrowser>;
+}
+
+/** Headless installed Google Chrome first, then playwright's own Chromium; never downloads one. */
+export const defaultLaunchBrowser: LaunchBrowser = async () => {
+  const mod = (await import('playwright-core')) as unknown as { chromium?: Chromium; default?: { chromium?: Chromium } };
+  const chromium = mod.chromium ?? mod.default?.chromium;
+  if (!chromium) throw new Error('playwright-core has no chromium');
+  let last: unknown;
+  for (const options of [{ channel: 'chrome', headless: true }, { headless: true }]) {
+    try {
+      return await chromium.launch(options);
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last;
+};
+
+export type HuntResult = { ok: true; candidate: Candidate; ms: number } | { ok: false; reason: string; ms: number };
+
+export interface HuntOptions {
+  /** Registry capability (`search`, `related`, `pin`, `board`, `board_info`, `visual_search`). */
+  capability: string;
+  /** The page to open; must be on HUNT_ORIGIN. */
+  pageUrl: string;
+  /** The failing call's variables, used to templatize what the site sends. */
+  vars: HuntVars;
+  /** Replays a Candidate without the browser; true when it answers the call. */
+  replay: (c: Candidate) => Promise<boolean>;
+  /** Login cookies (name → value), handed to the browser for `.pinterest.com` only. */
+  cookies?: Map<string, string>;
+  userAgent?: string;
+  launchBrowser?: LaunchBrowser;
+  /** From launch to the end, replays included. Default 30 000 ms. */
+  timeoutMs?: number;
+}
+
+const HUNT_TIMEOUT = 30_000;
+const SCROLL_ROUNDS = 3;
+const SCROLL_PX = 3000;
+const SCROLL_WAIT = 1500;
+const REDACTED = '[redacted]';
+
+/** Every cookie value in `text` becomes `[redacted]` (ADR 0004). Longest first, so no value leaks in part. */
+function redact(text: string, cookies?: Map<string, string>): string {
+  if (!cookies) return text;
+  const values = [...cookies.values()].filter((v) => typeof v === 'string' && v.length > 0).sort((a, b) => b.length - a.length);
+  let out = text;
+  for (const v of values) out = out.split(v).join(REDACTED);
+  return out;
+}
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const firstLine = (s: string): string => s.split('\n', 1)[0]!.trim();
+
+function isResourceResponse(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.origin === HUNT_ORIGIN && RESOURCE_PATH.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
+const seconds = (ms: number): string => (ms >= 1000 ? `${Math.round(ms / 1000)} s` : `${ms} ms`);
+
+/**
+ * Open the real site, sniff the resource requests whose answers carry images, turn them into
+ * Candidates, and replay each (best guess first) until one answers. Never throws.
+ */
+export async function hunt(o: HuntOptions): Promise<HuntResult> {
+  const started = Date.now();
+  const fail = (reason: string): HuntResult => ({ ok: false, reason: redact(reason, o.cookies), ms: Date.now() - started });
+  const timeoutMs = o.timeoutMs ?? HUNT_TIMEOUT;
+
+  try {
+    let pageOrigin: string;
+    try {
+      pageOrigin = new URL(o.pageUrl).origin;
+    } catch {
+      return fail('the Hunter page is not a URL');
+    }
+    if (pageOrigin !== HUNT_ORIGIN) return fail(`the Hunter only opens ${HUNT_ORIGIN}, not ${pageOrigin}`);
+
+    let browser: HuntBrowser | undefined;
+    let finished = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const run = async (): Promise<HuntResult> => {
+      try {
+        const launched = await (o.launchBrowser ?? defaultLaunchBrowser)();
+        if (finished) {
+          // Timed out while launching: nobody else will close it.
+          await launched.close().catch(() => {});
+          return fail('late launch');
+        }
+        browser = launched;
+      } catch (err) {
+        return fail(
+          `no browser for the Hunter (${firstLine(messageOf(err))}): install Google Chrome or run npx playwright install chromium`,
+        );
+      }
+
+      const context = await browser.newContext({ userAgent: o.userAgent, locale: 'en-US' });
+      if (o.cookies && o.cookies.size > 0) {
+        await context.addCookies(
+          [...o.cookies].map(([name, value]) => ({ name, value, domain: '.pinterest.com', path: '/', secure: true })),
+        );
+      }
+      const page = await context.newPage();
+
+      const found: Candidate[] = [];
+      const pending: Promise<void>[] = [];
+      page.on('response', (response) => {
+        pending.push(
+          (async () => {
+            try {
+              if (finished || !isResourceResponse(response.url())) return;
+              const body = await response.text();
+              if (!body.includes('pinimg')) return;
+              const request = response.request();
+              const c = candidateFromRequest(o.capability, request.url(), request.headers(), o.vars);
+              if (typeof c !== 'string') found.push(c);
+            } catch {
+              // An unreadable response (navigated away, body gone) is just not a Candidate.
+            }
+          })(),
+        );
+      });
+      const settle = async () => {
+        while (pending.length > 0) await Promise.all(pending.splice(0));
+      };
+      const hint = CAPABILITY_HINT[o.capability];
+      const hinted = () => !!hint && found.some((c) => c.resource.includes(hint));
+
+      await page.goto(o.pageUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+      await settle();
+      for (let round = 0; round < SCROLL_ROUNDS && !hinted() && !finished; round++) {
+        await page.mouse.wheel(0, SCROLL_PX);
+        await page.waitForTimeout(SCROLL_WAIT);
+        await settle();
+      }
+
+      const seen = new Set<string>();
+      const unique = found.filter((c) => {
+        const key = JSON.stringify(c);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const ranked = rankCandidates(o.capability, unique);
+      for (const c of ranked) {
+        if (finished) break;
+        let ok = false;
+        try {
+          ok = await o.replay(c);
+        } catch {
+          ok = false;
+        }
+        if (ok) return { ok: true, candidate: c, ms: Date.now() - started };
+      }
+      const names = ranked.length > 0 ? [...new Set(ranked.map((c) => c.resource))].join(', ') : 'none seen';
+      return fail(`the site used no resource that answers ${o.capability}: ${names}`);
+    };
+
+    const timedOut = new Promise<HuntResult>((resolve) => {
+      timer = setTimeout(() => resolve(fail(`the Hunter timed out after ${seconds(timeoutMs)}`)), timeoutMs);
+    });
+    const running = run().catch((err: unknown) => fail(`the Hunter failed: ${firstLine(messageOf(err))}`));
+    try {
+      return await Promise.race([running, timedOut]);
+    } finally {
+      finished = true;
+      clearTimeout(timer);
+      if (browser) await browser.close().catch(() => {});
+    }
+  } catch (err) {
+    return fail(`the Hunter failed: ${messageOf(err)}`);
+  }
+}
