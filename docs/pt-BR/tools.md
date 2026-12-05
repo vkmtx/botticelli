@@ -76,7 +76,7 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `query` | string | obrigatório | Sem espaços nas pontas, pelo menos 1 caractere |
+| `query` | string, ou uma lista de 1 a 3 strings | obrigatório | Cada uma sem espaços nas pontas, com pelo menos 1 caractere. Várias buscas rodam juntas e são numeradas como um resultado só |
 | `sources` | string[] | toda Source com `search` | Hoje só `pinterest`. Um id desconhecido é recusado |
 | `limit` | inteiro de 1 a 100 | `search.limit` do [`botticelli.config.json`](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson), senão 24 | Quantas Refs pedir à Source, e o máximo a devolver |
 | `cursor` | string | nenhum | O `next` de um resultado anterior da mesma busca |
@@ -91,7 +91,9 @@ Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você pas
 
 O que acontece, em ordem: a Source devolve uma página com até `limit` Refs. Os filtros rodam em seguida, então você pode receber menos que `limit`. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada), remove Reposts, ranqueia o resto e mantém as primeiras `limit`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e `media` não vai ao Pinterest de novo.
 
-A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada. Passe-o como `cursor` para receber a próxima página.
+A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
+
+**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca.
 
 Requisição (esta produziu a Sheet acima):
 

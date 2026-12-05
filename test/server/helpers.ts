@@ -64,6 +64,8 @@ export interface FakeSourceOptions {
   /** Image per imageUrl; anything else on the CDN gets `seededImage(url)`. */
   images?: Record<string, RawImage>;
   collection?: CollectionInfo;
+  /** Refs `search` returns per query; a query not listed gets `refs`. */
+  byQuery?: Record<string, Ref[]>;
 }
 
 export interface FakeSource extends Source {
@@ -90,11 +92,11 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     ...opts.capabilities,
   };
   const calls: FakeSource['calls'] = { search: [], related: [], collection: [], get: [], fetchImage: [], fetchVideo: [] };
-  const page = (o?: PageOptions) => {
+  const page = (o?: PageOptions, pool: Ref[] = refs) => {
     const start = o?.cursor ? Number(o.cursor) : 0;
-    const end = start + (o?.limit ?? refs.length);
-    const out = refs.slice(start, end);
-    return end < refs.length ? { refs: out, next: String(end) } : { refs: out };
+    const end = start + (o?.limit ?? pool.length);
+    const out = pool.slice(start, end);
+    return end < pool.length ? { refs: out, next: String(end) } : { refs: out };
   };
   const find = (input: string) => refs.find((r) => r.key === input || r.id === input || r.pageUrl === input);
 
@@ -104,7 +106,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     capabilities: () => ({ ...caps }),
     async search(query, o) {
       calls.search.push({ query, opts: o });
-      return page(o);
+      return page(o, opts.byQuery?.[query] ?? refs);
     },
     async related(ref, o) {
       calls.related.push(ref);

@@ -147,6 +147,60 @@ describe('search → look → get → palette', () => {
     expect(two.next).toBeUndefined();
   });
 
+  it('search takes several queries and numbers their refs together, interleaved', async () => {
+    const source = fakeSource([], {
+      byQuery: {
+        'tipografia cinética': [makeRef('pt1'), makeRef('pt2')],
+        'kinetic typography': [makeRef('en1'), makeRef('en2')],
+      },
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['tipografia cinética', 'kinetic typography'] }));
+    expect(res.refs.map((r: { handle: string; key: string }) => `${r.handle} ${r.key}`)).toEqual([
+      '#1 pt1',
+      '#2 en1',
+      '#3 pt2',
+      '#4 en2',
+    ]);
+    // The queries run in parallel, so the order of the calls is not fixed.
+    expect(source.calls.search.map((c) => c.query).sort()).toEqual(['kinetic typography', 'tipografia cinética']);
+    expect(res.next).toBeUndefined();
+  });
+
+  it('a ref two queries both find comes back once', async () => {
+    const shared = makeRef('both');
+    const source = fakeSource([], { byQuery: { a: [shared, makeRef('a2')], b: [makeRef('b1'), shared] } });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['a', 'b'] }));
+    expect(res.refs.map((r: { key: string }) => r.key)).toEqual(['both', 'b1', 'a2']);
+    expect(res.dropped).toEqual([]);
+  });
+
+  it('several queries keep their turns even when one ranks higher', async () => {
+    const source = fakeSource([], {
+      byQuery: {
+        pt: [makeRef('pt1'), makeRef('pt2')],
+        en: [makeRef('en1', { saves: 50 }), makeRef('en2', { saves: 40 })],
+      },
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['pt', 'en'], limit: 2 }));
+    expect(res.refs.map((r: { key: string }) => r.key)).toEqual(['pt1', 'en1']);
+  });
+
+  it('search refuses a cursor with several queries', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
+    const res = await call(client, 'search', { query: ['a', 'b'], cursor: '2' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('one query');
+  });
+
+  it('search refuses more than three queries', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
+    expect((await call(client, 'search', { query: ['a', 'b', 'c', 'd'] })).isError).toBe(true);
+    expect((await call(client, 'search', { query: [] })).isError).toBe(true);
+  });
+
   it('config filters apply and input filters override them', async () => {
     const refs = [makeRef('wide', { width: 900, height: 600 }), makeRef('tall')];
     const ctx = await makeCtx({ sources: [fakeSource(refs)] });
