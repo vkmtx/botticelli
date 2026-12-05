@@ -2,16 +2,16 @@
 
 # Tools
 
-> **Status:** built (M3b, #4). Eight tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). Nine tools are built and live-tested: `search`, `related`, `collection`, `look`, `get`, `palette`, `frames`, `save` and `moodboard`. `visual_search` and `health` are planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames`, captured on 2026-12-04.
 
 ## In one minute
 
-botticelli gives your agent eight tools, in three groups.
+botticelli gives your agent nine tools, in three groups.
 
 | Group | Tools | What they do |
 |---|---|---|
 | **Find** | `search`, `related`, `collection` | Get a numbered list of Refs, and optionally one contact Sheet |
-| **Inspect** | `look`, `get`, `palette` | Look closer at chosen Refs: bigger images, full details, colours |
+| **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
 | **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
@@ -32,10 +32,13 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`look`](#look) | Inspect | A Sheet of chosen Refs at a bigger size | No (cache only) | none |
 | [`get`](#get) | Inspect | Full details of one pin | No (cache only) | `get` Capability |
 | [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
+| [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
 
 "No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
+
+`frames` is the one tool that needs something outside Node: the `ffmpeg` program. Without it only `frames` fails, and its error says how to install it. It downloads the video into a temp folder of your system for the length of the call and then deletes the folder.
 
 Every result is JSON text. A tool that draws a Sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers. The messages are listed in [Troubleshooting](./troubleshooting.md).
 
@@ -73,7 +76,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `query` | string | required | Trimmed, at least 1 character |
+| `query` | string, or a list of 1 to 3 strings | required | Each trimmed, at least 1 character. Several queries are searched together and numbered as one result |
 | `sources` | string[] | every Source with `search` | Today only `pinterest`. An unknown id is refused |
 | `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs to ask the Source for, and the most to return |
 | `cursor` | string | none | The `next` of an earlier result of the same query |
@@ -88,7 +91,9 @@ Unknown keys inside `filters` are refused. A filter you pass wins, key by key, o
 
 What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next, so you can get fewer than `limit` back. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped), removes Reposts, ranks the rest and keeps the first `limit`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
 
-The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched. Pass it as `cursor` to get the next page.
+The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query only.
 
 Request (this one produced the Sheet above):
 
@@ -524,11 +529,64 @@ Result:
 
 Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
 
+### `frames`
+
+Show the motion of a video Ref as one Sheet of numbered stills: rhythm, transitions, text entrances. It does not renumber. **Read-only.** Needs [ffmpeg](#ffmpeg).
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id of a Ref that has a video. Resolved like in [`get`](#get) |
+| `count` | integer | `8` | 4 to 12 frames |
+
+Request:
+
+```json
+{
+  "ref": "#1"
+}
+```
+
+Result:
+
+```json
+{
+  "stable": "p:0e8a",
+  "seconds": 27,
+  "times": [0, 3.4, 6.8, 10.1, 13.5, 16.9, 20.3, 23.6]
+}
+```
+
+![A frames Sheet: eight stills of a kinetic typography video, labelled with their times](assets/examples/frames.jpg)
+
+The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a frame past the real end comes back empty. The Ref's own length is used only when the file cannot be measured.
+
+The Source downloads the video file (the single-file MP4 rendition, never an HLS playlist, 200 MB at most) into a fresh temp folder. ffmpeg reads only that file and cannot open a URL. The folder is deleted when the call ends, also when it fails.
+
+#### ffmpeg
+
+`frames` needs the `ffmpeg` program. It is not an npm package, so install it once:
+
+- macOS: `brew install ffmpeg`
+- Other systems: [ffmpeg.org/download.html](https://ffmpeg.org/download.html)
+
+botticelli runs `ffmpeg` from your `PATH`. To use another copy, set `BOTTICELLI_FFMPEG` to the path of the binary. Every other tool works without ffmpeg. See [ADR 0005](./adr/0005-ffmpeg-for-frames.md).
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `#2 is not a video: it has no video to show frames of` | The Ref is an image. Search with `filters.media: "video"` to get videos |
+| `<source> cannot fetch videos, so frames is not available for its refs` | The Source has no video download |
+| `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing |
+| `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason |
+| `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds |
+| `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | The Ref's video URL is not on the Pinterest CDN |
+
 ## Keep
 
 ### `save`
 
-Download the original image of each ref into a Board of the Library, with a Sidecar next to it. **Writes to disk**, inside the Library only: `refs/<board>/` in the folder where the server started, or the folder in `library` of the config file.
+Download the original image of each ref into a Board of the Library, with a Sidecar next to it. **Writes to disk**, inside the Library only: `refs/<board>/` in the folder where the server started, or the folder in `BOTTICELLI_LIBRARY` or `library` of the config file.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -597,7 +655,7 @@ The tool downloads the image of a Ref at its largest size, not a video file. Lay
 | Message | Cause |
 |---|---|
 | `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` is a symlink and `library` is not set |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
 | `#2 is not in the last result (it has 1 ref)` | In `failed`: the Handle is stale |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited into something broken |

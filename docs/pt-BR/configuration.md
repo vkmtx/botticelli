@@ -6,7 +6,7 @@
 
 ## Em um minuto
 
-O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta para os endpoints aprendidos e uma pasta para o cache) e um arquivo opcional, `botticelli.config.json`, para os filtros padrão, o tamanho da busca e a pasta da Library. Tudo tem um padrão, então você não precisa definir nada, a menos que queira.
+O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta para os endpoints aprendidos, uma para o cache e uma para a Library) e um arquivo opcional, `botticelli.config.json`, para os filtros padrão, o tamanho da busca e a pasta da Library. Tudo tem um padrão, então você não precisa definir nada, a menos que queira.
 
 ## Variáveis de ambiente (prontas)
 
@@ -17,8 +17,10 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
+| `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. Como o `library`, é escolha sua, então um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
+| `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. Lida a cada chamada | `src/video/ffmpeg.ts:50` |
 
-Um valor vazio conta como não definido em todas elas. `~` é a pasta pessoal do usuário que roda o processo.
+Um valor vazio conta como não definido em todas elas. Nos padrões acima, `~` é a pasta pessoal do usuário que roda o processo. Um `~` que você escreve num valor não é expandido: no `env` de um cliente MCP, onde nenhum shell roda, escreva o caminho absoluto.
 
 Exemplo:
 
@@ -66,7 +68,7 @@ O arquivo é estrito. Uma chave desconhecida, em qualquer nível, é um erro. É
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. Se você deixar `library` de fora, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` é permitido, porque esse caminho foi escolha sua.
+`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. `BOTTICELLI_LIBRARY` no ambiente é o mesmo tipo de escolha e vence o `library`. Se você não definir nenhum dos dois, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` ou `BOTTICELLI_LIBRARY` é permitido, porque esse caminho foi escolha sua.
 
 ## Opções no código (prontas)
 
@@ -79,7 +81,7 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 | `transport` | `createPinterestSource({ transport })` | `fetch` do undici, pelo proxy se houver um |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | a variável de ambiente ou `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
-| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `library` do arquivo de config |
+| `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `BOTTICELLI_LIBRARY` quando definido, senão o `library` do arquivo de config |
 
 ## Planejado
 
@@ -102,6 +104,6 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 **O servidor sai com `[botticelli] botticelli.config.json: …`.** O arquivo tem JSON inválido, uma chave desconhecida ou um valor fora do intervalo. A mensagem nomeia a chave. Corrija e inicie de novo.
 
-**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`. O padrão é `refs/` no diretório de trabalho.
+**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`, ou `BOTTICELLI_LIBRARY` no ambiente do servidor (vence o arquivo). O padrão é `refs/` no diretório de trabalho.
 
 **A pasta do cache cresce sem limite?** Não. Ela guarda no máximo 200 MB e apaga as entradas mais antigas.

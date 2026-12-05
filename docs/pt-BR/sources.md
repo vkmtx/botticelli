@@ -23,7 +23,7 @@ O que é cada método da interface `Source`, se um adapter é obrigado a ter, o 
 | `visualSearch` | `visualSearch` | não | `false`. O método não existe no objeto | nenhuma ferramenta ainda (`visual_search` está planejada, M5) |
 | `fetchImage` | nenhuma | sim | sempre disponível. Só `*.pinimg.com` | toda ferramenta que mostra ou salva uma imagem |
 
-`fetchVideo` é um método extra só da Source Pinterest. Ele não faz parte de `Source`.
+`fetchVideo` é um método opcional de `Source` que baixa o vídeo de arquivo único de uma Ref para o `frames` (MP4 ou MP4 fragmentado, nunca HLS). Ele só busca na CDN da própria Source, o tamanho é limitado, e a Source Pinterest o tem.
 
 ## De onde vêm os padrões
 

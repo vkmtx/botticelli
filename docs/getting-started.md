@@ -2,7 +2,7 @@
 
 # Getting started
 
-> **Status:** built (M3b, #4). The MCP server is built and v0.1.1 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). The MCP server is built and v0.2.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 
@@ -11,8 +11,8 @@ Install the server, add it to your agent, then ask for references. In about five
 ## 1. Install
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Then register it with your agent. In Claude Code, from your project folder:
@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Every client takes the same entry, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. [Install](./install.md) has the file and steps for Claude Desktop, Cursor, VS Code, Codex CLI and Windsurf, Windows notes and how to uninstall. Start your agent from the project folder: the Library (`refs/`) is created there.
 
-Check it. In Claude Code, run `/mcp`. You should see `botticelli` with eight tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` and `moodboard`.
+Check it. In Claude Code, run `/mcp`. You should see `botticelli` with nine tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` and `moodboard`.
 
 ## 2. Search, with a Sheet
 

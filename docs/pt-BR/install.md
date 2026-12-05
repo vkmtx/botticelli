@@ -2,7 +2,7 @@
 
 # Instalação
 
-> **Status:** pronto (M3b, #4). A v0.1.1 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
+> **Status:** pronto (M3b, #4). A v0.2.0 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
 
 ## Em um minuto
 
@@ -17,11 +17,11 @@ Você precisa do Node 22.19 ou mais novo. Baixe o arquivo da release, instale co
 
 ### A partir da release
 
-Baixe o tarball da [release v0.1.1](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1) e instale. Isso coloca o comando `botticelli` no seu PATH.
+Baixe o tarball da [release v0.2.0](https://github.com/vkmtx/botticelli/releases/tag/v0.2.0) e instale. Isso coloca o comando `botticelli` no seu PATH.
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma URL, a menos que você passe `--allow-remote=all`. Instalar o arquivo local funciona com o npm 10, 11 e 12. Você pode apagar o tarball depois da instalação.
@@ -29,8 +29,8 @@ Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma
 No Windows PowerShell, baixe com:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Confira o comando:
@@ -98,7 +98,7 @@ Para um cliente sem configuração de diretório de trabalho, rode o servidor po
 
 No Windows, use `"command": "cmd"` e `"args": ["/c", "cd /d C:\\path\\to\\project && botticelli"]`.
 
-Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, defina `BOTTICELLI_LIBRARY` com um caminho absoluto no `env` do servidor no cliente, ou coloque um `botticelli.config.json` com um caminho absoluto em `library` na pasta para a qual o wrapper troca ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 
 
 ## Claude Code
@@ -186,7 +186,7 @@ Use a ação do menu em vez de um caminho. O Windsurf já mudou esse arquivo de 
 
 ## Confira se funciona
 
-1. Liste as ferramentas. No Claude Code, rode `/mcp`. Nos outros clientes, abra o painel de MCP ou de ferramentas. Você deve ver o `botticelli` com oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` e `moodboard`.
+1. Liste as ferramentas. No Claude Code, rode `/mcp`. Nos outros clientes, abra o painel de MCP ou de ferramentas. Você deve ver o `botticelli` com nove ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` e `moodboard`.
 2. Peça ao agente: "Search for brutalist poster typography with botticelli, and show me the sheet." Você deve receber uma contact Sheet (folha de contato) numerada.
 
 A partir de um clone, `node scripts/e2e.mjs --list` imprime os nomes das ferramentas sem cliente e sem rede. Sem o `--list`, ele roda uma busca completa, com look, save e moodboard, no Pinterest de verdade, em uma pasta temporária.

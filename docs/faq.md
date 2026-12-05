@@ -48,7 +48,7 @@ Find your question under Install, Using, Library, Pinterest and terms, or Privac
 
 ## Library
 
-**Where do my saved images go?** To `refs/<board>/` in the folder the server started in, or the folder in `library` of the config file ([Library and moodboards](./library-and-moodboards.md#layout-on-disk)).
+**Where do my saved images go?** To `refs/<board>/` in the folder the server started in, or the folder in `BOTTICELLI_LIBRARY` or `library` of the config file ([Library and moodboards](./library-and-moodboards.md#layout-on-disk)).
 
 **What is a Sidecar?** The `.json` file next to each saved image. It records where the image came from, its palette and its dhash ([Library and moodboards](./library-and-moodboards.md#sidecar-fields)).
 

@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.1.1 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.2.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -11,8 +11,8 @@ Instale o servidor, adicione ao seu agente e peça referências. Em cerca de cin
 ## 1. Instale
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Depois registre no seu agente. No Claude Code, a partir da pasta do seu projeto:
@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Todos os clientes aceitam a mesma entrada, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. A página [Instalação](./install.md) traz o arquivo e os passos para Claude Desktop, Cursor, VS Code, Codex CLI e Windsurf, além de notas para Windows e de como desinstalar. Inicie o seu agente a partir da pasta do projeto: a Library (`refs/`) é criada lá.
 
-Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` e `moodboard`.
+Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com nove ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` e `moodboard`.
 
 ## 2. Busque, com uma Sheet
 

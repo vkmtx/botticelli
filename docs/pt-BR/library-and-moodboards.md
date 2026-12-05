@@ -12,7 +12,7 @@ A Library é uma pasta de Refs salvas. Cada Board é uma subpasta. Toda imagem s
 
 ## Estrutura em disco
 
-Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+Por padrão, a Library é `refs/` na pasta de trabalho atual (`libraryRoot` resolve `<cwd>/refs`). A chave `library` no `botticelli.config.json` define outra pasta ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)), e `BOTTICELLI_LIBRARY` no ambiente do servidor vence as duas ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 
 ```text
 refs/
@@ -109,7 +109,7 @@ Salvar escreve arquivos, então tudo é feito de forma defensiva. Estas regras s
 | Regra | Como |
 |---|---|
 | Nada fora da Library | `assertInside` recusa um caminho que sai da raiz, por `..` ou por caminho absoluto, e confere de novo depois de resolver os symlinks do pai existente mais próximo |
-| Uma raiz padrão que é symlink é recusada | Quando `library` não está definido na config, o `save` e o `moodboard` do servidor MCP recusam (`outside the library`) se o próprio `refs/` for um symlink. Um symlink em um caminho `library` que você mesmo definiu é permitido |
+| Uma raiz padrão que é symlink é recusada | Quando nem `library` na config nem `BOTTICELLI_LIBRARY` estão definidos, o `save` e o `moodboard` do servidor MCP recusam (`outside the library`) se o próprio `refs/` for um symlink. Um symlink em um caminho `library` ou `BOTTICELLI_LIBRARY` que você mesmo definiu é permitido |
 | Sem symlinks quebrados | Um symlink quebrado no caminho é recusado: o código nunca confia para onde ele aponta |
 | Sem sobrescrever | Um save primeiro confere o nome com `lstat`, então qualquer coisa que já esteja nele, até um symlink quebrado, conta como nome em uso. Depois o arquivo é criado com criação exclusiva (`O_EXCL`). Se o nome está em uso, um sufixo é acrescentado (`-2`, `-3`, ...) |
 | Sem saves pela metade | A imagem e o sidecar são criados juntos. Se o sidecar ou a atualização do índice falhar, os arquivos são removidos |

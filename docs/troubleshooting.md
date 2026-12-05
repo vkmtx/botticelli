@@ -24,8 +24,8 @@ A failed tool call comes back with `isError` set and one message, with no stack 
 npm 12 refuses to install a tarball straight from a URL. Download the file first, then install the local file:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 The flag `--allow-remote=all` also works, but a local file is safer and works on npm 10, 11 and 12.
@@ -35,8 +35,8 @@ The flag `--allow-remote=all` also works, but a local file is safer and works on
 Use PowerShell's own downloader, or save the file from the release page in your browser:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz -OutFile botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 ### No results or everything filtered
@@ -135,13 +135,25 @@ These appear in `look`, `palette` and `save` results, and in `dropped` as `thumb
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | A damaged or unsafe PNG | Skip the Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | An image too big to decode safely | Skip the Ref |
 
+### Video
+
+These appear when `frames` fails. Every other tool works without ffmpeg.
+
+| Message | Cause | Fix |
+|---|---|---|
+| `#2 is not a video: it has no video to show frames of` | The Ref is an image | Search with `filters.media: "video"` to get videos |
+| `<source> cannot fetch videos, so frames is not available for its refs` | The Source has no video download | Use a Ref from a Source that has one (Pinterest does) |
+| `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing | Install ffmpeg, or set `BOTTICELLI_FFMPEG` to the path of the binary |
+| `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason | Try another Ref. If it keeps failing, report it with the message |
+| `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds | Retry. A slow or busy machine can cause it |
+
 ### Library
 
 | Message | Cause | Fix |
 |---|---|---|
 | `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters or digits | Pick another name |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library, for example through a symlink | Use a folder inside the Library |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` is a symlink and `library` is unset | Set `library`, or remove the symlink |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `library` or `BOTTICELLI_LIBRARY`, or remove the symlink |
 | `Path <path> goes through a broken symlink` | A dangling symlink on the path | Remove it |
 | `Cannot save "<mime>": not a supported image or video type` | The download was not an image (`jpg`, `png`, `gif`, `webp`, `mp4`) | Check the URL |
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |

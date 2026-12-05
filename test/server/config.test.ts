@@ -1,14 +1,17 @@
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_FILE, ConfigSchema, loadConfig } from '../../src/server/config.js';
 
 let cwd: string;
 beforeEach(async () => {
+  // A BOTTICELLI_LIBRARY exported in the developer's shell must not leak into the file-only cases.
+  vi.stubEnv('BOTTICELLI_LIBRARY', '');
   cwd = await realpath(await mkdtemp(path.join(tmpdir(), 'botticelli-config-')));
 });
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(cwd, { recursive: true, force: true });
 });
 
@@ -107,5 +110,37 @@ describe('loadConfig — happy', () => {
 
   it('fills search.limit when search is given empty', () => {
     expect(ConfigSchema.parse({ search: {} })).toEqual({ filters: {}, search: { limit: 24 } });
+  });
+});
+
+describe('loadConfig — BOTTICELLI_LIBRARY', () => {
+  it('sets the library from the environment when the file has none', async () => {
+    // A truly absolute path (with its drive on Windows), so resolving against cwd leaves it as is.
+    const abs = path.join(tmpdir(), 'botticelli-env-library');
+    const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: abs });
+    expect(root).toBe(abs);
+    expect(config.library).toBe(abs);
+  });
+
+  it('wins over library in the file', async () => {
+    await writeConfig(JSON.stringify({ library: 'from-file' }));
+    const { root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: 'from-env' });
+    expect(root).toBe(path.join(cwd, 'from-env'));
+  });
+
+  it('resolves a relative value against cwd', async () => {
+    const { root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: '../shared' });
+    expect(root).toBe(path.resolve(cwd, '../shared'));
+  });
+
+  it('treats an empty value as unset', async () => {
+    const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: '' });
+    expect(config.library).toBeUndefined();
+    expect(root).toBe(path.join(cwd, 'refs'));
+  });
+
+  it('ignores the variable when no env is passed (reads process.env only by default)', async () => {
+    const { root } = await loadConfig(cwd, {});
+    expect(root).toBe(path.join(cwd, 'refs'));
   });
 });

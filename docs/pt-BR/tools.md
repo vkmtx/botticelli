@@ -2,16 +2,16 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4). As oito ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). As nove ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `frames`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames`, capturado em 2026-12-04.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente oito ferramentas, em três grupos.
+O botticelli dá ao seu agente nove ferramentas, em três grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
-| **Inspect** (inspecionar) | `look`, `get`, `palette` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores |
+| **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
 | **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
@@ -32,10 +32,13 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`look`](#look) | Inspect | Uma Sheet das Refs escolhidas em tamanho maior | Não (só cache) | nada |
 | [`get`](#get) | Inspect | Detalhes completos de um pin | Não (só cache) | Capability `get` |
 | [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
+| [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 
 "Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+
+O `frames` é a única ferramenta que precisa de algo fora do Node: o programa `ffmpeg`. Sem ele só o `frames` falha, e o erro diz como instalar. Ele baixa o vídeo para uma pasta temporária do seu sistema durante a chamada e depois apaga a pasta.
 
 Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
 
@@ -73,7 +76,7 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `query` | string | obrigatório | Sem espaços nas pontas, pelo menos 1 caractere |
+| `query` | string, ou uma lista de 1 a 3 strings | obrigatório | Cada uma sem espaços nas pontas, com pelo menos 1 caractere. Várias buscas rodam juntas e são numeradas como um resultado só |
 | `sources` | string[] | toda Source com `search` | Hoje só `pinterest`. Um id desconhecido é recusado |
 | `limit` | inteiro de 1 a 100 | `search.limit` do [`botticelli.config.json`](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson), senão 24 | Quantas Refs pedir à Source, e o máximo a devolver |
 | `cursor` | string | nenhum | O `next` de um resultado anterior da mesma busca |
@@ -88,7 +91,9 @@ Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você pas
 
 O que acontece, em ordem: a Source devolve uma página com até `limit` Refs. Os filtros rodam em seguida, então você pode receber menos que `limit`. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada), remove Reposts, ranqueia o resto e mantém as primeiras `limit`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e `media` não vai ao Pinterest de novo.
 
-A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada. Passe-o como `cursor` para receber a próxima página.
+A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
+
+**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca.
 
 Requisição (esta produziu a Sheet acima):
 
@@ -524,11 +529,64 @@ Resultado:
 
 Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
 
+### `frames`
+
+Mostra o movimento de uma Ref de vídeo como uma Sheet de quadros numerados: ritmo, transições, entrada de texto. Não renumera. **Somente leitura.** Precisa do [ffmpeg](#ffmpeg).
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin de uma Ref que tem vídeo. Resolvido como no [`get`](#get) |
+| `count` | inteiro | `8` | De 4 a 12 quadros |
+
+Requisição:
+
+```json
+{
+  "ref": "#1"
+}
+```
+
+Resultado:
+
+```json
+{
+  "stable": "p:0e8a",
+  "seconds": 27,
+  "times": [0, 3.4, 6.8, 10.1, 13.5, 16.9, 20.3, 23.6]
+}
+```
+
+![Uma Sheet do frames: oito quadros de um vídeo de tipografia cinética, com o tempo de cada um](../assets/examples/frames.jpg)
+
+Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` é a duração que o ffmpeg mede no arquivo baixado. Uma Source pode arredondar (o Pinterest guarda segundos inteiros), e um quadro depois do fim real volta vazio. A duração da própria Ref só é usada quando o arquivo não pode ser medido.
+
+A Source baixa o arquivo de vídeo (a versão MP4 de arquivo único, nunca uma playlist HLS, no máximo 200 MB) para uma pasta temporária nova. O ffmpeg lê só esse arquivo e não consegue abrir uma URL. A pasta é apagada quando a chamada termina, mesmo quando ela falha.
+
+#### ffmpeg
+
+O `frames` precisa do programa `ffmpeg`. Ele não é um pacote npm, então instale uma vez:
+
+- macOS: `brew install ffmpeg`
+- Outros sistemas: [ffmpeg.org/download.html](https://ffmpeg.org/download.html)
+
+O botticelli roda o `ffmpeg` que está no seu `PATH`. Para usar outra cópia, defina `BOTTICELLI_FFMPEG` com o caminho do binário. Todas as outras ferramentas funcionam sem o ffmpeg. Veja o [ADR 0005](../adr/0005-ffmpeg-for-frames.md).
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `#2 is not a video: it has no video to show frames of` | A Ref é uma imagem. Busque com `filters.media: "video"` para obter vídeos |
+| `<source> cannot fetch videos, so frames is not available for its refs` | A Source não tem download de vídeo |
+| `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | O ffmpeg não está instalado, ou `BOTTICELLI_FFMPEG` aponta para o nada |
+| `ffmpeg failed: …` | O ffmpeg não conseguiu ler o arquivo. A mensagem termina com o motivo dele |
+| `ffmpeg timed out after 30000 ms` | Um quadro levou mais de 30 segundos |
+| `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | A URL de vídeo da Ref não está na CDN do Pinterest |
+
 ## Keep (guardar)
 
 ### `save`
 
-Baixa a imagem original de cada ref para um Board da Library, com um Sidecar (um `.json` com a origem da imagem) ao lado. **Escreve em disco**, só dentro da Library: `refs/<board>/` na pasta em que o servidor iniciou, ou a pasta em `library` do arquivo de configuração.
+Baixa a imagem original de cada ref para um Board da Library, com um Sidecar (um `.json` com a origem da imagem) ao lado. **Escreve em disco**, só dentro da Library: `refs/<board>/` na pasta em que o servidor iniciou, ou a pasta em `BOTTICELLI_LIBRARY` ou em `library` do arquivo de configuração.
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
@@ -597,7 +655,7 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 | Mensagem | Causa |
 |---|---|
 | `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json to use a symlinked folder on purpose` | `refs/` é um symlink e `library` não está definido |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |

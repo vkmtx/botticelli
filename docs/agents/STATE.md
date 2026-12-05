@@ -8,8 +8,8 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 | What | State |
 |---|---|
-| Release | v0.1.1, GitHub release only (tarball + notes). No npm package (M7, #8) |
-| MCP server | 8 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`. `visual_search` and `health` are not registered |
+| Release | v0.2.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
+| MCP server | 9 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save`, `moodboard`. `visual_search` and `health` are not registered |
 | Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
 | Milestones | M0–M3b and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
 | Open bugs | None. #29 (Windows: a dangling symlink on a save name was not seen as taken) and #30 (`cursor` on `related`/`collection`) shipped in v0.1.1 (#29 with advisory GHSA-gcjr-r22j-mxc6) |
@@ -24,7 +24,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 ## Things that are easy to get wrong
 
 - **The server stays Source-agnostic** (ADR 0001). A Source marks a refusal `final` (`RefusedError`, `{ final: true }`) when the input is its own page that is not a ref; the server never carries a host list.
-- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config may point anywhere (the user's choice). Saves never overwrite.
+- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config or `BOTTICELLI_LIBRARY` (which wins) may point anywhere (the user's choice). Saves never overwrite.
 - **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" until login (M5).
 - **Install from the release:** download the tarball first. npm 12 refuses `npm install -g <url>` by default (`allow-remote=none`).
 - **The wiki is generated.** Edit `docs/`, then `npm run wiki:check` and `npm run wiki:sync -- <clone of botticelli.wiki.git>`. Never edit the wiki by hand. Home comes from `docs/README.md`; Portuguese pages live in `docs/pt-BR/`.
