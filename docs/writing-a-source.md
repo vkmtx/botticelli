@@ -35,10 +35,13 @@ export interface Source {
   get?(ref: string): Promise<Ref>;
   visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+  fetchVideo?(url: string): Promise<FetchedVideo>;
 }
 ```
 
 `search` and `fetchImage` are required. The rest are optional.
+
+`fetchVideo` is optional. It downloads a Ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS) for `frames`. Only the Source's own CDN hosts are allowed and the size is capped; anything else throws `RefusedError`. Leave it out when the Source has no video to download.
 
 `capabilities()` returns five booleans, one per optional method plus `search`:
 

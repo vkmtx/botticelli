@@ -69,6 +69,7 @@ export interface Source {
   get?(ref: string): Promise<Ref>;
   visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+  fetchVideo?(url: string): Promise<FetchedVideo>;
 }
 ```
 
@@ -78,6 +79,7 @@ Regras:
 - `capabilities()` diz o que a Source consegue fazer agora. Isso pode mudar com o login.
 - Um método opcional fica de fora quando o adaptador não tem implementação. Ele lança `CapabilityError` quando a implementação existe mas não está disponível agora (por exemplo, a busca visual sem login).
 - `fetchImage` só aceita os hosts de CDN da própria Source. Qualquer outro lança `RefusedError`. Os tamanhos são `thumb`, `medium`, `large` e `original`. O adaptador mapeia cada um para as versões da sua CDN e recua para a mais próxima.
+- `fetchVideo` é opcional. Ele baixa o vídeo de arquivo único de uma Ref (`ref.video.url`: MP4 ou MP4 fragmentado, nunca HLS) para o `frames`. Só os hosts de CDN da própria Source são permitidos e o tamanho é limitado; qualquer outro lança `RefusedError`. Deixe de fora quando a Source não tem vídeo para baixar.
 - `get` e `related` marcam um `RefusedError` como `final` quando a entrada é uma página da própria Source que não é uma Ref (a URL de um board, um link curto que não leva a lugar nenhum). O servidor então informa esse motivo. Uma recusa não final de uma URL http(s) deixa o servidor tentar a entrada como URL de imagem, que o `fetchImage` aceita ou recusa.
 - As páginas trazem um cursor `next` opaco. Quem chama o devolve como `cursor`. Ele nunca é interpretado fora do adaptador.
 
