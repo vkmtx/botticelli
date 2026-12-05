@@ -18,6 +18,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. Like `library`, it is your choice, so a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
+| `BOTTICELLI_FFMPEG` | `ffmpeg` on `PATH` | Path to the ffmpeg binary that `frames` runs. Only `frames` needs ffmpeg; every other tool works without it. Read at each call | `src/video/ffmpeg.ts:50` |
 
 An empty value counts as unset for all of them. In the defaults above, `~` is the home directory of the user running the process. A `~` you write in a value is not expanded: in an MCP client's `env`, where no shell runs, write the absolute path.
 
