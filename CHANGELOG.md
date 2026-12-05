@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `frames` tool: the motion of a video Ref as a numbered strip of 4 to 12 stills (`1 · 0.0s`) plus `{ stable, seconds, times }`. It needs `ffmpeg` on `PATH` or at `BOTTICELLI_FFMPEG`; every other tool works without it. The Source downloads the video (`Source.fetchVideo`) and ffmpeg reads only that local file ([ADR 0005](docs/adr/0005-ffmpeg-for-frames.md)).
 - `BOTTICELLI_LIBRARY` sets the Library folder from the environment and wins over `library` in `botticelli.config.json`, so refs land in one place when the server starts in a worktree or a subfolder.
 
 ## [0.1.1] - 2026-12-04
