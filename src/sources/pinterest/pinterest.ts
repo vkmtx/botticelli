@@ -256,13 +256,24 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /** The site refused the login once: it stays dropped for the rest of the process. */
   let dropped = false;
   let loading: Promise<void> | undefined;
+  /** The last read of the cookie file was refused; the next call reads it again (the user may have fixed it). */
+  let refused = false;
   /**
    * Reads the cookie file on the first resource call. A refused file makes every call fail with its
    * RefusedError: the user asked for a login, and going anonymous quietly would hide the mistake.
+   * A refusal is not remembered, so a `chmod 600` takes effect without a restart.
    */
   const ready = (): Promise<void> =>
     (loading ??= (async () => {
-      if (cookiePath) session = createSession(await loadCookieFile(cookiePath));
+      if (!cookiePath) return;
+      try {
+        session = createSession(await loadCookieFile(cookiePath));
+        refused = false;
+      } catch (err) {
+        refused = true;
+        loading = undefined;
+        throw err;
+      }
     })());
 
   // ---- one resource call ----
@@ -551,8 +562,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const source: PinterestSource = {
     id: SOURCE,
 
+    prepare: ready,
+
     capabilities(): Capabilities {
-      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped };
+      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped && !refused };
     },
 
     async search(query, pageOpts = {}) {

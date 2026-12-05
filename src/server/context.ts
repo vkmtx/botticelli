@@ -50,13 +50,15 @@ export async function cachedSearch(
   opts: PageOptions
 ): Promise<Page> {
   // The Capabilities are in the key: what a Source finds can change with a login, and results
-  // cached logged out must not be served after it.
-  const key = JSON.stringify([source.id, source.capabilities(), query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
-  const hit = await ctx.cache.getJson<Page>('search', key);
+  // cached logged out must not be served after it. `prepare` settles them first (a refused login
+  // throws here, cache or not), and the page is stored under the Capabilities it was found with.
+  await source.prepare?.();
+  const keyOf = () => JSON.stringify([source.id, source.capabilities(), query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
+  const hit = await ctx.cache.getJson<Page>('search', keyOf());
   if (hit && Array.isArray(hit.refs)) return hit;
   requireCapability(source, 'search');
   const page = await source.search(query, opts);
-  await ctx.cache.setJson('search', key, page, SEARCH_TTL_MS);
+  await ctx.cache.setJson('search', keyOf(), page, SEARCH_TTL_MS);
   return page;
 }
 

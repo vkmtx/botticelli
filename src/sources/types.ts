@@ -21,6 +21,12 @@ export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
 
+  /**
+   * Settle whatever `capabilities()` depends on (for example read a login file) before the server
+   * trusts them, for instance to key a cache. Throws when the Source cannot work as configured.
+   */
+  prepare?(): Promise<void>;
+
   search(query: string, opts?: PageOptions): Promise<Page>;
 
   /** "More like this". `ref` is a page URL, short link or the source's own id. */

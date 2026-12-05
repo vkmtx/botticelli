@@ -28,6 +28,7 @@ A interface está em `src/sources/types.ts`. Os tipos compartilhados que ela usa
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
@@ -64,6 +65,8 @@ interface Capabilities {
 | `visualSearch` | `visualSearch(ref, opts)` | Um pin desta Source (a URL de uma página, um link curto ou o id da própria Source), mais um crop opcional | `Page` |
 
 `PageOptions` tem `limit`, `cursor` e `media` (`any`, `image` ou `video`). `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+
+O `prepare()` é opcional. Implemente quando `capabilities()` depender de algo que você lê sob demanda, como um arquivo de login. O servidor espera por ele antes de usar `capabilities()` na chave do cache de busca, e um erro ali faz a chamada falhar.
 
 Uma `Ref` precisa de `source` (o seu id), `key` e `imageUrl`. Todo o resto é opcional. Preencha o que a Source der. Não preencha `palette` nem `dhash`: quem preenche é o Pipeline.
 

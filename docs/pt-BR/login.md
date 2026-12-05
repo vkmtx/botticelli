@@ -58,7 +58,7 @@ Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agen
 
 ## Como funciona
 
-- O arquivo é lido uma vez, na primeira chamada ao Pinterest.
+- O arquivo é lido na primeira chamada ao Pinterest. Um arquivo recusado é lido de novo na chamada seguinte, então uma correção vale sem reiniciar.
 - O botticelli guarda só os cookies de `pinterest.com`, pula os vencidos e exige o `_pinterest_sess`.
 - A partir daí, toda chamada de resource do Pinterest leva a sessão. Downloads de imagem e vídeo do CDN nunca levam.
 - Se o Pinterest recusar a sessão (401 ou 403), o botticelli descarta a sessão até o fim da execução e segue sem login. Nesse caso o `visual_search` falha com uma mensagem pedindo para criar o arquivo de novo.
@@ -82,9 +82,9 @@ Fazer scraping com login pode restringir a conta. Use uma conta que você possa 
 
 **Onde eu colo o meu cookie?** No arquivo, nunca num chat. Se você colou um cookie num chat ou numa issue, saia dessa sessão no Pinterest para revogá-lo e crie um arquivo novo.
 
-**"… is readable by group or others".** Rode `chmod 600` no arquivo.
+**"… can be read by other users".** Rode `chmod 600` no arquivo. A próxima chamada lê o arquivo de novo; não precisa reiniciar.
 
-**"… has no _pinterest_sess cookie".** Você copiou os cookies de uma página sem login, ou de outro site. Entre na conta e copie de novo.
+**"… has no live _pinterest_sess cookie".** Você copiou os cookies de uma página sem login, ou de outro site. Entre na conta e copie de novo.
 
 **O `visual_search` diz que o login foi recusado.** A sessão venceu ou foi encerrada. Crie o arquivo de novo e reinicie o agente.
 

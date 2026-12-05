@@ -58,7 +58,7 @@ Use an absolute path; `~` is not expanded inside JSON. Restart the agent.
 
 ## How it works
 
-- The file is read once, on the first Pinterest call.
+- The file is read on the first Pinterest call. A refused file is read again on the next call, so a fix takes effect without a restart.
 - botticelli keeps only `pinterest.com` cookies, skips expired ones and requires `_pinterest_sess`.
 - Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it.
 - If Pinterest refuses the session (401 or 403), botticelli drops it for the rest of the run and carries on anonymously. `visual_search` then fails with a message that says to make the file again.
@@ -82,9 +82,9 @@ Scraping while logged in can get the account restricted. Use an account you can 
 
 **Where do I paste my cookie?** Into the file, never into a chat. If you pasted a cookie into a chat or an issue, log out of that session on Pinterest to revoke it, then make a new file.
 
-**"… is readable by group or others".** Run `chmod 600` on the file.
+**"… can be read by other users".** Run `chmod 600` on the file. The next call reads it again; no restart needed.
 
-**"… has no _pinterest_sess cookie".** You copied the cookies of a logged-out page, or of another site. Log in and copy them again.
+**"… has no live _pinterest_sess cookie".** You copied the cookies of a logged-out page, or of another site. Log in and copy them again.
 
 **`visual_search` says the login was refused.** The session expired or was logged out. Make the file again and restart the agent.
 

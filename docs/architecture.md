@@ -62,6 +62,7 @@ A Source is one place Refs come from. Each adapter lives in `src/sources/<id>/` 
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;

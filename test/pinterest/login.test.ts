@@ -162,7 +162,7 @@ describe('a refused cookie file', () => {
     await expect(src.search('cats')).rejects.toBeInstanceOf(RefusedError);
   });
 
-  it('the file is read once, on the first call', async () => {
+  it('the file is read on the first call; a refusal is not remembered, a good read is', async () => {
     const file = cookieFile();
     const f = fake(() => feed(['1']));
     const src = make(f.transport, file);
@@ -170,7 +170,9 @@ describe('a refused cookie file', () => {
     fs.unlinkSync(file); // gone before the first call: now it is refused
     await expect(src.search('cats')).rejects.toBeInstanceOf(RefusedError);
     fs.writeFileSync(file, `_pinterest_sess=${SESS}`, { mode: 0o600 });
-    await expect(src.search('cats')).rejects.toBeInstanceOf(RefusedError); // memoised
+    await expect(src.search('cats')).resolves.toBeDefined(); // fixed: read again
+    fs.unlinkSync(file);
+    await expect(src.search('cats')).resolves.toBeDefined(); // read once it worked
   });
 });
 
