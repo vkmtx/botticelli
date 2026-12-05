@@ -172,7 +172,7 @@ flowchart TD
 
 1. **Endpoints as data.** Each Capability has an ordered list of Candidates in `endpoints.default.json`. If one fails, the next is tried. The one that worked is promoted and saved.
 2. **Shape-based extraction.** Pins are found by what they look like, not by a fixed path in the JSON.
-3. **Hunter** (built, M4). Opens the real site in a headless browser, sniffs which resource it uses now, validates it without the browser and promotes it. Once per Capability per process, never on a network error or with a cursor, off with `BOTTICELLI_HUNTER=off`. The code is in `src/sources/pinterest/hunter.ts`; the browser is a seam (`launchBrowser`), and the real one (installed Chrome, then Playwright's Chromium) is used only when neither a `transport` nor a `launchBrowser` is passed to `createPinterestSource`. So a test with a fake transport never opens a browser on the live site.
+3. **Hunter** (built, M4). Opens the real site in a headless browser, sniffs which resource it uses now, validates it without the browser and promotes it. Once per Capability per process, never on a network error or with a cursor, off with `BOTTICELLI_HUNTER=off`. The code is in `src/sources/pinterest/hunter.ts`; the browser is a seam (`launchBrowser`), and the real one (the [browser launch order](./resilience.md#browser-launch-order), always sandboxed) is used only when neither a `transport` nor a `launchBrowser` is passed to `createPinterestSource`. So a test with a fake transport never opens a browser on the live site.
 4. **Health** (built, M4). Checks every Capability of every Source through the `health` tool. A failing check triggers the Hunter.
 
 Details and the exact rules are in [Resilience](./resilience.md).

@@ -61,6 +61,15 @@ describe('registry', () => {
     }
   });
 
+  it.skipIf(process.platform === 'win32')('writes the learned file owner-only (0600), also over an older 0644 file', () => {
+    const file = tmpFile();
+    createRegistry({ defaults: { related: [A, B] }, file }).promote('related', B);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    fs.chmodSync(file, 0o644);
+    createRegistry({ defaults: { related: [A, B] }, file }).promote('related', HUNTED);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
   it('BOTTICELLI_ENDPOINTS_FILE decides the default location', () => {
     const file = tmpFile();
     vi.stubEnv('BOTTICELLI_ENDPOINTS_FILE', file);

@@ -2,6 +2,8 @@
 // (fake browser), replays what it sniffed through the same transport, and promotes it only when
 // the replay really answers the call. Sniffed requests are third-party input, so abuse comes first.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError, RefusedError, SourceError } from '../../src/core/errors.js';
 import type { Transport } from '../../src/core/types.js';
@@ -221,5 +223,59 @@ describe('auto-hunt recovers', () => {
     expect(err).toBeInstanceOf(SourceError);
     expect((err as Error).message).toContain('install Google Chrome');
     expect(stderrText()).toContain('[botticelli] Hunter: search: no browser for the Hunter');
+  });
+});
+
+describe('auto-hunt shares one hunt among concurrent callers', () => {
+  it('three concurrent searches during the first hunt all recover, each with its own query', async () => {
+    const b = fakeBrowser();
+    const t = setup({ NewSearchResource: [json(rr([pin('1')]))] }, b.launchBrowser);
+    const pages = await Promise.all([t.src.search('cats'), t.src.search('dogs'), t.src.search('birds')]);
+    expect(pages.every((p) => p.refs.length === 1)).toBe(true);
+    expect(b.launchBrowser).toHaveBeenCalledTimes(1);
+    const replays = t.urls.filter((u) => resourceName(u) === 'NewSearchResource').map((u) => new URL(u).searchParams.get('source_url'));
+    for (const q of ['cats', 'dogs', 'birds']) expect(replays).toContain(`/search/pins/?q=${q}&rs=typed`);
+  });
+
+  it('a call after the shared hunt failed does not hunt again', async () => {
+    const b = fakeBrowser();
+    const t = setup({ NewSearchResource: [json(rr([]))] }, b.launchBrowser);
+    const both = await Promise.allSettled([t.src.search('cats'), t.src.search('dogs')]);
+    for (const r of both) expect((r as PromiseRejectedResult).reason.message).toMatch(/Hunter/);
+    const later = await t.src.search('birds').catch((e: unknown) => e);
+    expect((later as Error).message).not.toMatch(/Hunter/);
+    expect(b.launchBrowser).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('auto-hunt validation replays never drop the login', () => {
+  it('a 403 on a sniffed candidate while logged in keeps the login for the next calls', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'botticelli-hunt-login-'));
+    const cookieFile = path.join(dir, 'pinterest.cookie');
+    fs.writeFileSync(cookieFile, '_pinterest_sess=SECRET-SESS; csrftoken=SECRET-CSRF');
+    fs.chmodSync(cookieFile, 0o600);
+    const cookies: (string | null)[] = [];
+    const transport: Transport = async (url, init) => {
+      cookies.push(new Headers(init?.headers).get('cookie'));
+      if (resourceName(url) === 'NewSearchResource') {
+        return json({ resource_response: { error: { message: 'forbidden', http_status: 403 } } }, 403);
+      }
+      return notFound();
+    };
+    const src = createPinterestSource({
+      transport,
+      registryFile: tmpFile(),
+      cookieFile,
+      endpoints: { ...DEFAULT_ENDPOINTS, search: [dead] },
+      launchBrowser: fakeBrowser().launchBrowser,
+    });
+    const err = await src.search('cats').catch((e: unknown) => e);
+    expect((err as Error).message).toMatch(/Hunter/);
+    expect(src.capabilities().visualSearch).toBe(true);
+    cookies.length = 0;
+    await src.search('dogs').catch(() => {});
+    expect(cookies[0]).toContain('_pinterest_sess=');
+    expect(String((err as Error).message)).not.toContain('SECRET');
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

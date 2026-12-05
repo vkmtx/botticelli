@@ -296,7 +296,17 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---- one resource call ----
 
-  async function attempt(capability: string, candidate: Candidate, vars: Vars, bookmark: string | undefined): Promise<Reply> {
+  /**
+   * `keepLogin`: a 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt
+   * validation replays use it: a sniffed resource may refuse the session without the login having expired.
+   */
+  async function attempt(
+    capability: string,
+    candidate: Candidate,
+    vars: Vars,
+    bookmark: string | undefined,
+    keepLogin = false
+  ): Promise<Reply> {
     await ready();
     const sentLoggedIn = session.loggedIn();
     const sourceUrl = fill(candidate.sourceUrl, vars);
@@ -339,7 +349,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!res.ok || error) {
       const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
-      if (sentLoggedIn && (status === 401 || status === 403)) {
+      if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
         // The site no longer takes the login. Forget it for good; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
@@ -424,24 +434,32 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     return extractRefs(body).refs.length > 0;
   }
 
-  /** One hunt per capability per process, shared by every caller; a failed hunt is not retried. */
+  /** One hunt per capability per process; a failed hunt is not retried. */
   const hunts = new Map<string, Promise<HuntResult>>();
+  /** The hunts still running: a caller that fails meanwhile waits for the same one, then replays it with its own vars. */
+  const running = new Map<string, Promise<HuntResult>>();
 
-  /** Undefined when the Hunter is off, already ran for this capability, has no browser, or no bundled page to open. */
+  /**
+   * The running hunt for this capability, or a new one. Undefined when the Hunter is off, a hunt
+   * for this capability already finished, there is no browser, or no bundled page to open.
+   */
   function huntOnce(capability: string, vars: Vars): Promise<HuntResult> | undefined {
-    if (process.env.BOTTICELLI_HUNTER === 'off' || hunts.has(capability) || !launchBrowser) return undefined;
+    if (process.env.BOTTICELLI_HUNTER === 'off' || !launchBrowser) return undefined;
+    const pending = running.get(capability);
+    if (pending) return pending;
+    if (hunts.has(capability)) return undefined;
     // The page is always the bundled one (never a learned Candidate), so a sniffed value never picks what the browser opens.
     const bundled = DEFAULT_ENDPOINTS[capability]?.[0];
     if (!bundled) return undefined;
     const replay = async (c: Candidate): Promise<boolean> => {
       try {
-        const reply = await attempt(capability, c, vars, undefined);
+        const reply = await attempt(capability, c, vars, undefined, true);
         return accepts(capability, reply.body, vars);
       } catch {
         return false;
       }
     };
-    const running = hunt({
+    const started = hunt({
       capability,
       pageUrl: ORIGIN + fill(bundled.sourceUrl, vars),
       vars,
@@ -456,10 +474,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       } else {
         process.stderr.write(`[botticelli] Hunter: ${capability}: ${result.reason}\n`);
       }
+      running.delete(capability);
       return result;
     });
-    hunts.set(capability, running);
-    return running;
+    hunts.set(capability, started);
+    running.set(capability, started);
+    return started;
   }
 
   // ---- health ----
@@ -497,10 +517,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       } catch (err) {
         error = messageOf(err);
       }
-      for (const [key, running] of hunts) {
+      for (const [key, hunted] of hunts) {
         if (before.has(key)) continue;
         out.hunted = true;
-        const result = await running;
+        const result = await hunted;
         if (result.ok) out.recovered = { resource: result.candidate.resource };
       }
       if (error === undefined) {

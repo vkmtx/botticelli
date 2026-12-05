@@ -21,6 +21,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_FFMPEG` | `ffmpeg` on `PATH` | Path to the ffmpeg binary that `frames` runs. Only `frames` needs ffmpeg; every other tool works without it. Read at each call | `src/video/ffmpeg.ts:50` |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE` | none (no login) | Path to a cookie file (a Netscape `cookies.txt` or one `Cookie` header line), `chmod 600`. Turns on the optional Pinterest [login](./login.md). Read once, on the first Pinterest call. A refused file fails every Pinterest call | `src/sources/pinterest/pinterest.ts:255` |
 | `BOTTICELLI_HUNTER` | on | `off` turns the [Hunter](./resilience.md#hunter-and-health) off: no browser opens, neither when every Candidate fails nor during `health`, and the original error is returned. Any other value leaves it on. Read at each hunt | `src/sources/pinterest/pinterest.ts` (`huntOnce`) |
+| `BOTTICELLI_CHROME` | none | Path to a Chrome or Chromium executable for the Hunter. Tried first, before the rest of the [browser launch order](./resilience.md#browser-launch-order). Read at each launch | `src/sources/pinterest/hunter.ts` (`browserLaunchOrder`) |
 
 An empty value counts as unset for all of them. In the defaults above, `~` is the home directory of the user running the process. A `~` you write in a value is not expanded: in an MCP client's `env`, where no shell runs, write the absolute path.
 
@@ -82,7 +83,7 @@ These are not environment variables. They are arguments to the functions, for sc
 | `locale` | `createPinterestSource({ locale })` | `en-US`. Sent as `Accept-Language` |
 | `transport` | `createPinterestSource({ transport })` | undici `fetch`, through the proxy if set |
 | `endpoints` | `createPinterestSource({ endpoints })` | `endpoints.default.json`. The bundled Candidates; tests point a Capability at a dead resource. The Hunter still opens the page of the real bundled default |
-| `launchBrowser` | `createPinterestSource({ launchBrowser })` | headless installed Chrome, then Playwright's Chromium, but only when no `transport` is given. With an injected `transport` and no `launchBrowser` there is no Hunter, so a test never opens a real browser on the live site |
+| `launchBrowser` | `createPinterestSource({ launchBrowser })` | a headless browser in the [browser launch order](./resilience.md#browser-launch-order), but only when no `transport` is given. With an injected `transport` and no `launchBrowser` there is no Hunter, so a test never opens a real browser on the live site |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | env or `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
 | `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. The server passes `BOTTICELLI_LIBRARY` when set, else `library` from the config file |

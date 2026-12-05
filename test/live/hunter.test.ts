@@ -11,6 +11,10 @@ import { DEFAULT_ENDPOINTS } from '../../src/sources/pinterest/registry.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'botticelli-live-hunter-'));
 const registryFile = path.join(dir, 'endpoints.json');
+/** The search endpoint points at a resource that does not exist: only a learned Candidate can answer. */
+const endpoints = { ...DEFAULT_ENDPOINTS, search: [{ ...DEFAULT_ENDPOINTS.search![0]!, resource: 'DeadSearchResource' }] };
+/** The query health() hunts with (pinterest.ts HEALTH_QUERY): it must not be persisted. */
+const HUNTED_QUERY = 'poster';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,10 +22,7 @@ afterEach(() => {
 
 describe('hunter (live)', () => {
   it('health() repairs a dead search endpoint, and the learned one works with the Hunter off', async (ctx) => {
-    const source = createPinterestSource({
-      registryFile,
-      endpoints: { ...DEFAULT_ENDPOINTS, search: [{ ...DEFAULT_ENDPOINTS.search![0]!, resource: 'DeadSearchResource' }] },
-    });
+    const source = createPinterestSource({ registryFile, endpoints });
 
     const report = await source.health!();
     const search = report.checks.find((c) => c.capability === 'search')!;
@@ -33,10 +34,15 @@ describe('hunter (live)', () => {
 
     const learned = JSON.parse(fs.readFileSync(registryFile, 'utf8'));
     expect(learned.search[0].resource).toBe(search.recovered!.resource);
+    const persisted = JSON.stringify(learned.search[0]);
+    console.log(`learned search candidate: ${persisted}`);
+    expect(persisted.toLowerCase()).not.toContain(HUNTED_QUERY);
+    if (process.platform !== 'win32') expect(fs.statSync(registryFile).mode & 0o777).toBe(0o600);
 
+    // Same dead bundled endpoint, Hunter off: only the learned Candidate can answer, for another query.
     vi.stubEnv('BOTTICELLI_HUNTER', 'off');
-    const again = createPinterestSource({ registryFile });
-    const page = await again.search('poster', { limit: 5 });
+    const again = createPinterestSource({ registryFile, endpoints });
+    const page = await again.search('brutalist chair', { limit: 5 });
     expect(page.refs.length).toBeGreaterThanOrEqual(1);
   }, 120_000);
 });

@@ -21,6 +21,7 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. Lida a cada chamada | `src/video/ffmpeg.ts:50` |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE` | nenhum (sem login) | Caminho de um arquivo de cookie (um `cookies.txt` Netscape ou uma linha de cabeçalho `Cookie`), `chmod 600`. Liga o [login](./login.md) opcional do Pinterest. Lida uma vez, na primeira chamada ao Pinterest. Um arquivo recusado faz toda chamada ao Pinterest falhar | `src/sources/pinterest/pinterest.ts:255` |
 | `BOTTICELLI_HUNTER` | ligado | `off` desliga o [Hunter](./resilience.md#hunter-e-health): nenhum navegador abre, nem quando todos os Candidates falham nem durante o `health`, e o erro original volta. Qualquer outro valor o deixa ligado. Lida a cada caçada | `src/sources/pinterest/pinterest.ts` (`huntOnce`) |
+| `BOTTICELLI_CHROME` | nenhum | Caminho de um executável do Chrome ou do Chromium para o Hunter. Tentado primeiro, antes do resto da [ordem de abertura do navegador](./resilience.md#ordem-de-abertura-do-navegador). Lido a cada abertura | `src/sources/pinterest/hunter.ts` (`browserLaunchOrder`) |
 
 Um valor vazio conta como não definido em todas elas. Nos padrões acima, `~` é a pasta pessoal do usuário que roda o processo. Um `~` que você escreve num valor não é expandido: no `env` de um cliente MCP, onde nenhum shell roda, escreva o caminho absoluto.
 
@@ -82,7 +83,7 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 | `locale` | `createPinterestSource({ locale })` | `en-US`. Enviado como `Accept-Language` |
 | `transport` | `createPinterestSource({ transport })` | `fetch` do undici, pelo proxy se houver um |
 | `endpoints` | `createPinterestSource({ endpoints })` | `endpoints.default.json`. Os Candidates embutidos; os testes apontam uma Capability para um recurso morto. O Hunter continua abrindo a página do padrão embutido de verdade |
-| `launchBrowser` | `createPinterestSource({ launchBrowser })` | o Chrome instalado sem interface, depois o Chromium do Playwright, mas só quando nenhum `transport` é passado. Com um `transport` injetado e sem `launchBrowser` não há Hunter, então um teste nunca abre um navegador de verdade no site ao vivo |
+| `launchBrowser` | `createPinterestSource({ launchBrowser })` | um navegador sem interface na [ordem de abertura do navegador](./resilience.md#ordem-de-abertura-do-navegador), mas só quando nenhum `transport` é passado. Com um `transport` injetado e sem `launchBrowser` não há Hunter, então um teste nunca abre um navegador de verdade no site ao vivo |
 | `dir`, `maxBytes`, `now` | `createDiskCache({ … })` | a variável de ambiente ou `~/.cache/botticelli`, 200 MB, `Date.now` |
 | `maxBytes` | `saveRef({ … })` | 30 MB |
 | `configured` | `libraryRoot({ cwd, configured })` | `<cwd>/refs`. O servidor passa o `BOTTICELLI_LIBRARY` quando definido, senão o `library` do arquivo de config |

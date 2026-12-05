@@ -6,7 +6,7 @@
 // the placeholder that carries the caller's identity (query, pin, board) is refused.
 import path from 'node:path';
 import { isPinterestHost } from './cookie-file.js';
-import type { Candidate } from './registry.js';
+import { type Candidate, DEFAULT_ENDPOINTS } from './registry.js';
 import { proxyFromEnv } from './transport.js';
 
 /** The only page the Hunter opens, and where every replay goes (pinterest.ts builds it from its own ORIGIN). */
@@ -36,10 +36,30 @@ const FORM_TYPE = /^application\/x-www-form-urlencoded\s*(;|$)/i;
 /** Option keys that hold per-request state (paging, tracking), never part of a template. */
 const VOLATILE = ['bookmarks', 'request_identifier', 'client_tracking_params'];
 
-/** Source URL substrings worth templating, in order. */
-const URL_VARS = ['query_uri', 'pin', 'username', 'slug'];
-/** Option values worth templating, in preference order (`query_uri` never: options carry the raw query). */
-const OPTION_VARS = ['query', 'board_path', 'board_id', 'pin', 'username', 'slug'];
+/**
+ * URL parameters whose whole value may be the query (it becomes `{query_uri}`). Only these: a query
+ * that equals a fixed value ("typed" in rs=typed) must not template that value.
+ */
+const QUERY_PARAMS = ['q', 'query'];
+/** Variables whose value may fill a whole path segment or URL parameter value, in order. Never the query: "pins" is also a path segment. */
+const URL_VARS = ['pin', 'username', 'slug'];
+/**
+ * Per variable, in preference order, the option keys whose whole value may be that variable
+ * (`query_uri` never: options carry the raw query). A value under any other key stays as sniffed:
+ * a query "pins" must not turn `scope: "pins"` into a placeholder.
+ */
+const OPTION_VARS: [string, string[]][] = [
+  ['query', ['query', 'q', 'search_query']],
+  ['board_path', ['board_url', 'board_path']],
+  ['board_id', ['board_id', 'id']],
+  ['pin', ['pin', 'pin_id', 'id']],
+  ['username', ['username']],
+  ['slug', ['slug']],
+];
+/** Variables whose raw value must never be persisted outside a placeholder. */
+const PRIVATE_VARS = ['query', 'pin', 'board_id', 'board_path'];
+/** Shorter values are too common to tell apart from fixed text, and too short to be worth keeping private. */
+const MIN_PRIVATE = 3;
 
 /** Per capability: at least one of these placeholders, or the Candidate answers one fixed thing forever. */
 const IDENTITY: Record<string, string[]> = {
@@ -143,35 +163,102 @@ export function candidateFromRequest(
     const kept = Object.fromEntries(Object.entries(options).filter(([k]) => !VOLATILE.includes(k)));
 
     const candidate = templatize({ resource, handler, sourceUrl, options: kept }, vars);
-    return candidateProblem(capability, candidate) ?? candidate;
+    return candidateProblem(capability, candidate) ?? leakProblem(candidate, vars) ?? candidate;
   } catch (err) {
     return `unreadable request: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
 
-/** Replace the call's own values with `{placeholders}`, so the Candidate serves any later call. Returns a copy. */
-export function templatize(c: Candidate, vars: HuntVars): Candidate {
-  let sourceUrl = c.sourceUrl;
-  if (typeof vars.board_path === 'string' && sourceUrl === vars.board_path) {
-    sourceUrl = '{board_path}';
-  } else {
+const decode = (s: string): string => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/** A URL parameter value as the site meant it ("+" is a space). */
+const decodeParam = (s: string): string => decode(s.replace(/\+/g, ' '));
+
+/** The caller's raw query: `query`, else `query_uri` decoded. */
+function rawQuery(vars: HuntVars): string | undefined {
+  if (typeof vars.query === 'string') return vars.query;
+  if (typeof vars.query_uri === 'string') return decode(vars.query_uri);
+  return undefined;
+}
+
+/** A string that is a same-site path or an absolute http(s) URL, so it is split into segments and parameters. */
+const isUrlish = (s: string): boolean => (s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s);
+
+/** Split a path or URL into its path, its query string (without "?") and its fragment (with "#"). */
+function splitUrl(s: string): { path: string; query: string | undefined; hash: string } {
+  const h = s.indexOf('#');
+  const hash = h < 0 ? '' : s.slice(h);
+  const rest = h < 0 ? s : s.slice(0, h);
+  const q = rest.indexOf('?');
+  return { path: q < 0 ? rest : rest.slice(0, q), query: q < 0 ? undefined : rest.slice(q + 1), hash };
+}
+
+/**
+ * Whole path segments and whole parameter values that equal a variable (raw, percent-encoded or
+ * "+"-encoded: compared decoded) become its placeholder. Nothing is split inside a segment or value,
+ * so a query "arch" leaves "/search/" alone. The query goes only into QUERY_PARAMS.
+ */
+function templateUrl(s: string, vars: HuntVars): string {
+  const query = rawQuery(vars);
+  const varFor = (token: string, decoded: string): string | undefined => {
     for (const name of URL_VARS) {
       const value = vars[name];
-      if (typeof value !== 'string' || value.length < 3) continue;
-      const forms = name === 'query_uri' ? [value, value.replace(/%20/g, '+')] : [value];
-      for (const form of forms) sourceUrl = sourceUrl.split(form).join(`{${name}}`);
+      if ((typeof value === 'string' || typeof value === 'number') && String(value).length >= MIN_PRIVATE && decoded === String(value)) {
+        return `{${name}}`;
+      }
     }
+    return token.startsWith('{') && token.endsWith('}') ? token : undefined;
+  };
+  const { path: p, query: qs, hash } = splitUrl(s);
+  const segments = p.split('/').map((seg) => (seg === '' ? seg : (varFor(seg, decode(seg)) ?? seg)));
+  let out = segments.join('/');
+  if (qs !== undefined) {
+    const params = qs.split('&').map((pair) => {
+      const eq = pair.indexOf('=');
+      if (eq < 0) return pair;
+      const key = pair.slice(0, eq);
+      const raw = pair.slice(eq + 1);
+      const value = decodeParam(raw);
+      if (query !== undefined && query.length > 0 && QUERY_PARAMS.includes(decodeParam(key)) && value === query) {
+        return `${key}={query_uri}`;
+      }
+      const name = varFor(raw, value);
+      return name ? `${key}=${name}` : pair;
+    });
+    out += `?${params.join('&')}`;
   }
+  return out + hash;
+}
 
-  const exact = (s: string): string => {
-    for (const name of OPTION_VARS) {
-      if (Object.hasOwn(vars, name) && String(vars[name]) === s) return `{${name}}`;
+/** Replace the call's own values with `{placeholders}`, so the Candidate serves any later call. Returns a copy. */
+export function templatize(c: Candidate, vars: HuntVars): Candidate {
+  const sourceUrl =
+    typeof vars.board_path === 'string' && c.sourceUrl === vars.board_path ? '{board_path}' : templateUrl(c.sourceUrl, vars);
+
+  /** The placeholder for a whole option value under `key`, when the identity map names that key. */
+  const byKey = (key: string | undefined, s: string): string | undefined => {
+    if (key === undefined) return undefined;
+    for (const [name, keys] of OPTION_VARS) {
+      if (keys.includes(key) && Object.hasOwn(vars, name) && String(vars[name]) === s) return `{${name}}`;
     }
-    return s;
+    return undefined;
   };
   const walk = (value: unknown, key?: string): unknown => {
-    if (typeof value === 'string') return exact(value);
-    if (Array.isArray(value)) return value.map((v) => walk(v));
+    if (typeof value === 'string') {
+      const whole = byKey(key, value);
+      if (whole) return whole;
+      // A whole board path is unambiguous, as for sourceUrl.
+      if (typeof vars.board_path === 'string' && value === vars.board_path) return '{board_path}';
+      return isUrlish(value) ? templateUrl(value, vars) : value;
+    }
+    // An array element is judged under its parent's key (pin_ids: [...]).
+    if (Array.isArray(value)) return value.map((v) => walk(v, key));
     if (isPlainObject(value)) {
       if (key === 'crop' && ['x', 'y', 'w', 'h'].every((k) => typeof value[k] === 'number')) {
         return { x: '{x}', y: '{y}', w: '{w}', h: '{h}' };
@@ -187,6 +274,87 @@ export function templatize(c: Candidate, vars: HuntVars): Candidate {
     sourceUrl,
     options: walk(c.options) as Record<string, unknown>,
   };
+}
+
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/** `needle` occurs in `hay` with no letter, digit or underscore right before or after it. */
+function containsWord(hay: string, needle: string): boolean {
+  if (needle.length === 0) return false;
+  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
+    const before = hay[i - 1];
+    const after = hay[i + needle.length];
+    if ((before === undefined || !WORD_CHAR.test(before)) && (after === undefined || !WORD_CHAR.test(after))) return true;
+  }
+  return false;
+}
+
+/**
+ * Words Pinterest uses in its own fixed requests (the bundled table: "pins", "typed", "search"…).
+ * A private value that is one of them cannot be told apart from that fixed text, so it is not checked.
+ */
+const FIXED_WORDS: Set<string> = (() => {
+  const words = new Set<string>();
+  const add = (s: string) => {
+    for (const w of s.toLowerCase().split(/[^\p{L}\p{N}_-]+/u)) if (w) words.add(w);
+    for (const w of s.toLowerCase().split(/[^\p{L}\p{N}]+/u)) if (w) words.add(w);
+  };
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') add(v.replace(/\{[a-z_]+\}/g, ' '));
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (isPlainObject(v)) for (const [k, x] of Object.entries(v)) {
+      add(k);
+      walk(x);
+    }
+  };
+  for (const list of Object.values(DEFAULT_ENDPOINTS)) for (const c of list) walk([c.handler, c.sourceUrl, c.options]);
+  return words;
+})();
+
+/**
+ * Why a templated Candidate would persist the caller's private value (the query, the pin, the
+ * board), or undefined. Looks at every string outside its placeholders: a URL or path by its
+ * decoded segments and parameter values, any other string as text, the value as a whole word in
+ * its raw, percent-encoded or "+" form. The reason never carries the value.
+ */
+export function leakProblem(c: Candidate, vars: HuntVars): string | undefined {
+  const secrets: { name: string; forms: string[] }[] = [];
+  for (const name of PRIVATE_VARS) {
+    const raw = name === 'query' ? rawQuery(vars) : vars[name] === undefined ? undefined : String(vars[name]);
+    if (raw === undefined || raw.length < MIN_PRIVATE) continue;
+    const lower = raw.toLowerCase();
+    if (FIXED_WORDS.has(lower)) continue;
+    const encoded = encodeURIComponent(raw).toLowerCase();
+    secrets.push({ name, forms: [...new Set([lower, encoded, encoded.replace(/%20/g, '+')])] });
+  }
+  if (secrets.length === 0) return undefined;
+
+  const texts: string[] = [];
+  const unplaced = (s: string) => s.replace(/\{[a-z_]+\}/g, ' ');
+  const collect = (s: string) => {
+    texts.push(unplaced(s));
+    if (!isUrlish(s)) return;
+    const { path: p, query, hash } = splitUrl(s);
+    for (const seg of p.split('/')) texts.push(unplaced(decode(seg)));
+    for (const pair of (query ?? '').split('&')) {
+      for (const part of pair.split('=')) texts.push(unplaced(decodeParam(part)));
+    }
+    if (hash) texts.push(unplaced(decodeParam(hash.slice(1))));
+  };
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') collect(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (isPlainObject(v)) for (const x of Object.values(v)) walk(x);
+  };
+  walk([c.handler, c.sourceUrl, c.options]);
+
+  for (const text of texts) {
+    const lower = text.toLowerCase();
+    for (const { name, forms } of secrets) {
+      if (forms.some((f) => containsWord(lower, f))) return `the template would persist the caller's ${name} outside a placeholder`;
+    }
+  }
+  return undefined;
 }
 
 /** Why a Candidate must not be persisted, or undefined when it is sound. */
@@ -273,18 +441,12 @@ export interface HuntProxy {
 
 export interface LaunchOptions {
   channel?: string;
+  /** Always true: without it playwright adds --no-sandbox, and the Hunter loads live third-party pages with the login. */
+  chromiumSandbox: true;
   executablePath?: string;
   headless: boolean;
   proxy?: HuntProxy;
 }
-
-const decode = (s: string): string => {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
-};
 
 /** The proxy URL as playwright wants it; a value that is not a URL goes as the server unchanged. */
 export function huntProxy(proxy: string): HuntProxy {
@@ -408,9 +570,9 @@ export function cachedChromium(d: CacheScan): string | undefined {
 export function browserLaunchOrder(env: Record<string, string | undefined>, cached: string | undefined): LaunchOptions[] {
   const order: LaunchOptions[] = [];
   const explicit = env.BOTTICELLI_CHROME;
-  if (explicit) order.push({ executablePath: explicit, headless: true });
-  order.push({ channel: 'chrome', headless: true }, { headless: true });
-  if (cached) order.push({ executablePath: cached, headless: true });
+  if (explicit) order.push({ executablePath: explicit, headless: true, chromiumSandbox: true });
+  order.push({ channel: 'chrome', headless: true, chromiumSandbox: true }, { headless: true, chromiumSandbox: true });
+  if (cached) order.push({ executablePath: cached, headless: true, chromiumSandbox: true });
   const proxy = proxyFromEnv(env as NodeJS.ProcessEnv);
   return proxy ? order.map((o) => ({ ...o, proxy: huntProxy(proxy) })) : order;
 }

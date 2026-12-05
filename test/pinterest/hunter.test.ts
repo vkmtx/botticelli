@@ -264,13 +264,13 @@ describe('templatize', () => {
     expect(c).toEqual(before);
   });
 
-  it('prefers {query} over {query_uri} in options and leaves short values alone in the URL', () => {
+  it('prefers {query} over {query_uri} in options; in the URL only the whole q value, even a short one', () => {
     const out = templatize(
-      { resource: 'XResource', handler: 'h', sourceUrl: '/s/?q=ab&u=ab', options: { q: 'ab' } },
+      { resource: 'XResource', handler: 'h', sourceUrl: '/s/ab/?q=ab&u=ab', options: { q: 'ab', u: 'ab' } },
       { query: 'ab', query_uri: 'ab' },
     );
-    expect(out.options).toEqual({ q: '{query}' });
-    expect(out.sourceUrl).toBe('/s/?q=ab&u=ab');
+    expect(out.options).toEqual({ q: '{query}', u: 'ab' });
+    expect(out.sourceUrl).toBe('/s/ab/?q={query_uri}&u=ab');
   });
 });
 
@@ -804,30 +804,123 @@ describe('cachedChromium', () => {
 describe('browserLaunchOrder', () => {
   it('BOTTICELLI_CHROME first, then installed Chrome, playwright default, then the cached build', () => {
     expect(browserLaunchOrder({ BOTTICELLI_CHROME: '/opt/chrome' }, '/cache/chrome')).toEqual([
-      { executablePath: '/opt/chrome', headless: true },
-      { channel: 'chrome', headless: true },
-      { headless: true },
-      { executablePath: '/cache/chrome', headless: true },
+      { executablePath: '/opt/chrome', headless: true, chromiumSandbox: true },
+      { channel: 'chrome', headless: true, chromiumSandbox: true },
+      { headless: true, chromiumSandbox: true },
+      { executablePath: '/cache/chrome', headless: true, chromiumSandbox: true },
     ]);
   });
 
+  it('never launches without the Chromium sandbox (playwright would add --no-sandbox)', () => {
+    const all = browserLaunchOrder({ BOTTICELLI_CHROME: '/opt/chrome', BOTTICELLI_PROXY: 'http://proxy.example:1' }, '/cache/chrome');
+    expect(all).toHaveLength(4);
+    for (const o of all) expect(o.chromiumSandbox).toBe(true);
+  });
+
   it('skips what is not there', () => {
-    expect(browserLaunchOrder({ BOTTICELLI_CHROME: '' }, undefined)).toEqual([{ channel: 'chrome', headless: true }, { headless: true }]);
+    expect(browserLaunchOrder({ BOTTICELLI_CHROME: '' }, undefined)).toEqual([
+      { channel: 'chrome', headless: true, chromiumSandbox: true },
+      { headless: true, chromiumSandbox: true },
+    ]);
   });
 
   it('every launch goes through the proxy when one is set, credentials apart from the server', () => {
     const proxy = { server: 'http://proxy.example:8080', username: 'alice', password: 'p@ss word' };
     expect(browserLaunchOrder({ BOTTICELLI_PROXY: 'http://alice:p%40ss%20word@proxy.example:8080' }, '/cache/chrome')).toEqual([
-      { channel: 'chrome', headless: true, proxy },
-      { headless: true, proxy },
-      { executablePath: '/cache/chrome', headless: true, proxy },
+      { channel: 'chrome', headless: true, chromiumSandbox: true, proxy },
+      { headless: true, chromiumSandbox: true, proxy },
+      { executablePath: '/cache/chrome', headless: true, chromiumSandbox: true, proxy },
     ]);
   });
 
   it('a proxy without credentials is just a server; HTTPS_PROXY counts too', () => {
     expect(browserLaunchOrder({ HTTPS_PROXY: 'http://proxy.example:3128' }, undefined)).toEqual([
-      { channel: 'chrome', headless: true, proxy: { server: 'http://proxy.example:3128' } },
-      { headless: true, proxy: { server: 'http://proxy.example:3128' } },
+      { channel: 'chrome', headless: true, chromiumSandbox: true, proxy: { server: 'http://proxy.example:3128' } },
+      { headless: true, chromiumSandbox: true, proxy: { server: 'http://proxy.example:3128' } },
     ]);
+  });
+});
+
+describe('templatize replaces whole values only (no over-templating)', () => {
+  const search = (query: string, sourceUrl: string, options: Record<string, unknown>) =>
+    candidateFromRequest('search', requestUrl('BaseSearchResource', sourceUrl, options), HANDLER, {
+      query,
+      query_uri: encodeURIComponent(query),
+    });
+
+  it('"arch" does not split "/search/": only the q value becomes {query_uri}', () => {
+    expect(search('arch', '/search/pins/?q=arch&rs=typed', { query: 'arch', scope: 'pins', rs: 'typed' })).toEqual({
+      resource: 'BaseSearchResource',
+      handler: 'www/search/[scope].js',
+      sourceUrl: '/search/pins/?q={query_uri}&rs=typed',
+      options: { query: '{query}', scope: 'pins', rs: 'typed' },
+    });
+  });
+
+  it('"pins" templates neither `scope` nor the /pins/ path segment', () => {
+    expect(search('pins', '/search/pins/?q=pins&rs=typed', { query: 'pins', scope: 'pins', rs: 'typed' })).toEqual({
+      resource: 'BaseSearchResource',
+      handler: 'www/search/[scope].js',
+      sourceUrl: '/search/pins/?q={query_uri}&rs=typed',
+      options: { query: '{query}', scope: 'pins', rs: 'typed' },
+    });
+  });
+
+  it('"typed" templates the q value, never rs=typed', () => {
+    expect(search('typed', '/search/pins/?q=typed&rs=typed', { query: 'typed', scope: 'pins', rs: 'typed' })).toEqual({
+      resource: 'BaseSearchResource',
+      handler: 'www/search/[scope].js',
+      sourceUrl: '/search/pins/?q={query_uri}&rs=typed',
+      options: { query: '{query}', scope: 'pins', rs: 'typed' },
+    });
+  });
+
+  it('templates the query inside an option that is itself a source URL', () => {
+    const q = 'my private query';
+    const out = search(q, `/search/pins/?q=${encodeURIComponent(q)}&rs=typed`, {
+      query: q,
+      scope: 'pins',
+      source_url: `/search/pins/?q=${encodeURIComponent(q)}&rs=typed`,
+    });
+    expect(out).toEqual({
+      resource: 'BaseSearchResource',
+      handler: 'www/search/[scope].js',
+      sourceUrl: '/search/pins/?q={query_uri}&rs=typed',
+      options: { query: '{query}', scope: 'pins', source_url: '/search/pins/?q={query_uri}&rs=typed' },
+    });
+    expect(JSON.stringify(out)).not.toMatch(/private/);
+  });
+});
+
+describe('candidateFromRequest refuses a Candidate that would persist the private value', () => {
+  const q = 'my private query';
+  const vars = { query: q, query_uri: encodeURIComponent(q) };
+  const sniff = (sourceUrl: string, options: Record<string, unknown>) =>
+    candidateFromRequest('search', requestUrl('BaseSearchResource', sourceUrl, options), HANDLER, vars);
+
+  it.each([
+    ['the query in a source_url parameter it cannot place', `/search/pins/?term=${encodeURIComponent(q)}`, { query: q }],
+    ['the query in a "+" form inside a nested URL', '/search/pins/?q=x', { query: q, back: '/search/?term=my+private+query' }],
+    ['the query echoed in a free-text option', '/search/pins/?q=x', { query: q, title: `Results for ${q}` }],
+    ['the query in an option the identity map does not name', '/search/pins/?q=x', { query: q, prefill: q }],
+    ['the encoded query in a plain option string', '/search/pins/?q=x', { query: q, blob: `a=${encodeURIComponent(q)}` }],
+  ])('refuses %s', (_name, sourceUrl, options) => {
+    const out = sniff(sourceUrl, options);
+    expect(typeof out).toBe('string');
+    expect(out as string).toMatch(/would persist/);
+    expect(out as string).not.toContain('private');
+  });
+
+  it('refuses a raw pin id left outside the placeholders', () => {
+    const PIN = '1128714725389331478';
+    const url = requestUrl('RelatedPinFeedResource', `/pin/${PIN}/`, { pin: PIN, context_pin_ids: [PIN] });
+    const out = candidateFromRequest('related', url, { 'x-pinterest-pws-handler': 'www/pin/[id].js' }, { pin: PIN });
+    expect(out).toMatch(/would persist/);
+  });
+
+  it('a query that is a word Pinterest uses in its own fixed requests is not taken for a leak', () => {
+    const url = requestUrl('BaseSearchResource', '/search/pins/?q=pins&rs=typed', { query: 'pins', scope: 'pins', title: 'pins' });
+    const out = candidateFromRequest('search', url, HANDLER, { query: 'pins', query_uri: 'pins' });
+    expect(out).toMatchObject({ sourceUrl: '/search/pins/?q={query_uri}&rs=typed', options: { query: '{query}', scope: 'pins' } });
   });
 });
