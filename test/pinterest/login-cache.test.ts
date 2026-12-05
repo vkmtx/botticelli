@@ -44,7 +44,7 @@ describe('login and the search cache', () => {
     expect(calls).toBe(1);
   });
 
-  it('a refused cookie file fails the search even when the cache holds the query', async () => {
+  it.skipIf(process.platform === 'win32')('a refused cookie file fails the search even when the cache holds the query', async () => {
     const file = cookieFile();
     const ctx = await makeCtx();
     const ok = createPinterestSource({ transport: async () => feed(['1']), registryFile: tmpFile(), cookieFile: file });
@@ -53,7 +53,16 @@ describe('login and the search cache', () => {
     fs.chmodSync(file, 0o644);
     const later = createPinterestSource({ transport: async () => feed(['1']), registryFile: tmpFile(), cookieFile: file });
     await expect(cachedSearch(ctx, later, 'cats', { limit: 1 })).rejects.toThrow(/can be read by other users/);
-    expect(later.capabilities().visualSearch).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('visual_search reports the refusal on every call and reads a fixed file again', async () => {
+    const file = cookieFile(0o644);
+    const source = createPinterestSource({ transport: async () => feed(['7']), registryFile: tmpFile(), cookieFile: file });
+    await expect(source.visualSearch!('123')).rejects.toThrow(/chmod 600/);
+    expect(source.capabilities().visualSearch).toBe(true);
+    await expect(source.visualSearch!('123')).rejects.toThrow(/chmod 600/);
+    fs.chmodSync(file, 0o600);
+    await expect(source.visualSearch!('123', { limit: 1 })).resolves.toMatchObject({ refs: [{ id: '7' }] });
   });
 
   it.skipIf(process.platform === 'win32')('reads a fixed cookie file again without a restart', async () => {

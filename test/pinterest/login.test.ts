@@ -138,7 +138,7 @@ describe('the cookie goes where it should', () => {
 });
 
 describe('a refused cookie file', () => {
-  it('makes search, related and visualSearch fail with the RefusedError, naming the path, with no value', async () => {
+  it.skipIf(process.platform === 'win32')('makes search, related and visualSearch fail with the RefusedError, naming the path, with no value', async () => {
     const file = cookieFile(`_pinterest_sess=${SESS}`, 0o644);
     const f = fake(() => feed(['1']));
     const src = make(f.transport, file);

@@ -29,7 +29,7 @@ The original rule ("use the cookie only for capabilities that need it, or after 
 - If a logged-in call answers 401 or 403, the login is dropped for the rest of the process. The call is then retried anonymously. `visual_search` fails instead, with a message that says to create the file again.
 - A file that is set but refused fails every Pinterest call with the reason. The user asked for a login, and going anonymous silently would hide the mistake.
 - The permission check runs on macOS and Linux. Windows has no group/other mode bits to check, so the file is not refused there.
-- A refused file is read again on the next call, so `chmod 600` takes effect without a restart. `capabilities()` reports `visualSearch: false` while the file is refused.
+- A refused file is read again on the next call, so `chmod 600` takes effect without a restart. `capabilities()` keeps `visualSearch: true` while a file is set, so `visual_search` reaches the file and reports why it was refused.
 - Accepted formats: Netscape `cookies.txt`, or one `Cookie` header line. Only `pinterest.com` cookies are kept. The file must hold `_pinterest_sess`.
 - `visual_search` takes a pin (a Handle, a link or an id) and an optional crop. It does not take a local image. Uploading a local file would send the user's file to Pinterest, and that path was not probed.
 

@@ -256,8 +256,6 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /** The site refused the login once: it stays dropped for the rest of the process. */
   let dropped = false;
   let loading: Promise<void> | undefined;
-  /** The last read of the cookie file was refused; the next call reads it again (the user may have fixed it). */
-  let refused = false;
   /**
    * Reads the cookie file on the first resource call. A refused file makes every call fail with its
    * RefusedError: the user asked for a login, and going anonymous quietly would hide the mistake.
@@ -268,10 +266,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       if (!cookiePath) return;
       try {
         session = createSession(await loadCookieFile(cookiePath));
-        refused = false;
       } catch (err) {
-        refused = true;
-        loading = undefined;
+        loading = undefined; // not remembered: the next call reads the file again
         throw err;
       }
     })());
@@ -565,7 +561,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     prepare: ready,
 
     capabilities(): Capabilities {
-      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped && !refused };
+      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped };
     },
 
     async search(query, pageOpts = {}) {
