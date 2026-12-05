@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Every client takes the same entry, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. [Install](./install.md) has the file and steps for Claude Desktop, Cursor, VS Code, Codex CLI and Windsurf, Windows notes and how to uninstall. Start your agent from the project folder: the Library (`refs/`) is created there.
 
-Check it. In Claude Code, run `/mcp`. You should see `botticelli` with eight tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` and `moodboard`.
+Check it. In Claude Code, run `/mcp`. You should see `botticelli` with nine tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` and `moodboard`.
 
 ## 2. Search, with a Sheet
 

@@ -2,6 +2,7 @@ import type {
   Capabilities,
   CollectionPage,
   FetchedImage,
+  FetchedVideo,
   ImageSize,
   Page,
   PageOptions,
@@ -42,4 +43,12 @@ export interface Source {
    * anything else throws RefusedError. Falls back to the nearest available rendition.
    */
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+
+  /**
+   * Download a ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS). Only this
+   * source's CDN hosts are allowed and the size is capped; anything else throws RefusedError. Absent
+   * when the source has no video to download. The network stays here: the server hands the bytes to
+   * a local tool and never gives that tool a URL.
+   */
+  fetchVideo?(url: string): Promise<FetchedVideo>;
 }

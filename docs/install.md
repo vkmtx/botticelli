@@ -186,7 +186,7 @@ Use the menu action instead of a path. Windsurf has moved this file between vers
 
 ## Check that it works
 
-1. List the tools. In Claude Code run `/mcp`. In other clients open their MCP or tools panel. You should see `botticelli` with eight tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` and `moodboard`.
+1. List the tools. In Claude Code run `/mcp`. In other clients open their MCP or tools panel. You should see `botticelli` with nine tools: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` and `moodboard`.
 2. Ask the agent: "Search for brutalist poster typography with botticelli, and show me the sheet." You should get a numbered contact Sheet.
 
 From a clone, `node scripts/e2e.mjs --list` prints the tool names without a client and without network. Without `--list` it runs a full search, look, save and moodboard against live Pinterest in a temporary folder.

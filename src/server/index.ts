@@ -3,6 +3,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createDiskCache } from '../cache/disk.js';
 import { createPinterestSource } from '../sources/pinterest/index.js';
+import { createFfmpegFrames } from '../video/ffmpeg.js';
 import { loadConfig } from './config.js';
 import { createHandleSession } from './handles.js';
 import { createBotticelliServer } from './server.js';
@@ -26,6 +27,7 @@ try {
     root: loaded.root,
     cache: createDiskCache(),
     handles: createHandleSession(),
+    frames: createFfmpegFrames(),
   });
   await server.connect(new StdioServerTransport());
 } catch (err) {

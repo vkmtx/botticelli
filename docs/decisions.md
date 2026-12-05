@@ -2,7 +2,7 @@
 
 # Decisions
 
-> **Status:** built (M0). Four decisions are recorded, all accepted. A tradeoff written in an ADR is by design.
+> **Status:** built (M0). Five decisions are recorded, all accepted. A tradeoff written in an ADR is by design.
 
 ## In one minute
 
@@ -16,6 +16,7 @@ An ADR (architecture decision record) is a short file in `docs/adr/` that says w
 | 0002 | Pinterest is read through its web endpoints, not the official API | accepted (2026-12-02) | Use the web resources at a modest request rate with ads filtered out, design resilience in from the start, and keep downloads for reference only with their origin in a Sidecar | [0002-scraping-and-terms.md](./adr/0002-scraping-and-terms.md) |
 | 0003 | No native dependencies | accepted (2026-12-02) | Decode and encode images in pure JS (`jpeg-js`, `pngjs`). `playwright-core` is optional, loaded lazily, and never downloads a browser on install | [0003-no-native-deps.md](./adr/0003-no-native-deps.md) |
 | 0004 | Login is optional and opt-in, through a cookie file | accepted (2026-12-02) | Anonymous by default. A session is used only when `BOTTICELLI_PINTEREST_COOKIE_FILE` points to a cookie file that group and others cannot read. The cookie never appears in logs, errors or tool output | [0004-optional-login.md](./adr/0004-optional-login.md) |
+| 0005 | ffmpeg, as an optional external binary, shows the frames of a video | accepted (2026-12-04) | `frames` runs the `ffmpeg` found on `PATH` or at `BOTTICELLI_FFMPEG`. It reads only a local temp file that the Source downloaded, and every other tool works without it | [0005-ffmpeg-for-frames.md](./adr/0005-ffmpeg-for-frames.md) |
 
 Where each one shows up:
 
@@ -23,13 +24,14 @@ Where each one shows up:
 - 0002: [Privacy and terms](./privacy-and-terms.md) and [Resilience](./resilience.md).
 - 0003: [Architecture](./architecture.md#the-pipeline) (the pipeline works on thumbnails).
 - 0004: [Login](./login.md). The login is planned (M5, #6), so the decision is accepted before the code exists.
+- 0005: [Tools](./tools.md#frames) (the `frames` tool and its ffmpeg requirement).
 
 ## How to write an ADR
 
 Write one when a decision is hard to reverse, or when others will ask why. A new Source that decides something (how it logs in, what it is allowed to read) is a good case.
 
 1. Take the next number. The file is `docs/adr/NNNN-short-title.md`, numbered in order, with a short lower-case title.
-2. Use this shape. It is the shape of the four ADRs above:
+2. Use this shape. It is the shape of the five ADRs above:
 
 ```md
 # NNNN. Title in one line, as a statement
@@ -48,7 +50,7 @@ What forced the decision. The facts, the constraint, what was measured and when.
 - What the tests, the docs or the code must now do.
 ```
 
-3. Keep it short. The four existing ADRs are under 25 lines each. Use the terms of [CONTEXT.md](../CONTEXT.md) exactly.
+3. Keep it short. The existing ADRs are under 30 lines each. Use the terms of [CONTEXT.md](../CONTEXT.md) exactly.
 4. Add a row to the table above, in the same pull request. Link the ADR from the doc page and the code comment that depend on it.
 5. To change a decision, write a new ADR that supersedes the old one. Change the old file's `Status:` line to `superseded by NNNN (YYYY-MM-DD)` and leave the rest of it as it was. No ADR has been superseded yet.
 6. Commit it with the scope `docs`, for example `docs(docs): add ADR 0005 for the Are.na token`.

@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Oito ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b). `visual_search` e `health` estão planejadas |
+| server | `src/server/` | Nove ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b). `visual_search` e `health` estão planejadas |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
-Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as seis ferramentas somente leitura, `tools/library.ts` tem `save` e `moodboard`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
+Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as seis ferramentas somente leitura, `tools/library.ts` tem `save` e `moodboard`, `tools/video.ts` tem `frames`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
 
 ## A interface `Source`
 
@@ -69,6 +69,7 @@ export interface Source {
   get?(ref: string): Promise<Ref>;
   visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+  fetchVideo?(url: string): Promise<FetchedVideo>;
 }
 ```
 
@@ -78,6 +79,7 @@ Regras:
 - `capabilities()` diz o que a Source consegue fazer agora. Isso pode mudar com o login.
 - Um método opcional fica de fora quando o adaptador não tem implementação. Ele lança `CapabilityError` quando a implementação existe mas não está disponível agora (por exemplo, a busca visual sem login).
 - `fetchImage` só aceita os hosts de CDN da própria Source. Qualquer outro lança `RefusedError`. Os tamanhos são `thumb`, `medium`, `large` e `original`. O adaptador mapeia cada um para as versões da sua CDN e recua para a mais próxima.
+- `fetchVideo` é opcional. Ele baixa o vídeo de arquivo único de uma Ref (`ref.video.url`: MP4 ou MP4 fragmentado, nunca HLS) para o `frames`. Só os hosts de CDN da própria Source são permitidos e o tamanho é limitado; qualquer outro lança `RefusedError`. Deixe de fora quando a Source não tem vídeo para baixar.
 - `get` e `related` marcam um `RefusedError` como `final` quando a entrada é uma página da própria Source que não é uma Ref (a URL de um board, um link curto que não leva a lugar nenhum). O servidor então informa esse motivo. Uma recusa não final de uma URL http(s) deixa o servidor tentar a entrada como URL de imagem, que o `fetchImage` aceita ou recusa.
 - As páginas trazem um cursor `next` opaco. Quem chama o devolve como `cursor`. Ele nunca é interpretado fora do adaptador.
 

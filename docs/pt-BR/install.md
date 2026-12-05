@@ -186,7 +186,7 @@ Use a ação do menu em vez de um caminho. O Windsurf já mudou esse arquivo de 
 
 ## Confira se funciona
 
-1. Liste as ferramentas. No Claude Code, rode `/mcp`. Nos outros clientes, abra o painel de MCP ou de ferramentas. Você deve ver o `botticelli` com oito ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `save` e `moodboard`.
+1. Liste as ferramentas. No Claude Code, rode `/mcp`. Nos outros clientes, abra o painel de MCP ou de ferramentas. Você deve ver o `botticelli` com nove ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` e `moodboard`.
 2. Peça ao agente: "Search for brutalist poster typography with botticelli, and show me the sheet." Você deve receber uma contact Sheet (folha de contato) numerada.
 
 A partir de um clone, `node scripts/e2e.mjs --list` imprime os nomes das ferramentas sem cliente e sem rede. Sem o `--list`, ele roda uma busca completa, com look, save e moodboard, no Pinterest de verdade, em uma pasta temporária.

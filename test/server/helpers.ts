@@ -1,7 +1,7 @@
 // Shared fixtures for the server tests: a fake Source, a temp ServerContext and an MCP Client
 // connected in memory. No live network.
 import { createHash } from 'node:crypto';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -13,16 +13,18 @@ import type {
   Capability,
   CollectionInfo,
   FetchedImage,
+  FetchedVideo,
   ImageSize,
   PageOptions,
   Ref,
 } from '../../src/core/types.js';
-import type { RawImage } from '../../src/pipeline/image.js';
+import { encodeJpeg, type RawImage } from '../../src/pipeline/image.js';
 import { ConfigSchema } from '../../src/server/config.js';
 import type { ServerContext } from '../../src/server/context.js';
 import { createHandleSession } from '../../src/server/handles.js';
 import { createBotticelliServer } from '../../src/server/server.js';
 import type { Source } from '../../src/sources/types.js';
+import type { FrameExtractor } from '../../src/video/types.js';
 import { make, pngBytes } from '../pipeline/helpers.js';
 
 export const CDN = 'https://i.example/';
@@ -58,7 +60,7 @@ export interface FakeSourceOptions {
   /** Overrides of the default all-true (except visualSearch) Capabilities. */
   capabilities?: Partial<Capabilities>;
   /** Methods to leave out entirely. */
-  omit?: Capability[];
+  omit?: Array<Capability | 'fetchVideo'>;
   /** Image per imageUrl; anything else on the CDN gets `seededImage(url)`. */
   images?: Record<string, RawImage>;
   collection?: CollectionInfo;
@@ -74,6 +76,8 @@ export interface FakeSource extends Source {
     get: string[];
     /** URLs actually served (refused URLs never land here). */
     fetchImage: Array<{ url: string; size: ImageSize }>;
+    /** Video URLs actually served. */
+    fetchVideo: string[];
   };
 }
 
@@ -87,7 +91,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     visualSearch: false,
     ...opts.capabilities,
   };
-  const calls: FakeSource['calls'] = { search: [], related: [], collection: [], get: [], fetchImage: [] };
+  const calls: FakeSource['calls'] = { search: [], related: [], collection: [], get: [], fetchImage: [], fetchVideo: [] };
   const page = (o?: PageOptions, pool: Ref[] = refs) => {
     const start = o?.cursor ? Number(o.cursor) : 0;
     const end = start + (o?.limit ?? pool.length);
@@ -128,9 +132,49 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
       const image = opts.images?.[url] ?? seededImage(url);
       return { bytes: pngBytes(image), mimeType: 'image/png', url };
     },
+    async fetchVideo(url): Promise<FetchedVideo> {
+      if (!url.startsWith(CDN)) throw new RefusedError(`Refusing to fetch ${url}: not a ${id} CDN host`);
+      calls.fetchVideo.push(url);
+      return { bytes: new TextEncoder().encode(`fake video ${url}`), mimeType: 'video/mp4', url };
+    },
   };
   for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
   return source;
+}
+
+/** A Ref with a single-file video of `seconds` seconds (omit it for a video of unknown length). */
+export function makeVideoRef(key: string, seconds?: number, over: Partial<Ref> = {}): Ref {
+  return makeRef(key, {
+    video: { url: `${CDN}${key}.mp4`, width: 720, height: 1280, ...(seconds === undefined ? {} : { seconds }) },
+    ...over,
+  });
+}
+
+export interface FakeFrames extends FrameExtractor {
+  calls: {
+    duration: string[];
+    /** What each `extract` got, plus whether the file was on disk at that moment. */
+    extract: Array<{ file: string; times: number[]; width: number; existed: boolean; content: string }>;
+  };
+}
+
+/** A FrameExtractor that never runs ffmpeg: 160×90 frames, or `fail` thrown from `extract`. */
+export function fakeFrames(opts: { duration?: number; durationFail?: Error; fail?: Error } = {}): FakeFrames {
+  const calls: FakeFrames['calls'] = { duration: [], extract: [] };
+  return {
+    calls,
+    async duration(file) {
+      calls.duration.push(file);
+      if (opts.durationFail) throw opts.durationFail;
+      return opts.duration ?? 10;
+    },
+    async extract(file, times, width) {
+      const content = await readFile(file, 'utf8').catch(() => '');
+      calls.extract.push({ file, times, width, existed: content !== '', content });
+      if (opts.fail) throw opts.fail;
+      return times.map((_, i) => encodeJpeg(seededImage(`frame${i}`, 160, 90)));
+    },
+  };
 }
 
 const tmpDirs: string[] = [];

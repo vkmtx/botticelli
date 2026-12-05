@@ -2,7 +2,7 @@
 
 # Recipes
 
-> **Status:** built (M3b, #4). Every recipe uses the eight built tools. The tool calls and results shown were captured from the real server against live Pinterest on 2026-12-02. Your results will differ, because Pinterest changes.
+> **Status:** built (M3b, #4). Every recipe uses the built tools. The tool calls and results shown were captured from the real server against live Pinterest on 2026-12-02. Your results will differ, because Pinterest changes.
 
 ## In one minute
 

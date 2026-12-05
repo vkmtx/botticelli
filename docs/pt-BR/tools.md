@@ -2,16 +2,16 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4). As oito ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). As nove ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `look`, `get`, `palette`, `frames`, `save` e `moodboard`. `visual_search` e `health` estão planejadas. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames`, capturado em 2026-12-04.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente oito ferramentas, em três grupos.
+O botticelli dá ao seu agente nove ferramentas, em três grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
-| **Inspect** (inspecionar) | `look`, `get`, `palette` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores |
+| **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
 | **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
@@ -32,10 +32,13 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`look`](#look) | Inspect | Uma Sheet das Refs escolhidas em tamanho maior | Não (só cache) | nada |
 | [`get`](#get) | Inspect | Detalhes completos de um pin | Não (só cache) | Capability `get` |
 | [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
+| [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 
 "Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+
+O `frames` é a única ferramenta que precisa de algo fora do Node: o programa `ffmpeg`. Sem ele só o `frames` falha, e o erro diz como instalar. Ele baixa o vídeo para uma pasta temporária do seu sistema durante a chamada e depois apaga a pasta.
 
 Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
 
@@ -525,6 +528,59 @@ Resultado:
 ```
 
 Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
+
+### `frames`
+
+Mostra o movimento de uma Ref de vídeo como uma Sheet de quadros numerados: ritmo, transições, entrada de texto. Não renumera. **Somente leitura.** Precisa do [ffmpeg](#ffmpeg).
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin de uma Ref que tem vídeo. Resolvido como no [`get`](#get) |
+| `count` | inteiro | `8` | De 4 a 12 quadros |
+
+Requisição:
+
+```json
+{
+  "ref": "#1"
+}
+```
+
+Resultado:
+
+```json
+{
+  "stable": "p:0e8a",
+  "seconds": 27,
+  "times": [0, 3.4, 6.8, 10.1, 13.5, 16.9, 20.3, 23.6]
+}
+```
+
+![Uma Sheet do frames: oito quadros de um vídeo de tipografia cinética, com o tempo de cada um](../assets/examples/frames.jpg)
+
+Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` é a duração que o ffmpeg mede no arquivo baixado. Uma Source pode arredondar (o Pinterest guarda segundos inteiros), e um quadro depois do fim real volta vazio. A duração da própria Ref só é usada quando o arquivo não pode ser medido.
+
+A Source baixa o arquivo de vídeo (a versão MP4 de arquivo único, nunca uma playlist HLS, no máximo 200 MB) para uma pasta temporária nova. O ffmpeg lê só esse arquivo e não consegue abrir uma URL. A pasta é apagada quando a chamada termina, mesmo quando ela falha.
+
+#### ffmpeg
+
+O `frames` precisa do programa `ffmpeg`. Ele não é um pacote npm, então instale uma vez:
+
+- macOS: `brew install ffmpeg`
+- Outros sistemas: [ffmpeg.org/download.html](https://ffmpeg.org/download.html)
+
+O botticelli roda o `ffmpeg` que está no seu `PATH`. Para usar outra cópia, defina `BOTTICELLI_FFMPEG` com o caminho do binário. Todas as outras ferramentas funcionam sem o ffmpeg. Veja o [ADR 0005](../adr/0005-ffmpeg-for-frames.md).
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `#2 is not a video: it has no video to show frames of` | A Ref é uma imagem. Busque com `filters.media: "video"` para obter vídeos |
+| `<source> cannot fetch videos, so frames is not available for its refs` | A Source não tem download de vídeo |
+| `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | O ffmpeg não está instalado, ou `BOTTICELLI_FFMPEG` aponta para o nada |
+| `ffmpeg failed: …` | O ffmpeg não conseguiu ler o arquivo. A mensagem termina com o motivo dele |
+| `ffmpeg timed out after 30000 ms` | Um quadro levou mais de 30 segundos |
+| `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | A URL de vídeo da Ref não está na CDN do Pinterest |
 
 ## Keep (guardar)
 

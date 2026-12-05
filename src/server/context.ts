@@ -9,6 +9,7 @@ import { CapabilityError, RefusedError } from '../core/errors.js';
 import type { Capability, FetchedImage, ImageSize, Page, PageOptions, Ref } from '../core/types.js';
 import { decode, dhash, palette, type RawImage } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
+import type { FrameExtractor } from '../video/types.js';
 import type { BotticelliConfig } from './config.js';
 import type { HandleSession } from './handles.js';
 
@@ -18,6 +19,8 @@ export interface ServerContext {
   root: string;
   cache: DiskCache;
   handles: HandleSession;
+  /** Stills out of a local video file for `frames`. Defaults to ffmpeg (ADR 0005). */
+  frames?: FrameExtractor;
 }
 
 export const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;

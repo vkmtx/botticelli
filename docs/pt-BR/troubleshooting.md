@@ -135,6 +135,18 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | Um PNG danificado ou inseguro | Pule a Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | Uma imagem grande demais para decodificar com segurança | Pule a Ref |
 
+### Vídeo
+
+Aparecem quando o `frames` falha. Todas as outras ferramentas funcionam sem o ffmpeg.
+
+| Mensagem | Causa | Como resolver |
+|---|---|---|
+| `#2 is not a video: it has no video to show frames of` | A Ref é uma imagem | Busque com `filters.media: "video"` para obter vídeos |
+| `<source> cannot fetch videos, so frames is not available for its refs` | A Source não tem download de vídeo | Use uma Ref de uma Source que tenha (o Pinterest tem) |
+| `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | O ffmpeg não está instalado, ou `BOTTICELLI_FFMPEG` aponta para o nada | Instale o ffmpeg, ou defina `BOTTICELLI_FFMPEG` com o caminho do binário |
+| `ffmpeg failed: …` | O ffmpeg não conseguiu ler o arquivo. A mensagem termina com o motivo dele | Tente outra Ref. Se continuar falhando, reporte com a mensagem |
+| `ffmpeg timed out after 30000 ms` | Um quadro levou mais de 30 segundos | Tente de novo. Uma máquina lenta ou ocupada pode causar isso |
+
 ### Library
 
 | Mensagem | Causa | Como resolver |

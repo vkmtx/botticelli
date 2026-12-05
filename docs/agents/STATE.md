@@ -9,7 +9,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 | What | State |
 |---|---|
 | Release | v0.1.1, GitHub release only (tarball + notes). No npm package (M7, #8) |
-| MCP server | 8 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `save`, `moodboard`. `visual_search` and `health` are not registered |
+| MCP server | 9 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save`, `moodboard`. `visual_search` and `health` are not registered |
 | Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
 | Milestones | M0–M3b and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
 | Open bugs | None. #29 (Windows: a dangling symlink on a save name was not seen as taken) and #30 (`cursor` on `related`/`collection`) shipped in v0.1.1 (#29 with advisory GHSA-gcjr-r22j-mxc6) |

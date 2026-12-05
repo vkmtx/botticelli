@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filters, dedupe, palette, rank, sheet, pure-JS image code | built (M2) |
 | library | `src/library/` | Saved refs on disk, sidecars, `index.json`, path safety | built (M3a) |
 | cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). Wired by the server (M3b) |
-| server | `src/server/` | Eight MCP tools, session handles, the config file, the stdio entry | built (M3b). `visual_search` and `health` are planned |
+| server | `src/server/` | Nine MCP tools, session handles, the config file, the stdio entry | built (M3b). `visual_search` and `health` are planned |
 
 The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
 
-Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the six read-only tools, `tools/library.ts` has `save` and `moodboard`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
+Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the six read-only tools, `tools/library.ts` has `save` and `moodboard`, `tools/video.ts` has `frames`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
 
 ## The `Source` interface
 
@@ -69,6 +69,7 @@ export interface Source {
   get?(ref: string): Promise<Ref>;
   visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+  fetchVideo?(url: string): Promise<FetchedVideo>;
 }
 ```
 
@@ -78,6 +79,7 @@ Rules:
 - `capabilities()` says what the Source can do right now. It can change with login.
 - An optional method is left out when the adapter has no implementation. It throws `CapabilityError` when the implementation exists but is unavailable now (for example, visual search while logged out).
 - `fetchImage` only accepts the Source's own CDN hosts. Anything else throws `RefusedError`. Sizes are `thumb`, `medium`, `large` and `original`. The adapter maps each onto its CDN renditions and falls back to the nearest one.
+- `fetchVideo` is optional. It downloads a Ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS) for `frames`. Only the Source's own CDN hosts are allowed and the size is capped; anything else throws `RefusedError`. Leave it out when the Source has no video to download.
 - `get` and `related` mark a `RefusedError` as `final` when the input is one of the Source's own pages that is not a ref (a board URL, a short link that leads nowhere). The server then reports that reason. A non-final refusal of an http(s) URL lets the server try the input as an image URL, which `fetchImage` accepts or refuses.
 - Pages carry an opaque `next` cursor. A caller passes it back as `cursor`. It is never parsed outside the adapter.
 

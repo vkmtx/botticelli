@@ -162,7 +162,8 @@ describe('search → look → get → palette', () => {
       '#3 pt2',
       '#4 en2',
     ]);
-    expect(source.calls.search.map((c) => c.query)).toEqual(['tipografia cinética', 'kinetic typography']);
+    // The queries run in parallel, so the order of the calls is not fixed.
+    expect(source.calls.search.map((c) => c.query).sort()).toEqual(['kinetic typography', 'tipografia cinética']);
     expect(res.next).toBeUndefined();
   });
 

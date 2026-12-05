@@ -23,7 +23,7 @@ What each method of the `Source` interface is, whether an adapter must have it, 
 | `visualSearch` | `visualSearch` | no | `false`. The method does not exist on the object | no tool yet (`visual_search` is planned, M5) |
 | `fetchImage` | none | yes | always available. `*.pinimg.com` only | every tool that shows or saves an image |
 
-`fetchVideo` is an extra method of the Pinterest source only. It is not part of `Source`.
+`fetchVideo` is an optional `Source` method that downloads a Ref's single-file video for `frames` (MP4 or fragmented MP4, never HLS). It only fetches from the Source's own CDN, the size is capped, and the Pinterest source has it.
 
 ## Where the defaults come from
 
