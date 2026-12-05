@@ -120,7 +120,7 @@ Fields a Pinterest ref can have: `key`, `id`, `pageUrl`, `title`, `description`,
 
 Point `BOTTICELLI_PINTEREST_COOKIE_FILE` at a cookie file and the adapter sends the session with every Pinterest resource call. It unlocks real pin ids in `search`, so `related` and `get` work on search results and `related` chains. It also unlocks `visualSearch`. Private boards were not tested. Anonymous stays the default.
 
-The file is read once, on the first Pinterest call. If the file is set but refused, every Pinterest call fails with the reason. If Pinterest refuses the session (401 or 403), `capabilities()` reports `visualSearch: false` from then on and `visual_search` says to make the file again. The search cache key includes the capabilities, so results cached logged out are not reused after login.
+The file is read on the first Pinterest call and kept once it is accepted. If the file is set but refused, every Pinterest call fails with the reason, and the next call reads the file again, so a fix takes effect without a restart. If Pinterest refuses the session (401 or 403), `capabilities()` reports `visualSearch: false` from then on and `visual_search` says to make the file again. The search cache key includes the capabilities, so results cached logged out are not reused after login.
 
 ## Are.na
 
