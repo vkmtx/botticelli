@@ -5,9 +5,12 @@
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
   Capabilities,
+  Capability,
+  CapabilityHealth,
   CollectionPage,
   FetchedImage,
   FetchedVideo,
+  HealthReport,
   ImageSize,
   Page,
   PageOptions,
@@ -19,7 +22,8 @@ import { cropProblem } from '../../core/types.js';
 import type { Source } from '../types.js';
 import { isPinterestHost, loadCookieFile } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
-import { createRegistry, defaultRegistryFile, type Candidate } from './registry.js';
+import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
+import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession } from './session.js';
 import { createHttp, defaultTransport, sleep } from './transport.js';
 
@@ -35,6 +39,14 @@ export interface PinterestOptions {
    * Defaults to BOTTICELLI_PINTEREST_COOKIE_FILE; empty means no login. Read on the first call.
    */
   cookieFile?: string;
+  /** The bundled Candidates. Defaults to endpoints.default.json; tests point a capability at a dead resource. */
+  endpoints?: EndpointTable;
+  /**
+   * Starts the Hunter's browser. Defaults to playwright-core's Chrome or Chromium, but only with the
+   * default transport: with an injected transport and no launcher there is no Hunter, so a test never
+   * opens a real browser on the live site.
+   */
+  launchBrowser?: LaunchBrowser;
 }
 
 export interface PinterestSource extends Source {
@@ -62,6 +74,12 @@ const LOGIN_REFUSED = 'the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE w
 const LOGIN_NEEDED =
   'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
 const FULL_IMAGE = { x: 0, y: 0, w: 1, h: 1 };
+/** What `health()` asks for: a plain search, then a known pin and a known public board. */
+const HEALTH_QUERY = 'poster';
+const HEALTH_PIN = '1128714725389331478';
+const HEALTH_BOARD = 'awsmd_com/app-design';
+const HEALTH_LIMIT = 5;
+const NEEDS_LOGIN = 'needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
@@ -246,8 +264,11 @@ function fill<T>(value: T, vars: Vars): T {
 
 export function createPinterestSource(opts: PinterestOptions = {}): PinterestSource {
   const http = createHttp(opts.transport ?? defaultTransport());
-  const registry = createRegistry({ file: opts.registryFile ?? defaultRegistryFile() });
+  const registry = createRegistry({ defaults: opts.endpoints ?? DEFAULT_ENDPOINTS, file: opts.registryFile ?? defaultRegistryFile() });
+  const launchBrowser = opts.launchBrowser ?? (opts.transport ? undefined : defaultLaunchBrowser);
   let session = createSession();
+  /** The login cookies as read from the file: the Hunter's browser gets them while the login holds. */
+  let login: Map<string, string> | undefined;
   const locale = opts.locale ?? 'en-US';
 
   // ---- the login ----
@@ -265,7 +286,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     (loading ??= (async () => {
       if (!cookiePath) return;
       try {
-        session = createSession(await loadCookieFile(cookiePath));
+        login = await loadCookieFile(cookiePath);
+        session = createSession(login);
       } catch (err) {
         loading = undefined; // not remembered: the next call reads the file again
         throw err;
@@ -274,7 +296,17 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---- one resource call ----
 
-  async function attempt(capability: string, candidate: Candidate, vars: Vars, bookmark: string | undefined): Promise<Reply> {
+  /**
+   * `keepLogin`: a 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt
+   * validation replays use it: a sniffed resource may refuse the session without the login having expired.
+   */
+  async function attempt(
+    capability: string,
+    candidate: Candidate,
+    vars: Vars,
+    bookmark: string | undefined,
+    keepLogin = false
+  ): Promise<Reply> {
     await ready();
     const sentLoggedIn = session.loggedIn();
     const sourceUrl = fill(candidate.sourceUrl, vars);
@@ -317,7 +349,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!res.ok || error) {
       const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
-      if (sentLoggedIn && (status === 401 || status === 403)) {
+      if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
         // The site no longer takes the login. Forget it for good; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
@@ -371,7 +403,139 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
     }
     const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
-    throw new SourceError(SOURCE, `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`, status);
+    const msg = `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`;
+    const failed = new SourceError(SOURCE, msg, status);
+    if (solo || bookmark) throw failed;
+
+    const found = huntOnce(capability, vars);
+    if (!found) throw failed;
+    const result = await found;
+    if (!result.ok) throw new SourceError(SOURCE, `${msg}; Hunter: ${result.reason}`, status);
+    const candidate = result.candidate;
+    try {
+      const reply = await attempt(capability, candidate, vars, bookmark);
+      check?.(reply);
+      return { candidate, reply };
+    } catch (err) {
+      if (!(err instanceof SourceError)) throw err;
+      throw new SourceError(SOURCE, `${msg}; Hunter's ${candidate.resource}: ${err.message}`, err.status ?? status);
+    }
+  }
+
+  // ---- the Hunter ----
+
+  /** Does a reply really answer this call? A Candidate is promoted only on a yes. */
+  function accepts(capability: string, body: unknown, vars: Vars): boolean {
+    if (capability === 'pin') return extractRefs(body, { byId: true }).refs[0]?.id === String(vars.pin);
+    if (capability === 'board_info') {
+      const data = isObj(body) && isObj(body.resource_response) ? body.resource_response.data : undefined;
+      return isObj(data) && (typeof data.id === 'string' || typeof data.id === 'number');
+    }
+    return extractRefs(body).refs.length > 0;
+  }
+
+  /** One hunt per capability per process; a failed hunt is not retried. */
+  const hunts = new Map<string, Promise<HuntResult>>();
+  /** The hunts still running: a caller that fails meanwhile waits for the same one, then replays it with its own vars. */
+  const running = new Map<string, Promise<HuntResult>>();
+
+  /**
+   * The running hunt for this capability, or a new one. Undefined when the Hunter is off, a hunt
+   * for this capability already finished, there is no browser, or no bundled page to open.
+   */
+  function huntOnce(capability: string, vars: Vars): Promise<HuntResult> | undefined {
+    if (process.env.BOTTICELLI_HUNTER === 'off' || !launchBrowser) return undefined;
+    const pending = running.get(capability);
+    if (pending) return pending;
+    if (hunts.has(capability)) return undefined;
+    // The page is always the bundled one (never a learned Candidate), so a sniffed value never picks what the browser opens.
+    const bundled = DEFAULT_ENDPOINTS[capability]?.[0];
+    if (!bundled) return undefined;
+    const replay = async (c: Candidate): Promise<boolean> => {
+      try {
+        const reply = await attempt(capability, c, vars, undefined, true);
+        return accepts(capability, reply.body, vars);
+      } catch {
+        return false;
+      }
+    };
+    const started = hunt({
+      capability,
+      pageUrl: ORIGIN + fill(bundled.sourceUrl, vars),
+      vars,
+      userAgent: USER_AGENT,
+      launchBrowser,
+      cookies: session.loggedIn() ? login : undefined,
+      replay,
+    }).then((result) => {
+      if (result.ok) {
+        registry.promote(capability, result.candidate);
+        process.stderr.write(`[botticelli] Hunter: ${capability} now uses ${result.candidate.resource}\n`);
+      } else {
+        process.stderr.write(`[botticelli] Hunter: ${capability}: ${result.reason}\n`);
+      }
+      running.delete(capability);
+      return result;
+    });
+    hunts.set(capability, started);
+    running.set(capability, started);
+    return started;
+  }
+
+  // ---- health ----
+
+  /** The registry capabilities a health check exercises; the last one names the endpoint that answered. */
+  interface Probe {
+    capability: Capability;
+    /** Registry capability whose endpoint is reported. */
+    endpoint: string;
+    /** How many refs the request gave back. */
+    run: () => Promise<number>;
+    /** When it answers with no refs: the registry capability to hunt, and its variables. */
+    hunt?: { capability: string; vars: Vars };
+  }
+
+  const messageOf = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'Unexpected error');
+
+  /** One check: never throws. A hunt that began meanwhile (here or inside `call`) is reported. */
+  async function check(p: Probe): Promise<CapabilityHealth> {
+    const started = Date.now();
+    const before = new Set(hunts.keys());
+    const out: CapabilityHealth = { capability: p.capability, ok: false, ms: 0 };
+    let error: string | undefined;
+    try {
+      try {
+        let refs = await p.run();
+        if (refs === 0) {
+          error = 'answered with no refs';
+          const found = p.hunt ? huntOnce(p.hunt.capability, p.hunt.vars) : undefined;
+          if (found && (await found).ok) {
+            refs = await p.run();
+            if (refs > 0) error = undefined;
+          }
+        }
+      } catch (err) {
+        error = messageOf(err);
+      }
+      for (const [key, hunted] of hunts) {
+        if (before.has(key)) continue;
+        out.hunted = true;
+        const result = await hunted;
+        if (result.ok) out.recovered = { resource: result.candidate.resource };
+      }
+      if (error === undefined) {
+        out.ok = true;
+        const endpoint = registry.candidates(p.endpoint)[0]?.resource;
+        if (endpoint) out.endpoint = endpoint;
+      } else {
+        out.error = error;
+      }
+    } catch (err) {
+      out.ok = false;
+      out.error = messageOf(err);
+    }
+    out.ms = Date.now() - started;
+    return out;
   }
 
   // ---- paging ----
@@ -631,6 +795,53 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         collection: name ? { name, url: info.url } : { url: info.url },
       });
       return { ...page, collection: info };
+    },
+
+    async health(): Promise<HealthReport> {
+      const checks: CapabilityHealth[] = [];
+      let pin = HEALTH_PIN;
+      checks.push(
+        await check({
+          capability: 'search',
+          endpoint: 'search',
+          run: async () => {
+            const page = await source.search(HEALTH_QUERY, { limit: HEALTH_LIMIT });
+            const id = page.refs[0]?.id;
+            if (id && /^\d+$/.test(id)) pin = id;
+            return page.refs.length;
+          },
+          hunt: { capability: 'search', vars: { query: HEALTH_QUERY, query_uri: encodeURIComponent(HEALTH_QUERY) } },
+        })
+      );
+      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin)) ? 1 : 0) }));
+      checks.push(
+        await check({
+          capability: 'related',
+          endpoint: 'related',
+          run: async () => (await source.related!(pin, { limit: HEALTH_LIMIT })).refs.length,
+          hunt: { capability: 'related', vars: { pin } },
+        })
+      );
+      checks.push(
+        await check({
+          capability: 'collection',
+          endpoint: 'board',
+          run: async () => (await source.collection!(HEALTH_BOARD, { limit: HEALTH_LIMIT })).refs.length,
+        })
+      );
+      if (source.capabilities().visualSearch) {
+        checks.push(
+          await check({
+            capability: 'visualSearch',
+            endpoint: 'visual_search',
+            run: async () => (await source.visualSearch!(pin, { limit: HEALTH_LIMIT })).refs.length,
+            hunt: { capability: 'visual_search', vars: { pin, ...FULL_IMAGE } },
+          })
+        );
+      } else {
+        checks.push({ capability: 'visualSearch', ok: false, skipped: NEEDS_LOGIN, ms: 0 });
+      }
+      return { source: SOURCE, checks };
     },
 
     async fetchImage(url, size): Promise<FetchedImage> {

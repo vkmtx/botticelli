@@ -2,17 +2,18 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4; `visual_search` M5, #6). As dez ferramentas estão prontas e testadas ao vivo: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save` e `moodboard`. A `health` está planejada. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login).
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As onze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard` e `health`. As dez primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). O exemplo de `health` mostra só o formato.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente dez ferramentas, em três grupos.
+O botticelli dá ao seu agente onze ferramentas, em quatro grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection`, `visual_search` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
 | **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
 | **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
+| **Check** (conferir) | `health` | Confere se cada Capability ainda responde e conserta um endpoint quebrado |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
 
@@ -36,6 +37,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
+| [`health`](#health) | Check | Uma pequena requisição de verdade por Capability; pode acionar o Hunter | Só o arquivo de endpoints aprendidos, quando o Hunter recupera um | nada (o Hunter precisa do Chrome ou do Chromium) |
 
 "Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
 
@@ -799,6 +801,52 @@ A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinad
 | `<path> is a directory` | Há uma pasta onde o `moodboard.html` deveria ficar |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 
+## Check (conferir)
+
+### `health`
+
+Confere cada Capability de cada Source com uma pequena requisição de verdade cada. Uma Source pode consertar um endpoint quebrado no caminho: uma checagem que falha pode acionar o [Hunter](./resilience.md#hunter-e-health). **Grava em disco** só quando o Hunter promove um Candidate, no arquivo de endpoints aprendidos (`~/.config/botticelli/endpoints.json`), nunca no seu projeto. Sem parâmetros.
+
+Requisição:
+
+```json
+{}
+```
+
+Resultado (o formato, sem login, com um endpoint de busca que precisou ser recuperado; não é uma execução capturada):
+
+```json
+{
+  "sources": [
+    {
+      "source": "pinterest",
+      "checks": [
+        { "capability": "search", "ok": true, "endpoint": "NewSearchResource", "hunted": true, "recovered": { "resource": "NewSearchResource" }, "ms": 9120 },
+        { "capability": "get", "ok": true, "endpoint": "PinResource", "ms": 410 },
+        { "capability": "related", "ok": true, "endpoint": "RelatedModulesResource", "ms": 655 },
+        { "capability": "collection", "ok": true, "endpoint": "BoardFeedResource", "ms": 980 },
+        { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
+      ]
+    }
+  ]
+}
+```
+
+As Sources são conferidas uma de cada vez, em ordem. Em cada checagem:
+
+| Campo | Significado |
+|---|---|
+| `capability` | `search`, `get`, `related`, `collection`, `visualSearch` |
+| `ok` | A sondagem respondeu com pelo menos uma Ref |
+| `endpoint` | O recurso que respondeu, quando `ok` |
+| `error` | Por que falhou, por exemplo `answered with no refs` ou o erro da Source |
+| `skipped` | Por que não rodou, por exemplo porque precisa de login |
+| `hunted` | O Hunter rodou durante esta checagem |
+| `recovered` | O Hunter achou um recurso que funciona, agora o primeiro no Endpoint registry |
+| `ms` | Quanto tempo a checagem levou |
+
+Uma Source sem checagem dá `{ "source": "<id>", "status": "no health check" }`. Uma Source cuja checagem lança um erro dá `{ "source": "<id>", "error": "<mensagem>" }`, e a chamada ainda dá certo. Cada caçada pode levar até 30 segundos, então um `health` que caça pode durar mais que um cliente com timeout curto de ferramenta. `BOTTICELLI_HUNTER=off` confere sem caçar. O código está em `src/server/tools/health.ts` e, para o Pinterest, em `health()` de `src/sources/pinterest/pinterest.ts`.
+
 ## Filtros do arquivo de configuração
 
 Defina os padrões uma vez no `botticelli.config.json` e o `search` os usa sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
@@ -859,12 +907,6 @@ Aí o `search` só com uma query (`{"query": "editorial photography warm light"}
 ```
 
 Cinco das seis Refs que a Source deu eram mais estreitas que 1000 px, então sobrou uma. Passe o `next` como `cursor` para as próximas seis. Veja [Receitas](./recipes.md#presets-de-filtro-no-arquivo-de-config).
-
-## Planejadas
-
-### `health`
-
-Sem parâmetros. Testa cada Capability de cada Source, e uma falha aciona o Hunter. Não está registrada hoje. Veja [Resiliência](./resilience.md#hunter-e-health-planejado-m4).
 
 ## Solução de problemas / FAQ
 

@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Dez ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M5). `health` está planejada |
+| server | `src/server/` | Onze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
-Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save` e `moodboard`, `tools/video.ts` tem `frames`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
+Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save` e `moodboard`, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
 
 ## A interface `Source`
 
@@ -71,6 +71,7 @@ export interface Source {
   visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
   fetchVideo?(url: string): Promise<FetchedVideo>;
+  health?(): Promise<HealthReport>; // one small real request per Capability
 }
 ```
 
@@ -81,6 +82,7 @@ Regras:
 - Um método opcional fica de fora quando o adaptador não tem implementação. Ele lança `CapabilityError` quando a implementação existe mas não está disponível agora (por exemplo, a busca visual sem login). `visualSearch` é o único método que sempre existe no objeto do Pinterest: ele lança `CapabilityError` até um login ser configurado.
 - `fetchImage` só aceita os hosts de CDN da própria Source. Qualquer outro lança `RefusedError`. Os tamanhos são `thumb`, `medium`, `large` e `original`. O adaptador mapeia cada um para as versões da sua CDN e recua para a mais próxima.
 - `fetchVideo` é opcional. Ele baixa o vídeo de arquivo único de uma Ref (`ref.video.url`: MP4 ou MP4 fragmentado, nunca HLS) para o `frames`. Só os hosts de CDN da própria Source são permitidos e o tamanho é limitado; qualquer outro lança `RefusedError`. Deixe de fora quando a Source não tem vídeo para baixar.
+- `health` é opcional. Ele confere cada Capability com uma pequena requisição de verdade cada e devolve um `HealthReport` (`{ source, checks: CapabilityHealth[] }`, em `src/core/types.ts`). Ele nunca lança erro por uma checagem que falhou: a falha vai no `error` dessa checagem. A ferramenta `health` o chama em cada Source e relata `no health check` para uma Source sem ele.
 - `get` e `related` marcam um `RefusedError` como `final` quando a entrada é uma página da própria Source que não é uma Ref (a URL de um board, um link curto que não leva a lugar nenhum). O servidor então informa esse motivo. Uma recusa não final de uma URL http(s) deixa o servidor tentar a entrada como URL de imagem, que o `fetchImage` aceita ou recusa.
 - As páginas trazem um cursor `next` opaco. Quem chama o devolve como `cursor`. Ele nunca é interpretado fora do adaptador.
 
@@ -153,7 +155,7 @@ A ordem dos filtros é: domínio bloqueado, mídia, baixa resolução, largura m
 
 ## Camadas de resiliência do Pinterest
 
-O Pinterest não tem API pública de busca, então o botticelli lê os mesmos recursos JSON que o site usa ([ADR 0002](../adr/0002-scraping-and-terms.md)). Eles mudam sem aviso. Quatro camadas lidam com isso. As duas primeiras estão prontas.
+O Pinterest não tem API pública de busca, então o botticelli lê os mesmos recursos JSON que o site usa ([ADR 0002](../adr/0002-scraping-and-terms.md)). Eles mudam sem aviso. Quatro camadas lidam com isso. As quatro estão prontas.
 
 ```mermaid
 flowchart TD
@@ -162,18 +164,16 @@ flowchart TD
     c1["Candidate 1"] -->|fails| c2["Candidate 2"] -->|fails| c3["..."]
   end
   L1 --> L2["Layer 2: shape-based extraction (built, M1)"]
-  L1 -.->|every Candidate failed| L3["Layer 3: Hunter (planned, M4)"]
-  L3 -.->|new Candidate, validated| L1
-  L4["Layer 4: health check (planned, M4)"] -.->|a Capability fails| L3
+  L1 -->|every Candidate failed| L3["Layer 3: Hunter (built, M4)"]
+  L3 -->|new Candidate, validated| L1
+  L4["Layer 4: health check (built, M4)"] -->|a Capability fails| L3
   L2 --> refs["Refs"]
-  style L3 stroke-dasharray: 5 5
-  style L4 stroke-dasharray: 5 5
 ```
 
 1. **Endpoints como dados.** Cada Capability tem uma lista ordenada de Candidates em `endpoints.default.json`. Se um falha, o próximo é tentado. O que funcionou é promovido e salvo.
 2. **Extração pelo formato.** Os pins são achados pelo jeito que têm, não por um caminho fixo no JSON.
-3. **Hunter** (planejado, M4). Abre o site de verdade em um navegador headless, descobre qual recurso ele usa agora, valida esse recurso sem o navegador e o promove.
-4. **Health** (planejado, M4). Confere cada Capability de cada Source. Uma falha aciona o Hunter.
+3. **Hunter** (pronto, M4). Abre o site de verdade em um navegador headless, descobre qual recurso ele usa agora, valida esse recurso sem o navegador e o promove. Uma vez por Capability por processo, nunca num erro de rede nem com cursor, desligado com `BOTTICELLI_HUNTER=off`. O código está em `src/sources/pinterest/hunter.ts`; o navegador é uma costura (`launchBrowser`), e o de verdade (a [ordem de abertura do navegador](./resilience.md#ordem-de-abertura-do-navegador), sempre com sandbox) só é usado quando nem um `transport` nem um `launchBrowser` é passado para `createPinterestSource`. Assim um teste com transport falso nunca abre um navegador no site ao vivo.
+4. **Health** (pronto, M4). Confere cada Capability de cada Source pela ferramenta `health`. Uma checagem que falha aciona o Hunter.
 
 Os detalhes e as regras exatas estão em [Resiliência](./resilience.md).
 

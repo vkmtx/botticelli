@@ -2,17 +2,18 @@
 
 # Tools
 
-> **Status:** built (M3b, #4; `visual_search` M5, #6). Ten tools are built and live-tested: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save` and `moodboard`. `health` is planned. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in).
+> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Eleven tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard` and `health`. The first ten are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in). The `health` example shows the shape only.
 
 ## In one minute
 
-botticelli gives your agent ten tools, in three groups.
+botticelli gives your agent eleven tools, in four groups.
 
 | Group | Tools | What they do |
 |---|---|---|
 | **Find** | `search`, `related`, `collection`, `visual_search` | Get a numbered list of Refs, and optionally one contact Sheet |
 | **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
 | **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
+| **Check** | `health` | Check that every Capability still answers, and repair a broken endpoint |
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
 
@@ -36,6 +37,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
+| [`health`](#health) | Check | One small real request per Capability; may start the Hunter | Only the learned endpoints file, when the Hunter recovers one | none (the Hunter needs Chrome or Chromium) |
 
 "No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
 
@@ -799,6 +801,52 @@ The page is plain HTML and CSS, with no script. It shows the Refs, the combined 
 | `<path> is a directory` | A folder sits where `moodboard.html` should go |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
 
+## Check
+
+### `health`
+
+Check every Capability of every Source with one small real request each. A Source may repair a broken endpoint meanwhile: a failing check can start the [Hunter](./resilience.md#hunter-and-health). **Writes to disk** only when the Hunter promotes a Candidate, into the learned endpoints file (`~/.config/botticelli/endpoints.json`), never into your project. No params.
+
+Request:
+
+```json
+{}
+```
+
+Result (the shape, logged out, with a search endpoint that had to be recovered; not a captured run):
+
+```json
+{
+  "sources": [
+    {
+      "source": "pinterest",
+      "checks": [
+        { "capability": "search", "ok": true, "endpoint": "NewSearchResource", "hunted": true, "recovered": { "resource": "NewSearchResource" }, "ms": 9120 },
+        { "capability": "get", "ok": true, "endpoint": "PinResource", "ms": 410 },
+        { "capability": "related", "ok": true, "endpoint": "RelatedModulesResource", "ms": 655 },
+        { "capability": "collection", "ok": true, "endpoint": "BoardFeedResource", "ms": 980 },
+        { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
+      ]
+    }
+  ]
+}
+```
+
+Sources are checked one at a time, in order. Per check:
+
+| Field | Meaning |
+|---|---|
+| `capability` | `search`, `get`, `related`, `collection`, `visualSearch` |
+| `ok` | The probe answered with at least one Ref |
+| `endpoint` | The resource that answered, when `ok` |
+| `error` | Why it failed, for example `answered with no refs` or the Source error |
+| `skipped` | Why it did not run, for example it needs a login |
+| `hunted` | The Hunter ran during this check |
+| `recovered` | The Hunter found a working resource, now first in the registry |
+| `ms` | How long the check took |
+
+A Source with no check gives `{ "source": "<id>", "status": "no health check" }`. A Source whose check throws gives `{ "source": "<id>", "error": "<message>" }`, and the call still succeeds. Each hunt can take up to 30 seconds, so a `health` that hunts can outlast a client with a short tool timeout. `BOTTICELLI_HUNTER=off` checks without hunting. The code is in `src/server/tools/health.ts` and, for Pinterest, `health()` in `src/sources/pinterest/pinterest.ts`.
+
 ## Filters from the config file
 
 Set defaults once in `botticelli.config.json` and `search` uses them every time. This project config asks for wide portrait images and 6 Refs per page:
@@ -859,12 +907,6 @@ Then `search` with only a query (`{"query": "editorial photography warm light"}`
 ```
 
 Five of the six Refs the Source gave were narrower than 1000 px, so one is left. Pass `next` as `cursor` for the next six. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
-
-## Planned
-
-### `health`
-
-No params. It tests each Capability of each Source, and a failure starts the Hunter. Not registered today. See [Resilience](./resilience.md#hunter-and-health-planned-m4).
 
 ## Troubleshooting / FAQ
 

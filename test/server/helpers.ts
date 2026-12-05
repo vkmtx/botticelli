@@ -13,6 +13,7 @@ import type {
   Capability,
   CollectionInfo,
   FetchedImage,
+  HealthReport,
   FetchedVideo,
   ImageSize,
   PageOptions,
@@ -67,6 +68,8 @@ export interface FakeSourceOptions {
   collection?: CollectionInfo;
   /** Refs `search` returns per query; a query not listed gets `refs`. */
   byQuery?: Record<string, Ref[]>;
+  /** Adds a `health` method that answers with this. */
+  health?: () => Promise<HealthReport>;
 }
 
 export interface FakeSource extends Source {
@@ -152,6 +155,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
       return { bytes: new TextEncoder().encode(`fake video ${url}`), mimeType: 'video/mp4', url };
     },
   };
+  if (opts.health) source.health = opts.health;
   for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
   return source;
 }

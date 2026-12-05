@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filters, dedupe, palette, rank, sheet, pure-JS image code | built (M2) |
 | library | `src/library/` | Saved refs on disk, sidecars, `index.json`, path safety | built (M3a) |
 | cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). Wired by the server (M3b) |
-| server | `src/server/` | Ten MCP tools, session handles, the config file, the stdio entry | built (M3b, M5). `health` is planned |
+| server | `src/server/` | Eleven MCP tools, session handles, the config file, the stdio entry | built (M3b, M4, M5) |
 
 The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
 
-Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the seven read-only tools, `tools/library.ts` has `save` and `moodboard`, `tools/video.ts` has `frames`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
+Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the seven read-only tools, `tools/library.ts` has `save` and `moodboard`, `tools/video.ts` has `frames`, `tools/health.ts` has `health`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
 
 ## The `Source` interface
 
@@ -71,6 +71,7 @@ export interface Source {
   visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
   fetchVideo?(url: string): Promise<FetchedVideo>;
+  health?(): Promise<HealthReport>; // one small real request per Capability
 }
 ```
 
@@ -81,6 +82,7 @@ Rules:
 - An optional method is left out when the adapter has no implementation. It throws `CapabilityError` when the implementation exists but is unavailable now (for example, visual search while logged out). `visualSearch` is the one method that is always on the Pinterest object: it throws `CapabilityError` until a login is set.
 - `fetchImage` only accepts the Source's own CDN hosts. Anything else throws `RefusedError`. Sizes are `thumb`, `medium`, `large` and `original`. The adapter maps each onto its CDN renditions and falls back to the nearest one.
 - `fetchVideo` is optional. It downloads a Ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS) for `frames`. Only the Source's own CDN hosts are allowed and the size is capped; anything else throws `RefusedError`. Leave it out when the Source has no video to download.
+- `health` is optional. It checks every Capability with one small real request each and returns a `HealthReport` (`{ source, checks: CapabilityHealth[] }`, in `src/core/types.ts`). It never throws for a failed check: the failure goes into that check's `error`. The `health` tool calls it on every Source and reports `no health check` for a Source without it.
 - `get` and `related` mark a `RefusedError` as `final` when the input is one of the Source's own pages that is not a ref (a board URL, a short link that leads nowhere). The server then reports that reason. A non-final refusal of an http(s) URL lets the server try the input as an image URL, which `fetchImage` accepts or refuses.
 - Pages carry an opaque `next` cursor. A caller passes it back as `cursor`. It is never parsed outside the adapter.
 
@@ -153,7 +155,7 @@ Filter order is: blocked domain, media, low-res, minimum width, orientation. The
 
 ## Pinterest resilience layers
 
-Pinterest has no public search API, so botticelli reads the same JSON resources the website uses ([ADR 0002](./adr/0002-scraping-and-terms.md)). Those change without notice. Four layers deal with it. The first two are built.
+Pinterest has no public search API, so botticelli reads the same JSON resources the website uses ([ADR 0002](./adr/0002-scraping-and-terms.md)). Those change without notice. Four layers deal with it. All four are built.
 
 ```mermaid
 flowchart TD
@@ -162,18 +164,16 @@ flowchart TD
     c1["Candidate 1"] -->|fails| c2["Candidate 2"] -->|fails| c3["..."]
   end
   L1 --> L2["Layer 2: shape-based extraction (built, M1)"]
-  L1 -.->|every Candidate failed| L3["Layer 3: Hunter (planned, M4)"]
-  L3 -.->|new Candidate, validated| L1
-  L4["Layer 4: health check (planned, M4)"] -.->|a Capability fails| L3
+  L1 -->|every Candidate failed| L3["Layer 3: Hunter (built, M4)"]
+  L3 -->|new Candidate, validated| L1
+  L4["Layer 4: health check (built, M4)"] -->|a Capability fails| L3
   L2 --> refs["Refs"]
-  style L3 stroke-dasharray: 5 5
-  style L4 stroke-dasharray: 5 5
 ```
 
 1. **Endpoints as data.** Each Capability has an ordered list of Candidates in `endpoints.default.json`. If one fails, the next is tried. The one that worked is promoted and saved.
 2. **Shape-based extraction.** Pins are found by what they look like, not by a fixed path in the JSON.
-3. **Hunter** (planned, M4). Opens the real site in a headless browser, sniffs which resource it uses now, validates it without the browser and promotes it.
-4. **Health** (planned, M4). Checks every Capability of every Source. A failure triggers the Hunter.
+3. **Hunter** (built, M4). Opens the real site in a headless browser, sniffs which resource it uses now, validates it without the browser and promotes it. Once per Capability per process, never on a network error or with a cursor, off with `BOTTICELLI_HUNTER=off`. The code is in `src/sources/pinterest/hunter.ts`; the browser is a seam (`launchBrowser`), and the real one (the [browser launch order](./resilience.md#browser-launch-order), always sandboxed) is used only when neither a `transport` nor a `launchBrowser` is passed to `createPinterestSource`. So a test with a fake transport never opens a browser on the live site.
+4. **Health** (built, M4). Checks every Capability of every Source through the `health` tool. A failing check triggers the Hunter.
 
 Details and the exact rules are in [Resilience](./resilience.md).
 

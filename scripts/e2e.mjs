@@ -56,6 +56,15 @@ async function main() {
     await call('save', { refs: ['#1', '#2'], board: 'e2e' });
     const mood = JSON.parse(textOf(await call('moodboard', { board: 'e2e' })));
 
+    const health = JSON.parse(textOf(await call('health', {})));
+    const report = (health.sources ?? []).find((s) => s.source === 'pinterest');
+    if (!report?.checks) throw new StepError(`health has no report for pinterest:\n${JSON.stringify(health)}`);
+    for (const c of report.checks) {
+      console.log(`health: ${c.capability}=${c.ok ? 'ok' : c.skipped ? 'skipped' : 'fail'}`);
+    }
+    const searchCheck = report.checks.find((c) => c.capability === 'search');
+    if (!searchCheck?.ok) throw new StepError(`health: search check failed: ${searchCheck?.error ?? 'missing'}`);
+
     for (const file of [sheetPath, mood.path]) {
       if (!existsSync(file)) throw new StepError(`expected file is missing: ${file}`);
     }

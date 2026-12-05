@@ -65,7 +65,7 @@ Only logged out. Logged-out Pinterest gives search, board and related results no
 
 ### Pinterest changed something
 
-Signs: `Pinterest search failed on every known endpoint` with the same HTTP status (403 or 404) for each endpoint. botticelli tries every known way to call Pinterest and promotes the one that works. When all fail, Pinterest probably changed. Wait and retry once, then open a "source broken" issue with the message and the date. Do not paste cookies. A learned fix lives in `~/.config/botticelli/endpoints.json`. See [Resilience](./resilience.md).
+Signs: `Pinterest search failed on every known endpoint` with the same HTTP status (403 or 404) for each endpoint. botticelli tries every known way to call Pinterest and promotes the one that works. When all fail, the [Hunter](./resilience.md#hunter-and-health) opens the real site in a headless Chrome, once per Capability per process, and learns the resource it uses now. The message then ends with `; Hunter: <reason>` when that failed too. Run the `health` tool to check every Capability at once. When the Hunter could not fix it, Pinterest probably changed more than a name. Wait and retry once, then open a "source broken" issue with the message and the date. Do not paste cookies. A learned fix lives in `~/.config/botticelli/endpoints.json`. See [Resilience](./resilience.md).
 
 ## Start-up messages (stderr)
 
@@ -117,6 +117,10 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | Pinterest sent a page, not data. Often a block or a change | Retry later, then report |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | The answer had the wrong shape | Check the link, then report |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS or timeout. Details include `no response within <ms> ms`, `no data for <ms> ms while reading the body` | See [Network errors](#network-errors) |
+| `…; Hunter: no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable` | Every endpoint failed and the Hunter could start no Chrome or Chromium ([launch order](./resilience.md#browser-launch-order)) | Install Google Chrome, run `npx playwright install chromium`, or set `BOTTICELLI_CHROME` to the executable, then restart the agent. `BOTTICELLI_HUNTER=off` stops the attempt |
+| `…; Hunter: the site used no resource that answers <capability>: <names, or none seen>` | The Hunter opened the site, but nothing it saw answered the call | Open a "source broken" issue with the message and the date. Do not paste cookies |
+| `…; Hunter: the Hunter timed out after 30 s` | The site was too slow, or blocked the headless browser | Retry after a restart (one hunt per process), then report |
+| `…; Hunter's <Resource>: <reason>` | The Hunter learned a resource, but the call that used it failed | Retry. If it keeps failing, report |
 
 Link: [Resilience](./resilience.md), [Sources](./sources.md#troubleshooting--faq).
 
@@ -186,6 +190,8 @@ Link: [Library and moodboards](./library-and-moodboards.md#path-confinement-and-
 |---|---|
 | `[botticelli] cache: <what>: <reason>` | A cache write or prune failed. The call still works |
 | `[botticelli] could not save endpoint registry to <file>: <reason>` | A learned endpoint could not be saved. Check the folder's permissions |
+| `[botticelli] Hunter: <capability> now uses <Resource>` | The Hunter repaired that Capability and saved the new resource |
+| `[botticelli] Hunter: <capability>: <reason>` | A hunt failed. The reasons are the ones in [Pinterest answers](#pinterest-answers) |
 
 ## Still stuck
 

@@ -65,7 +65,7 @@ Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de
 
 ### O Pinterest mudou alguma coisa
 
-Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o Pinterest provavelmente mudou. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](./resilience.md).
+Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o [Hunter](./resilience.md#hunter-e-health) abre o site de verdade num Chrome sem interface, uma vez por Capability por processo, e aprende o recurso que ele usa agora. A mensagem termina com `; Hunter: <motivo>` quando isso também falhou. Rode a ferramenta `health` para conferir todas as Capabilities de uma vez. Quando o Hunter não conseguiu consertar, o Pinterest provavelmente mudou mais que um nome. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](./resilience.md).
 
 ## Mensagens de inicialização (stderr)
 
@@ -117,6 +117,10 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | O Pinterest enviou uma página, não dados. Costuma ser um bloqueio ou uma mudança | Tente mais tarde e depois reporte |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | A resposta veio em um formato inesperado | Confira o link e depois reporte |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS ou timeout. Os detalhes incluem `no response within <ms> ms`, `no data for <ms> ms while reading the body` | Veja [Erros de rede](#erros-de-rede) |
+| `…; Hunter: no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable` | Todos os endpoints falharam e o Hunter não conseguiu abrir nenhum Chrome nem Chromium ([ordem de abertura](./resilience.md#ordem-de-abertura-do-navegador)) | Instale o Google Chrome, rode `npx playwright install chromium` ou defina `BOTTICELLI_CHROME` com o executável, e reinicie o agente. `BOTTICELLI_HUNTER=off` para a tentativa |
+| `…; Hunter: the site used no resource that answers <capability>: <names, or none seen>` | O Hunter abriu o site, mas nada do que viu respondeu à chamada | Abra uma issue "source broken" com a mensagem e a data. Não cole cookies |
+| `…; Hunter: the Hunter timed out after 30 s` | O site estava lento demais ou bloqueou o navegador sem interface | Tente de novo depois de reiniciar (uma caçada por processo), depois relate |
+| `…; Hunter's <Resource>: <reason>` | O Hunter aprendeu um recurso, mas a chamada que o usou falhou | Tente de novo. Se continuar falhando, relate |
 
 Link: [Resilience](./resilience.md), [Sources](./sources.md#solução-de-problemas--faq).
 
@@ -186,6 +190,8 @@ Link: [Library and moodboards](./library-and-moodboards.md#confinamento-de-camin
 |---|---|
 | `[botticelli] cache: <what>: <reason>` | Uma escrita ou limpeza do cache falhou. A chamada continua funcionando |
 | `[botticelli] could not save endpoint registry to <file>: <reason>` | Não foi possível salvar um endpoint aprendido. Confira as permissões da pasta |
+| `[botticelli] Hunter: <capability> now uses <Resource>` | O Hunter consertou essa Capability e salvou o recurso novo |
+| `[botticelli] Hunter: <capability>: <reason>` | Uma caçada falhou. Os motivos são os de [Respostas do Pinterest](#respostas-do-pinterest) |
 
 ## Ainda sem solução
 

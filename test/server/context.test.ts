@@ -217,11 +217,11 @@ describe('results and server', () => {
     expect(toolResult({ ok: true }).content).toHaveLength(1);
   });
 
-  it('a connected client sees the ten tools', async () => {
+  it('a connected client sees the eleven tools', async () => {
     const client = await connect(await makeCtx());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'collection', 'frames', 'get', 'look', 'moodboard', 'palette', 'related', 'save', 'search', 'visual_search',
+      'collection', 'frames', 'get', 'health', 'look', 'moodboard', 'palette', 'related', 'save', 'search', 'visual_search',
     ]);
     await client.close();
   });
