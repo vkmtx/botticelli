@@ -1,6 +1,6 @@
 // A built-in 5×7 bitmap font for the sheet labels. Only the characters a label needs: digits,
 // `#`, `p`, `:` and `a`-`f` (a handle like `p:3f9a`), plus space, `.`, `s` and `·` for the
-// `1 · 0.0s` of a `frames` strip. Each glyph is 7 rows of 5 bits.
+// `1 · 0.0s` of a `frames` Sheet. Each glyph is 7 rows of 5 bits.
 
 export const GLYPH_WIDTH = 5;
 export const GLYPH_HEIGHT = 7;

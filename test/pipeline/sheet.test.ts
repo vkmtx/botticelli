@@ -9,12 +9,19 @@ const lum = (p: number[]) => (p[0]! + p[1]! + p[2]!) / 3;
 
 describe('font', () => {
   it('has a glyph for every label character', () => {
-    for (const ch of '0123456789#p:abcdef') {
+    const unknown = glyph('\u0000').join('/'); // the outlined box shown for a missing glyph
+    for (const ch of '0123456789#p:abcdef.s·') {
       const g = glyph(ch);
+      expect(g.join('/'), `${ch} is the unknown box`).not.toBe(unknown);
       expect(g, ch).toHaveLength(GLYPH_HEIGHT);
       for (const row of g) expect(row).toMatch(new RegExp(`^[01]{${GLYPH_WIDTH}}$`));
       expect(g.join('')).toContain('1');
     }
+    // The space is a real glyph (no ink), not the outlined box of an unknown character.
+    const space = glyph(' ');
+    expect(space.join('/')).not.toBe(unknown);
+    expect(space).toHaveLength(GLYPH_HEIGHT);
+    expect(space.join('')).toBe('0'.repeat(GLYPH_HEIGHT * GLYPH_WIDTH));
   });
 
   it('gives distinct shapes to distinct characters', () => {
