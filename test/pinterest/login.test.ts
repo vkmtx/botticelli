@@ -42,7 +42,7 @@ function fake(handler: (name: string, n: number, url: string) => Response) {
   const transport: Transport = async (url, init) => {
     const name = resourceName(url);
     const host = new URL(url).host;
-    seen.push({ url, name: host.endsWith('pinimg.com') ? 'cdn' : host === 'pin.it' ? 'short' : name, headers: new Headers(init?.headers) });
+    seen.push({ url, name: host.endsWith('.pinimg.com') ? 'cdn' : host === 'pin.it' ? 'short' : name, headers: new Headers(init?.headers) });
     counts[name] = (counts[name] ?? 0) + 1;
     return handler(name, counts[name]!, url);
   };
@@ -114,7 +114,7 @@ describe('the cookie goes where it should', () => {
   it('never on CDN downloads, pin.it short links or anything outside /resource/', async () => {
     const f = fake((_name, _n, url) => {
       if (new URL(url).host === 'pin.it') return new Response(null, { status: 302, headers: { location: `https://www.pinterest.com/pin/${PIN}/` } });
-      if (new URL(url).host.endsWith('pinimg.com')) return new Response(new Uint8Array([0xff, 0xd8]), { headers: { 'content-type': 'image/jpeg' } });
+      if (new URL(url).host.endsWith('.pinimg.com')) return new Response(new Uint8Array([0xff, 0xd8]), { headers: { 'content-type': 'image/jpeg' } });
       return feed(['1']);
     });
     const src = make(f.transport, cookieFile());
