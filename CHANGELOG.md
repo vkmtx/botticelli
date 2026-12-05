@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 
 - `frames` tool: the motion of a video Ref as one Sheet of 4 to 12 numbered stills (`1 · 0.0s`) plus `{ stable, seconds, times }`. It needs `ffmpeg` on `PATH` or at `BOTTICELLI_FFMPEG`; every other tool works without it. The Source downloads the video (`Source.fetchVideo`) and ffmpeg reads only that local file ([ADR 0005](docs/adr/0005-ffmpeg-for-frames.md)).
@@ -61,6 +63,7 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.1.1...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.2.0...dev
+[0.2.0]: https://github.com/vkmtx/botticelli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/vkmtx/botticelli/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/vkmtx/botticelli/releases/tag/v0.1.0

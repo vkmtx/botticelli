@@ -8,7 +8,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 | What | State |
 |---|---|
-| Release | v0.1.1, GitHub release only (tarball + notes). No npm package (M7, #8) |
+| Release | v0.2.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
 | MCP server | 9 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save`, `moodboard`. `visual_search` and `health` are not registered |
 | Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
 | Milestones | M0–M3b and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |

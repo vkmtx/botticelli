@@ -19,11 +19,11 @@ English · [Português](README.pt-BR.md)
 
 Visual reference engine for AI agents, as an MCP server. Dig through Pinterest (more sources coming), drop the noise (template shops, low-res thumbnails, reposts), look at the survivors on one numbered contact sheet, save the picks with their origin and palette, and build a moodboard.
 
-> **Status:** under construction. v0.1.1 is released on GitHub; the npm package is not published yet. See the [milestones](https://github.com/vkmtx/botticelli/issues).
+> **Status:** under construction. v0.2.0 is released on GitHub; the npm package is not published yet. See the [milestones](https://github.com/vkmtx/botticelli/issues).
 
 ## What works today
 
-The MCP server works. It has nine tools: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard`, `palette` and `frames`. Install the [v0.1.1 release](https://github.com/vkmtx/botticelli/releases/tag/v0.1.1) by downloading `botticelli-0.1.1.tgz` and running `npm install -g ./botticelli-0.1.1.tgz`, then `claude mcp add -s project botticelli -- botticelli`. See [Getting started](./docs/getting-started.md#install-as-an-mcp-server). The npm package is not published yet.
+The MCP server works. It has nine tools: `search`, `look`, `related`, `collection`, `get`, `save`, `moodboard`, `palette` and `frames`. Install the [v0.2.0 release](https://github.com/vkmtx/botticelli/releases/tag/v0.2.0) by downloading `botticelli-0.2.0.tgz` and running `npm install -g ./botticelli-0.2.0.tgz`, then `claude mcp add -s project botticelli -- botticelli`. See [Getting started](./docs/getting-started.md#install-as-an-mcp-server). The npm package is not published yet.
 
 <p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roadmap as a star chart. Done: M0 foundation, M1 Pinterest adapter, M2 pipeline, M3a library and cache, M3b MCP server. Next: M4 hunter and health. Planned: M5 login, M6 Are.na, M7 first release. Later: Cosmos and more."></a></p>
 

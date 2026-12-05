@@ -2,7 +2,7 @@
 
 # Getting started
 
-> **Status:** built (M3b, #4). The MCP server is built and v0.1.1 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). The MCP server is built and v0.2.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 
@@ -11,8 +11,8 @@ Install the server, add it to your agent, then ask for references. In about five
 ## 1. Install
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.1.1/botticelli-0.1.1.tgz
-npm install -g ./botticelli-0.1.1.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
+npm install -g ./botticelli-0.2.0.tgz
 ```
 
 Then register it with your agent. In Claude Code, from your project folder:
