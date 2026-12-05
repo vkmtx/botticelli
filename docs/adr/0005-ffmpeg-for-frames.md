@@ -3,7 +3,7 @@
 Status: accepted (2026-12-04)
 
 ## Context
-`frames` shows the motion of a video Ref (rhythm, transitions, text entrances) as a strip of stills. That needs a video decoder. Pinterest serves H.264 (High profile) in MP4 and fragmented MP4. ADR 0003 rules out native npm modules, and the server must keep working on machines that have nothing but Node.
+`frames` shows the motion of a video Ref (rhythm, transitions, text entrances) as a Sheet of stills. That needs a video decoder. Pinterest serves H.264 (High profile) in MP4 and fragmented MP4. ADR 0003 rules out native npm modules, and the server must keep working on machines that have nothing but Node.
 
 ## Decision
 - The decoder is `ffmpeg`, an external binary found on `PATH` or at `BOTTICELLI_FFMPEG`. It is optional, like Chrome for the Hunter: only `frames` needs it, and without it `frames` says so, how to install it and how to point to it. Every other tool is unaffected.

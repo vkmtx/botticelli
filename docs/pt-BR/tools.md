@@ -32,7 +32,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`look`](#look) | Inspect | Uma Sheet das Refs escolhidas em tamanho maior | Não (só cache) | nada |
 | [`get`](#get) | Inspect | Detalhes completos de um pin | Não (só cache) | Capability `get` |
 | [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
-| [`frames`](#frames) | Inspect | Uma tira de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
+| [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 
@@ -529,7 +529,7 @@ Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a 
 
 ### `frames`
 
-Mostra o movimento de uma Ref de vídeo como uma tira numerada de quadros: ritmo, transições, entrada de texto. Não renumera. **Somente leitura.** Precisa do [ffmpeg](#ffmpeg).
+Mostra o movimento de uma Ref de vídeo como uma Sheet de quadros numerados: ritmo, transições, entrada de texto. Não renumera. **Somente leitura.** Precisa do [ffmpeg](#ffmpeg).
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
@@ -554,9 +554,9 @@ Resultado:
 }
 ```
 
-![Uma tira do frames: oito quadros de um vídeo de tipografia cinética, com o tempo de cada um](../assets/examples/frames.jpg)
+![Uma Sheet do frames: oito quadros de um vídeo de tipografia cinética, com o tempo de cada um](../assets/examples/frames.jpg)
 
-Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` vem da Ref quando a Source sabe, e do ffmpeg quando não sabe.
+Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` é a duração que o ffmpeg mede no arquivo baixado. Uma Source pode arredondar (o Pinterest guarda segundos inteiros), e um quadro depois do fim real volta vazio. A duração da própria Ref só é usada quando o arquivo não pode ser medido.
 
 A Source baixa o arquivo de vídeo (a versão MP4 de arquivo único, nunca uma playlist HLS, no máximo 200 MB) para uma pasta temporária nova. O ffmpeg lê só esse arquivo e não consegue abrir uma URL. A pasta é apagada quando a chamada termina, mesmo quando ela falha.
 
@@ -574,7 +574,7 @@ O botticelli roda o `ffmpeg` que está no seu `PATH`. Para usar outra cópia, de
 | Mensagem | Causa |
 |---|---|
 | `#2 is not a video: it has no video to show frames of` | A Ref é uma imagem. Busque com `filters.media: "video"` para obter vídeos |
-| `pinterest cannot fetch videos, so frames is not available for its refs` | A Source não tem download de vídeo |
+| `<source> cannot fetch videos, so frames is not available for its refs` | A Source não tem download de vídeo |
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | O ffmpeg não está instalado, ou `BOTTICELLI_FFMPEG` aponta para o nada |
 | `ffmpeg failed: …` | O ffmpeg não conseguiu ler o arquivo. A mensagem termina com o motivo dele |
 | `ffmpeg timed out after 30000 ms` | Um quadro levou mais de 30 segundos |

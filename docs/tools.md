@@ -32,7 +32,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`look`](#look) | Inspect | A Sheet of chosen Refs at a bigger size | No (cache only) | none |
 | [`get`](#get) | Inspect | Full details of one pin | No (cache only) | `get` Capability |
 | [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
-| [`frames`](#frames) | Inspect | A strip of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
+| [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
 
@@ -529,7 +529,7 @@ Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the m
 
 ### `frames`
 
-Show the motion of a video Ref as one numbered strip of stills: rhythm, transitions, text entrances. It does not renumber. **Read-only.** Needs [ffmpeg](#ffmpeg).
+Show the motion of a video Ref as one Sheet of numbered stills: rhythm, transitions, text entrances. It does not renumber. **Read-only.** Needs [ffmpeg](#ffmpeg).
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -554,9 +554,9 @@ Result:
 }
 ```
 
-![A frames strip: eight stills of a kinetic typography video, labelled with their times](assets/examples/frames.jpg)
+![A frames Sheet: eight stills of a kinetic typography video, labelled with their times](assets/examples/frames.jpg)
 
-The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` comes from the Ref when the Source knows it, and from ffmpeg otherwise.
+The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a frame past the real end comes back empty. The Ref's own length is used only when the file cannot be measured.
 
 The Source downloads the video file (the single-file MP4 rendition, never an HLS playlist, 200 MB at most) into a fresh temp folder. ffmpeg reads only that file and cannot open a URL. The folder is deleted when the call ends, also when it fails.
 
@@ -574,7 +574,7 @@ botticelli runs `ffmpeg` from your `PATH`. To use another copy, set `BOTTICELLI_
 | Message | Cause |
 |---|---|
 | `#2 is not a video: it has no video to show frames of` | The Ref is an image. Search with `filters.media: "video"` to get videos |
-| `pinterest cannot fetch videos, so frames is not available for its refs` | The Source has no video download |
+| `<source> cannot fetch videos, so frames is not available for its refs` | The Source has no video download |
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing |
 | `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason |
 | `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds |
