@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `search` takes up to 3 queries in one call (for example the brief's language plus English), interleaved, deduplicated and numbered as one result. Pinterest's logged-out search ignores the request language, so a non-English query alone finds less.
 - `BOTTICELLI_LIBRARY` sets the Library folder from the environment and wins over `library` in `botticelli.config.json`, so refs land in one place when the server starts in a worktree or a subfolder.
 
 ## [0.1.1] - 2026-12-04
