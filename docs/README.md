@@ -18,7 +18,7 @@ claude mcp add -s project botticelli -- botticelli
 
 The full steps, Windows included, are in [Install](./install.md). The npm package is not published yet.
 
-> **Status:** the Pinterest adapter, the pipeline, the library and the MCP server (ten tools) work and are tested, and an optional Pinterest [login](./login.md) is built. The hunter and the `health` tool are the next milestone. See the [Roadmap](./roadmap.md).
+> **Status:** the Pinterest adapter, the pipeline, the library and the MCP server (eleven tools) work and are tested, and an optional Pinterest [login](./login.md) is built. The Hunter repairs a broken Pinterest endpoint by itself, and the `health` tool checks every Capability ([Resilience](./resilience.md#hunter-and-health)). Are.na (M6) and the npm package (M7) are next. See the [Roadmap](./roadmap.md).
 
 <p align="center"><img src="assets/examples/sheet.jpg" width="760" alt="A contact sheet: search results as numbered thumbnails in one grid"></p>
 

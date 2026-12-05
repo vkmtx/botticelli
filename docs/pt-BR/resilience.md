@@ -4,11 +4,11 @@
 
 ![TAB. III — Resilientia](../assets/plates/tab-iii-resilientia.jpg)
 
-> **Status:** o Endpoint registry, o failover, a extração por formato e os timeouts estão prontos (M1). O Hunter e a ferramenta `health` estão planejados (M4, #5).
+> **Status:** o Endpoint registry, o failover, a extração por formato e os timeouts estão prontos (M1). O Hunter e a ferramenta `health` estão prontos (M4, #5).
 
 ## Em um minuto
 
-O Pinterest não tem API pública de busca, e os recursos web que ele serve mudam sem aviso. O botticelli se prepara para isso. Cada Capability tem uma lista ordenada de jeitos de chamá-la (Candidates). Quando o primeiro falha, o próximo é tentado, e o que funcionou fica guardado em disco. Os pins são encontrados pelo formato, não por um caminho fixo, então pequenas mudanças no JSON não quebram a leitura. Quando todos os Candidates falham, um Hunter (planejado) vai olhar como o site de verdade faz hoje.
+O Pinterest não tem API pública de busca, e os recursos web que ele serve mudam sem aviso. O botticelli se prepara para isso. Cada Capability tem uma lista ordenada de jeitos de chamá-la (Candidates). Quando o primeiro falha, o próximo é tentado, e o que funcionou fica guardado em disco. Os pins são encontrados pelo formato, não por um caminho fixo, então pequenas mudanças no JSON não quebram a leitura. Quando todos os Candidates falham, o Hunter olha como o site de verdade faz hoje e aprende o jeito novo.
 
 ## Endpoint registry
 
@@ -110,23 +110,45 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 
 Defina `BOTTICELLI_TIMEOUT_MS` com um número positivo. Zero ou algo que não seja número volta ao padrão. Um valor negativo não é recusado hoje.
 
-## Hunter e health (planejado, M4)
+## Hunter e health
 
-> **Status:** planejado (M4, #5). Nada disto existe em `src/` ainda.
+> **Status:** pronto (M4, #5). O Hunter roda sozinho; o `health` é uma ferramenta.
 
-**O Hunter** roda quando todos os Candidates de uma Capability falham.
+**O Hunter** roda quando todos os Candidates de uma Capability falham numa primeira chamada.
 
-1. Ele abre o Chromium sem interface com `playwright-core`, usando um Chrome instalado (`channel: 'chrome'`) ou o cache do Playwright. Ele nunca baixa um navegador na instalação ([ADR 0003](../adr/0003-no-native-deps.md)). O `playwright-core` é uma dependência opcional.
-2. Ele carrega a página equivalente do site de verdade.
-3. Ele captura as respostas `/resource/*/get/` que contêm `pinimg`.
-4. Ele extrai `resource`, `X-Pinterest-PWS-Handler`, `source_url` e `options`, e troca os valores conhecidos (`pin`, `query`, `board_id`) por placeholders.
-5. Ele repete a chamada sem o navegador para validá-la.
-6. Se funcionar, ele promove o Candidate no Endpoint registry.
-7. Timeout: 30 segundos.
+1. Ele abre o Chrome sem interface com `playwright-core`: primeiro um Google Chrome instalado (`channel: 'chrome'`), depois o Chromium do próprio Playwright, do cache dele. Ele nunca baixa um navegador ([ADR 0003](../adr/0003-no-native-deps.md)). O `playwright-core` é uma dependência opcional e só é carregado quando uma caçada roda de fato.
+2. Ele carrega a página equivalente do site de verdade, montada a partir do Candidate padrão embutido (nunca de um aprendido), só em `https://www.pinterest.com`. Ele rola a página até três vezes.
+3. Ele captura as respostas `/resource/<Nome>Resource/get/` com status 2xx cujo corpo contém `pinimg`, em qualquer host `https` do Pinterest (logado, o www redireciona para um host regional como `br.pinterest.com`). Ele para de rolar quando já tem um Candidate aceito que parece o feed principal da capacidade (`…SearchResource` para a busca, não `SearchTabResource`).
+4. De cada requisição ele tira o `resource`, o cabeçalho `X-Pinterest-PWS-Handler`, o `source_url` e as `options`: da query de um GET, ou do corpo de formulário de um POST (`application/x-www-form-urlencoded`, no máximo 64 KB; qualquer outro corpo é recusado). A repetição é sempre um GET em `https://www.pinterest.com`, seja qual for o host ou o método que o site usou. Ele descarta as chaves de cada requisição (`bookmarks`, `request_identifier`, `client_tracking_params`) e troca os valores da própria chamada (`query`, `pin`, `board_id`, `board_path`, `username`, um recorte) por placeholders.
+5. Ele ordena o que achou, os nomes mais prováveis primeiro (`Search` para a busca, `Related` para os relacionados…), no máximo cinco, e repete cada um sem o navegador. A repetição precisa responder de verdade: refs para uma busca ou um feed, o mesmo id de pin para o `get`, um board com id para um board.
+6. O primeiro que responde é promovido: vai para a frente do Endpoint registry e é gravado no arquivo aprendido. O log no stderr diz `[botticelli] Hunter: search now uses <Resource>`.
+7. Timeout: 30 segundos, do lançamento até a última repetição. O navegador sempre é fechado.
 
-**Health** confere cada Capability de cada Source. Uma falha dispara o Hunter. A ferramenta `health` devolve o que foi conferido e o que foi recuperado. O Health roda localmente. Uma checagem diária no GitHub Actions é uma automação e fica fora do escopo, a menos que o dono peça.
+Quando a caçada falha, o erro da ferramenta mantém as falhas originais e acrescenta `; Hunter: <motivo>`.
 
-O teste de aceitação planejado para o M4: apontar o Endpoint registry para um endpoint morto, rodar `health` e ver o `search` responder de novo sem nenhum passo manual.
+O que o Hunter se recusa a guardar, porque uma requisição capturada é dado de terceiros:
+
+| Recusado | Por quê |
+|---|---|
+| Uma requisição que não é https num host do Pinterest (www ou um host regional como `br.pinterest.com`), ou fora de `/resource/<Nome>Resource/get/` | Só os recursos do próprio site viram Candidates |
+| Um nome de recurso que não é só letras terminando em `Resource` | Nada de truques de caminho na URL que ele monta |
+| Um handler que não tem de 1 a 200 caracteres imprimíveis | Ele vai num cabeçalho |
+| Um `source_url` que não é um caminho do mesmo site (`//…`, `https://…`, uma barra invertida, mais de 2000 caracteres) | A repetição fica no Pinterest |
+| `options` que não são um objeto, ou passam de 16 KB | Mantém o arquivo aprendido pequeno e são |
+| Nenhum placeholder para a identidade da chamada (`{query}` na busca, `{pin}` em related, `get` e busca visual, `{board_id}` ou `{board_path}` num board) | Uma busca capturada por "poster" responderia "poster" para sempre |
+
+Limites:
+
+- Uma vez por Capability por processo. Todos os chamadores dividem essa caçada; uma caçada que falhou não se repete até o servidor reiniciar.
+- Nenhuma caçada num erro de rede, numa entrada recusada, numa Capability sem suporte, ou numa chamada com `cursor` (essa chamada tem que ficar no endpoint que emitiu o cursor).
+- `BOTTICELLI_HUNTER=off` o desliga, no caminho automático e no `health` ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
+- Com login, o navegador recebe os cookies do login, só para `.pinterest.com`. Nenhum valor de cookie aparece num motivo, num log ou no resultado de uma ferramenta ([ADR 0004](../adr/0004-optional-login.md)).
+- O navegador passa pelo mesmo proxy de toda outra requisição (`BOTTICELLI_PROXY`, depois as variáveis padrão). Um `usuário:senha` na URL do proxy vai para o navegador separado do servidor e nunca aparece num motivo ou num log.
+- Sem navegador: o motivo diz `no browser for the Hunter (…): install Google Chrome or run npx playwright install chromium`.
+
+**Health** confere cada Capability de cada Source com uma pequena requisição de verdade cada. No Pinterest, nesta ordem: `search` (`poster`, 5 resultados), `get` e `related` no primeiro pin achado, `collection` num board público conhecido, e `visual_search`, que é pulado sem login. Quando todos os endpoints de uma checagem falham, o Hunter roda dentro dessa chamada, como faria em qualquer chamada. Uma checagem que responde sem refs (search, related, busca visual) aciona o Hunter ela mesma e roda mais uma vez quando a caçada deu certo. O `collection` sem refs é relatado, não caçado. A [ferramenta `health`](./tools.md#health) devolve o relatório: o que foi conferido, qual endpoint respondeu, o que foi caçado e o que foi recuperado. O Health roda localmente, só quando você o chama. Uma checagem diária no GitHub Actions é uma automação e fica fora do escopo, a menos que o dono peça.
+
+O teste de aceitação do M4 (`test/live/hunter.test.ts`): apontar o Endpoint registry para um recurso de busca morto, rodar `health` e ver o `search` responder de novo sem nenhum passo manual. O recurso novo fica no arquivo aprendido, e uma Source nova com o Hunter desligado busca com ele.
 
 ## Solução de problemas / FAQ
 

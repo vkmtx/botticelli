@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Optional Pinterest login: set `BOTTICELLI_PINTEREST_COOKIE_FILE` to a cookie file you made yourself ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md)). Logged in, `search` results carry real pin ids, so `get` works on them and `related` chains from search. Logged out stays the default and keeps working.
 - `visual_search` tool: Refs that look like a pin, or like a region of it (`crop`, as fractions of the image). It needs the login.
+- The Hunter: when every known endpoint of a Pinterest call fails, botticelli opens the real site in a headless Chrome (an installed Google Chrome, or Playwright's Chromium; it never downloads one), sniffs the resource the site uses now, replays it without the browser and, when it answers, saves it to the learned endpoints file. Once per Capability per process; not on network errors or with a cursor. `BOTTICELLI_HUNTER=off` turns it off. A sniffed request off `www.pinterest.com`, oddly shaped, or without the caller's query, pin or board is refused. With a login, the browser gets the cookies for `.pinterest.com` only ([Resilience](https://github.com/vkmtx/botticelli/blob/main/docs/resilience.md#hunter-and-health)).
+- `health` tool: one small real request per Capability of every Source, with what answered, what was hunted and what was recovered. `Source.health` is the optional method behind it. The server now has eleven tools.
 
 ### Changed
 

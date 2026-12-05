@@ -5,9 +5,12 @@
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
   Capabilities,
+  Capability,
+  CapabilityHealth,
   CollectionPage,
   FetchedImage,
   FetchedVideo,
+  HealthReport,
   ImageSize,
   Page,
   PageOptions,
@@ -71,6 +74,12 @@ const LOGIN_REFUSED = 'the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE w
 const LOGIN_NEEDED =
   'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
 const FULL_IMAGE = { x: 0, y: 0, w: 1, h: 1 };
+/** What `health()` asks for: a plain search, then a known pin and a known public board. */
+const HEALTH_QUERY = 'poster';
+const HEALTH_PIN = '1128714725389331478';
+const HEALTH_BOARD = 'awsmd_com/app-design';
+const HEALTH_LIMIT = 5;
+const NEEDS_LOGIN = 'needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
@@ -453,6 +462,62 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     return running;
   }
 
+  // ---- health ----
+
+  /** The registry capabilities a health check exercises; the last one names the endpoint that answered. */
+  interface Probe {
+    capability: Capability;
+    /** Registry capability whose endpoint is reported. */
+    endpoint: string;
+    /** How many refs the request gave back. */
+    run: () => Promise<number>;
+    /** When it answers with no refs: the registry capability to hunt, and its variables. */
+    hunt?: { capability: string; vars: Vars };
+  }
+
+  const messageOf = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'Unexpected error');
+
+  /** One check: never throws. A hunt that began meanwhile (here or inside `call`) is reported. */
+  async function check(p: Probe): Promise<CapabilityHealth> {
+    const started = Date.now();
+    const before = new Set(hunts.keys());
+    const out: CapabilityHealth = { capability: p.capability, ok: false, ms: 0 };
+    let error: string | undefined;
+    try {
+      try {
+        let refs = await p.run();
+        if (refs === 0) {
+          error = 'answered with no refs';
+          const found = p.hunt ? huntOnce(p.hunt.capability, p.hunt.vars) : undefined;
+          if (found && (await found).ok) {
+            refs = await p.run();
+            if (refs > 0) error = undefined;
+          }
+        }
+      } catch (err) {
+        error = messageOf(err);
+      }
+      for (const [key, running] of hunts) {
+        if (before.has(key)) continue;
+        out.hunted = true;
+        const result = await running;
+        if (result.ok) out.recovered = { resource: result.candidate.resource };
+      }
+      if (error === undefined) {
+        out.ok = true;
+        const endpoint = registry.candidates(p.endpoint)[0]?.resource;
+        if (endpoint) out.endpoint = endpoint;
+      } else {
+        out.error = error;
+      }
+    } catch (err) {
+      out.ok = false;
+      out.error = messageOf(err);
+    }
+    out.ms = Date.now() - started;
+    return out;
+  }
+
   // ---- paging ----
 
   interface Walk {
@@ -710,6 +775,53 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         collection: name ? { name, url: info.url } : { url: info.url },
       });
       return { ...page, collection: info };
+    },
+
+    async health(): Promise<HealthReport> {
+      const checks: CapabilityHealth[] = [];
+      let pin = HEALTH_PIN;
+      checks.push(
+        await check({
+          capability: 'search',
+          endpoint: 'search',
+          run: async () => {
+            const page = await source.search(HEALTH_QUERY, { limit: HEALTH_LIMIT });
+            const id = page.refs[0]?.id;
+            if (id && /^\d+$/.test(id)) pin = id;
+            return page.refs.length;
+          },
+          hunt: { capability: 'search', vars: { query: HEALTH_QUERY, query_uri: encodeURIComponent(HEALTH_QUERY) } },
+        })
+      );
+      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin)) ? 1 : 0) }));
+      checks.push(
+        await check({
+          capability: 'related',
+          endpoint: 'related',
+          run: async () => (await source.related!(pin, { limit: HEALTH_LIMIT })).refs.length,
+          hunt: { capability: 'related', vars: { pin } },
+        })
+      );
+      checks.push(
+        await check({
+          capability: 'collection',
+          endpoint: 'board',
+          run: async () => (await source.collection!(HEALTH_BOARD, { limit: HEALTH_LIMIT })).refs.length,
+        })
+      );
+      if (source.capabilities().visualSearch) {
+        checks.push(
+          await check({
+            capability: 'visualSearch',
+            endpoint: 'visual_search',
+            run: async () => (await source.visualSearch!(pin, { limit: HEALTH_LIMIT })).refs.length,
+            hunt: { capability: 'visual_search', vars: { pin, ...FULL_IMAGE } },
+          })
+        );
+      } else {
+        checks.push({ capability: 'visualSearch', ok: false, skipped: NEEDS_LOGIN, ms: 0 });
+      }
+      return { source: SOURCE, checks };
     },
 
     async fetchImage(url, size): Promise<FetchedImage> {

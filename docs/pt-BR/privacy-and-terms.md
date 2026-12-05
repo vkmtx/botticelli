@@ -2,7 +2,7 @@
 
 # Privacidade e termos
 
-> **Status:** descreve o código pronto (M0 a M3b, incluindo o servidor MCP) e as decisões do [ADR 0002](../adr/0002-scraping-and-terms.md). O login está pronto (M5). Are.na e o Hunter estão planejados, então o que eles enviariam está marcado como planejado.
+> **Status:** descreve o código pronto (M0 a M5, incluindo o servidor MCP, o login e o Hunter) e as decisões do [ADR 0002](../adr/0002-scraping-and-terms.md). O Are.na está planejado.
 
 ## Em um minuto
 
@@ -38,9 +38,10 @@ Sem vínculo: o botticelli é um projeto open source independente. Não tem a ma
 | `www.pinterest.com` | O texto da busca, pin ids, caminhos de board e um pequeno objeto JSON `options`, como parâmetros de query. Headers: um `User-Agent` de navegador desktop, `Accept-Language` (`en-US` por padrão), `X-Pinterest-Source-Url` (o caminho de página que a chamada representa, como os scripts do próprio site enviam) e os cookies de sessão e o token CSRF que o próprio Pinterest emitiu durante a execução | Chamadas de recurso |
 | `pin.it` e hosts do Pinterest | Um GET sem corpo, só quando você passa um link curto | Resolver o link até um pin |
 | `*.pinimg.com` (HTTPS) | Um GET com `Referer: https://www.pinterest.com/` | Baixar imagens e vídeos |
-| O seu proxy, se você definir um | Tudo o que está acima | A política da sua rede |
+| `www.pinterest.com` num Chrome sem interface | Só quando o [Hunter](./resilience.md#hunter-e-health) roda (todos os endpoints falharam, ou o `health` achou um quebrado; no máximo uma vez por Capability por processo). Ele abre uma página montada a partir da sua busca, pin ou board, como um visitante faria, e a página carrega o que ela normalmente carrega. Com login, os cookies do login vão junto, só para `.pinterest.com`. `BOTTICELLI_HUNTER=off` o impede | Achar o recurso que o site usa agora |
+| O seu proxy, se você definir um | Tudo o que está acima, o navegador do Hunter incluído | A política da sua rede |
 
-Nada além disso. O servidor MCP só busca no Pinterest e na CDN de imagens dele. Uma busca com o seu texto vai para o Pinterest. Ela não vai para nenhum outro serviço.
+Nada além disso. O servidor MCP só busca no Pinterest e na CDN de imagens dele. A página do Hunter pode carregar mais que isso, como o site de verdade faz em qualquer navegador. Uma busca com o seu texto vai para o Pinterest. Ela não vai para nenhum outro serviço.
 
 Uma requisição não é feita pelo botticelli. Uma página de [Moodboard](./library-and-moodboards.md#moodboards) pede ao Google Fonts duas fontes (Cinzel e EB Garamond). Quem faz essa requisição é o seu navegador, quando você abre a página. O servidor não faz, e a página usa Georgia se a requisição for bloqueada.
 

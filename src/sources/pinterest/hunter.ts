@@ -4,9 +4,22 @@
 // with `{placeholders}`), or refuses it. A sniffed request is third-party input that gets persisted
 // and replayed on every later call, so anything off the Pinterest origin, oddly shaped, or without
 // the placeholder that carries the caller's identity (query, pin, board) is refused.
+import path from 'node:path';
+import { isPinterestHost } from './cookie-file.js';
 import type { Candidate } from './registry.js';
+import { proxyFromEnv } from './transport.js';
 
+/** The only page the Hunter opens, and where every replay goes (pinterest.ts builds it from its own ORIGIN). */
 export const HUNT_ORIGIN = 'https://www.pinterest.com';
+
+/**
+ * A sniffed request may come from any Pinterest host: logged in, www redirects to the account's
+ * regional host (br.pinterest.com…). https, default port, no userinfo, host by isPinterestHost.
+ * Only the path and query of such a request are kept; the host is never persisted or replayed.
+ */
+function isSniffableOrigin(url: URL): boolean {
+  return url.protocol === 'https:' && url.port === '' && url.username === '' && url.password === '' && isPinterestHost(url.hostname);
+}
 
 /** The call's variables, as `fill` in pinterest.ts uses them. */
 export type HuntVars = Record<string, string | number>;
@@ -16,6 +29,9 @@ const RESOURCE_NAME = /^[A-Za-z]+Resource$/;
 const HANDLER = /^[\x20-\x7e]{1,200}$/;
 const MAX_SOURCE_URL = 2000;
 const MAX_OPTIONS = 16384;
+/** A POST body is read only up to this size; a bigger one is refused unparsed. */
+const MAX_BODY = 65536;
+const FORM_TYPE = /^application\/x-www-form-urlencoded\s*(;|$)/i;
 
 /** Option keys that hold per-request state (paging, tracking), never part of a template. */
 const VOLATILE = ['bookmarks', 'request_identifier', 'client_tracking_params'];
@@ -45,20 +61,54 @@ export const CAPABILITY_HINT: Record<string, string> = {
   visual_search: 'VisualSearch',
 };
 
+/**
+ * When an accepted Candidate's resource name matches this, the Hunter stops scrolling: the page has
+ * shown the capability's main feed. Stricter than CAPABILITY_HINT, which only ranks
+ * (SearchTabResource holds "Search" but is the tab bar, not the results).
+ */
+const STOP_HINT: Record<string, RegExp> = {
+  search: /^[A-Za-z]*SearchResource$/,
+  related: /^Related[A-Za-z]*Resource$/,
+  pin: /^PinResource$/,
+  board: /^[A-Za-z]*BoardFeedResource$/,
+  board_info: /^BoardResource$/,
+  visual_search: /^VisualSearch[A-Za-z]*Resource$/,
+};
+
 const MAX_RANKED = 5;
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
+/** How the request was sent: a GET carries source_url and data in its query, a POST in its form body. */
+export interface SniffedBody {
+  method?: string;
+  postData?: string | null;
+}
+
+/** The parameters a resource request carries: the query of a GET, the form body of a POST. A string refuses. */
+function requestParams(url: URL, headers: Record<string, string>, body: SniffedBody | undefined): URLSearchParams | string {
+  const method = (body?.method ?? 'GET').toUpperCase();
+  if (method === 'GET') return url.searchParams;
+  if (method !== 'POST') return `method ${method.slice(0, 20)} is not GET or POST`;
+  const type = headers['content-type'];
+  if (typeof type !== 'string' || !FORM_TYPE.test(type)) return 'POST body is not application/x-www-form-urlencoded';
+  const data = body?.postData;
+  if (typeof data !== 'string') return 'POST with no body';
+  if (data.length > MAX_BODY || Buffer.byteLength(data, 'utf8') > MAX_BODY) return 'POST body over 64 KB';
+  return new URLSearchParams(data);
+}
+
 /**
  * Turn one request the site sent into a templated Candidate. A string is the refusal reason.
- * Never throws.
+ * `body` says how it was sent (GET when absent). Never throws.
  */
 export function candidateFromRequest(
   capability: string,
   requestUrl: string,
   headers: Record<string, string>,
   vars: HuntVars,
+  body?: SniffedBody,
 ): Candidate | string {
   try {
     let url: URL;
@@ -67,13 +117,15 @@ export function candidateFromRequest(
     } catch {
       return 'not a URL';
     }
-    if (url.origin !== HUNT_ORIGIN) return `off origin: ${url.origin}`;
+    if (!isSniffableOrigin(url)) return `off origin: ${url.origin}`;
     const resource = RESOURCE_PATH.exec(url.pathname)?.[1];
     if (!resource) return 'not a /resource/<Name>Resource/get/ request';
 
-    const sourceUrl = url.searchParams.get('source_url');
+    const params = requestParams(url, headers, body);
+    if (typeof params === 'string') return params;
+    const sourceUrl = params.get('source_url');
     if (sourceUrl === null) return 'no source_url';
-    const data = url.searchParams.get('data');
+    const data = params.get('data');
     if (data === null) return 'no data';
     let parsed: unknown;
     try {
@@ -173,11 +225,12 @@ export function rankCandidates(capability: string, list: Candidate[]): Candidate
 // The browser run. The browser is a seam: the subset of playwright's API the Hunter uses, so unit
 // tests inject a fake and `playwright-core` loads lazily, only when a hunt really runs (ADR 0003).
 
-/** A response the page received (playwright `Response` subset). */
+/** A response the page received (playwright `Response` subset; playwright always has the optional methods). */
 export interface HuntResponse {
   url(): string;
+  status?(): number;
   text(): Promise<string>;
-  request(): { url(): string; headers(): Record<string, string> };
+  request(): { url(): string; headers(): Record<string, string>; method?(): string; postData?(): string | null };
 }
 
 /** A browser tab (playwright `Page` subset). */
@@ -211,24 +264,173 @@ export interface HuntBrowser {
 
 export type LaunchBrowser = () => Promise<HuntBrowser>;
 
-interface Chromium {
-  launch(options: { channel?: string; headless: boolean }): Promise<HuntBrowser>;
+/** playwright's launch `proxy`: Chromium takes no userinfo in the server URL, so credentials ride apart. */
+export interface HuntProxy {
+  server: string;
+  username?: string;
+  password?: string;
 }
 
-/** Headless installed Google Chrome first, then playwright's own Chromium; never downloads one. */
+export interface LaunchOptions {
+  channel?: string;
+  executablePath?: string;
+  headless: boolean;
+  proxy?: HuntProxy;
+}
+
+const decode = (s: string): string => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+
+/** The proxy URL as playwright wants it; a value that is not a URL goes as the server unchanged. */
+export function huntProxy(proxy: string): HuntProxy {
+  let u: URL;
+  try {
+    u = new URL(proxy);
+  } catch {
+    return { server: proxy };
+  }
+  const out: HuntProxy = { server: `${u.protocol}//${u.host}` };
+  if (u.username) out.username = decode(u.username);
+  if (u.password) out.password = decode(u.password);
+  return out;
+}
+
+interface Chromium {
+  launch(options: LaunchOptions): Promise<HuntBrowser>;
+}
+
+/** What the cache scan reads; injected so it stays pure under test. */
+export interface CacheScan {
+  fs: { readdirSync(dir: string): string[]; existsSync(file: string): boolean };
+  env: Record<string, string | undefined>;
+  platform: NodeJS.Platform;
+  home: string;
+}
+
+const pathFor = (platform: NodeJS.Platform) => (platform === 'win32' ? path.win32 : path.posix);
+
+/** Where Playwright keeps its browsers (PLAYWRIGHT_BROWSERS_PATH wins); undefined when there is none to scan. */
+export function playwrightCacheDir(d: Pick<CacheScan, 'env' | 'platform' | 'home'>): string | undefined {
+  const p = pathFor(d.platform);
+  const custom = d.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (custom === '0') return undefined; // browsers live inside playwright-core: its default launch covers them
+  if (custom) return custom;
+  if (d.platform === 'darwin') return p.join(d.home, 'Library', 'Caches', 'ms-playwright');
+  if (d.platform === 'win32') return d.env.LOCALAPPDATA ? p.join(d.env.LOCALAPPDATA, 'ms-playwright') : undefined;
+  return p.join(d.env.XDG_CACHE_HOME || p.join(d.home, '.cache'), 'ms-playwright');
+}
+
+const CACHE_BUILD = /^(chromium|chromium_headless_shell)-(\d+)$/;
+
+/** Executable paths inside one build dir, per platform and kind, newest layouts first. */
+function buildExecutables(kind: string, platform: NodeJS.Platform): string[][] {
+  const shell = kind === 'chromium_headless_shell';
+  if (platform === 'darwin') {
+    if (shell) {
+      return [
+        ['chrome-headless-shell-mac-arm64', 'chrome-headless-shell'],
+        ['chrome-headless-shell-mac-x64', 'chrome-headless-shell'],
+        ['chrome-mac', 'headless_shell'],
+        ['chrome-mac-arm64', 'headless_shell'],
+      ];
+    }
+    const out: string[][] = [];
+    for (const dir of ['chrome-mac-arm64', 'chrome-mac-x64', 'chrome-mac']) {
+      out.push([dir, 'Google Chrome for Testing.app', 'Contents', 'MacOS', 'Google Chrome for Testing']);
+      out.push([dir, 'Chromium.app', 'Contents', 'MacOS', 'Chromium']);
+    }
+    return out;
+  }
+  if (platform === 'win32') {
+    return shell
+      ? [
+          ['chrome-headless-shell-win64', 'chrome-headless-shell.exe'],
+          ['chrome-win', 'headless_shell.exe'],
+        ]
+      : [
+          ['chrome-win64', 'chrome.exe'],
+          ['chrome-win', 'chrome.exe'],
+        ];
+  }
+  return shell
+    ? [
+        ['chrome-headless-shell-linux64', 'chrome-headless-shell'],
+        ['chrome-headless-shell-linux-arm64', 'chrome-headless-shell'],
+        ['chrome-linux', 'headless_shell'],
+      ]
+    : [
+        ['chrome-linux64', 'chrome'],
+        ['chrome-linux', 'chrome'],
+      ];
+}
+
+/**
+ * The newest Chromium (or headless shell) already in the Playwright cache whose executable exists,
+ * whatever build playwright-core pins. Full Chromium wins a tie. Never throws.
+ */
+export function cachedChromium(d: CacheScan): string | undefined {
+  try {
+    const root = playwrightCacheDir(d);
+    if (!root) return undefined;
+    const p = pathFor(d.platform);
+    let names: string[];
+    try {
+      names = d.fs.readdirSync(root);
+    } catch {
+      return undefined;
+    }
+    const builds = names
+      .map((name) => ({ name, m: CACHE_BUILD.exec(name) }))
+      .filter((b): b is { name: string; m: RegExpExecArray } => b.m !== null)
+      .map((b) => ({ name: b.name, kind: b.m[1]!, n: Number(b.m[2]) }))
+      .sort((a, b) => b.n - a.n || (a.kind === 'chromium' ? -1 : 1));
+    for (const b of builds) {
+      for (const parts of buildExecutables(b.kind, d.platform)) {
+        const file = p.join(root, b.name, ...parts);
+        if (d.fs.existsSync(file)) return file;
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * BOTTICELLI_CHROME, installed Google Chrome, playwright's pinned Chromium, then the newest cached build.
+ * Each goes through the proxy when the environment sets one (proxyFromEnv, as every other request).
+ */
+export function browserLaunchOrder(env: Record<string, string | undefined>, cached: string | undefined): LaunchOptions[] {
+  const order: LaunchOptions[] = [];
+  const explicit = env.BOTTICELLI_CHROME;
+  if (explicit) order.push({ executablePath: explicit, headless: true });
+  order.push({ channel: 'chrome', headless: true }, { headless: true });
+  if (cached) order.push({ executablePath: cached, headless: true });
+  const proxy = proxyFromEnv(env as NodeJS.ProcessEnv);
+  return proxy ? order.map((o) => ({ ...o, proxy: huntProxy(proxy) })) : order;
+}
+
+/** Tries browserLaunchOrder in turn; never downloads a browser. Throws the first failure when all fail. */
 export const defaultLaunchBrowser: LaunchBrowser = async () => {
   const mod = (await import('playwright-core')) as unknown as { chromium?: Chromium; default?: { chromium?: Chromium } };
   const chromium = mod.chromium ?? mod.default?.chromium;
   if (!chromium) throw new Error('playwright-core has no chromium');
-  let last: unknown;
-  for (const options of [{ channel: 'chrome', headless: true }, { headless: true }]) {
+  const [fs, os] = await Promise.all([import('node:fs'), import('node:os')]);
+  const cached = cachedChromium({ fs, env: process.env, platform: process.platform, home: os.homedir() });
+  let first: unknown;
+  for (const options of browserLaunchOrder(process.env, cached)) {
     try {
       return await chromium.launch(options);
     } catch (err) {
-      last = err;
+      first ??= err;
     }
   }
-  throw last;
+  throw first;
 };
 
 export type HuntResult = { ok: true; candidate: Candidate; ms: number } | { ok: false; reason: string; ms: number };
@@ -256,11 +458,25 @@ const SCROLL_PX = 3000;
 const SCROLL_WAIT = 1500;
 const REDACTED = '[redacted]';
 
-/** Every cookie value in `text` becomes `[redacted]` (ADR 0004). Longest first, so no value leaks in part. */
+/**
+ * Every cookie value and the proxy's credentials in `text` become `[redacted]` (ADR 0004), as does
+ * any userinfo in a URL. Longest first, so no value leaks in part.
+ */
 function redact(text: string, cookies?: Map<string, string>): string {
-  if (!cookies) return text;
-  const values = [...cookies.values()].filter((v) => typeof v === 'string' && v.length > 0).sort((a, b) => b.length - a.length);
-  let out = text;
+  const secrets = cookies ? [...cookies.values()] : [];
+  const proxy = proxyFromEnv();
+  if (proxy) {
+    try {
+      const u = new URL(proxy);
+      secrets.push(u.password, decode(u.password));
+      // A very short user name would mangle the message; URLs with it are caught by the userinfo pass.
+      if (u.username.length >= 4) secrets.push(u.username, decode(u.username));
+    } catch {
+      // not a URL: nothing to pick apart; the userinfo pass below still applies
+    }
+  }
+  const values = secrets.filter((v) => typeof v === 'string' && v.length > 0).sort((a, b) => b.length - a.length);
+  let out = text.replace(/(\/\/)[^\s/@]+@/g, `$1${REDACTED}@`);
   for (const v of values) out = out.split(v).join(REDACTED);
   return out;
 }
@@ -271,7 +487,7 @@ const firstLine = (s: string): string => s.split('\n', 1)[0]!.trim();
 function isResourceResponse(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.origin === HUNT_ORIGIN && RESOURCE_PATH.test(u.pathname);
+    return isSniffableOrigin(u) && RESOURCE_PATH.test(u.pathname);
   } catch {
     return false;
   }
@@ -312,7 +528,7 @@ export async function hunt(o: HuntOptions): Promise<HuntResult> {
         browser = launched;
       } catch (err) {
         return fail(
-          `no browser for the Hunter (${firstLine(messageOf(err))}): install Google Chrome or run npx playwright install chromium`,
+          `no browser for the Hunter (${firstLine(messageOf(err))}): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`,
         );
       }
 
@@ -331,10 +547,14 @@ export async function hunt(o: HuntOptions): Promise<HuntResult> {
           (async () => {
             try {
               if (finished || !isResourceResponse(response.url())) return;
+              // Only a success counts: a 429 page can still mention pinimg.
+              const status = response.status?.();
+              if (status !== undefined && !(status >= 200 && status <= 299)) return;
               const body = await response.text();
               if (!body.includes('pinimg')) return;
               const request = response.request();
-              const c = candidateFromRequest(o.capability, request.url(), request.headers(), o.vars);
+              const sent = { method: request.method?.() ?? 'GET', postData: request.postData?.() ?? null };
+              const c = candidateFromRequest(o.capability, request.url(), request.headers(), o.vars, sent);
               if (typeof c !== 'string') found.push(c);
             } catch {
               // An unreadable response (navigated away, body gone) is just not a Candidate.
@@ -345,8 +565,9 @@ export async function hunt(o: HuntOptions): Promise<HuntResult> {
       const settle = async () => {
         while (pending.length > 0) await Promise.all(pending.splice(0));
       };
-      const hint = CAPABILITY_HINT[o.capability];
-      const hinted = () => !!hint && found.some((c) => c.resource.includes(hint));
+      // `found` holds only accepted Candidates (candidateFromRequest runs candidateProblem).
+      const stop = STOP_HINT[o.capability];
+      const hinted = () => !!stop && found.some((c) => stop.test(c.resource));
 
       await page.goto(o.pageUrl, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
       await settle();
