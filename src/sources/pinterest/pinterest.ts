@@ -19,7 +19,8 @@ import { cropProblem } from '../../core/types.js';
 import type { Source } from '../types.js';
 import { isPinterestHost, loadCookieFile } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
-import { createRegistry, defaultRegistryFile, type Candidate } from './registry.js';
+import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
+import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession } from './session.js';
 import { createHttp, defaultTransport, sleep } from './transport.js';
 
@@ -35,6 +36,14 @@ export interface PinterestOptions {
    * Defaults to BOTTICELLI_PINTEREST_COOKIE_FILE; empty means no login. Read on the first call.
    */
   cookieFile?: string;
+  /** The bundled Candidates. Defaults to endpoints.default.json; tests point a capability at a dead resource. */
+  endpoints?: EndpointTable;
+  /**
+   * Starts the Hunter's browser. Defaults to playwright-core's Chrome or Chromium, but only with the
+   * default transport: with an injected transport and no launcher there is no Hunter, so a test never
+   * opens a real browser on the live site.
+   */
+  launchBrowser?: LaunchBrowser;
 }
 
 export interface PinterestSource extends Source {
@@ -246,8 +255,11 @@ function fill<T>(value: T, vars: Vars): T {
 
 export function createPinterestSource(opts: PinterestOptions = {}): PinterestSource {
   const http = createHttp(opts.transport ?? defaultTransport());
-  const registry = createRegistry({ file: opts.registryFile ?? defaultRegistryFile() });
+  const registry = createRegistry({ defaults: opts.endpoints ?? DEFAULT_ENDPOINTS, file: opts.registryFile ?? defaultRegistryFile() });
+  const launchBrowser = opts.launchBrowser ?? (opts.transport ? undefined : defaultLaunchBrowser);
   let session = createSession();
+  /** The login cookies as read from the file: the Hunter's browser gets them while the login holds. */
+  let login: Map<string, string> | undefined;
   const locale = opts.locale ?? 'en-US';
 
   // ---- the login ----
@@ -265,7 +277,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     (loading ??= (async () => {
       if (!cookiePath) return;
       try {
-        session = createSession(await loadCookieFile(cookiePath));
+        login = await loadCookieFile(cookiePath);
+        session = createSession(login);
       } catch (err) {
         loading = undefined; // not remembered: the next call reads the file again
         throw err;
@@ -371,7 +384,73 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
     }
     const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
-    throw new SourceError(SOURCE, `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`, status);
+    const msg = `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`;
+    const failed = new SourceError(SOURCE, msg, status);
+    if (solo || bookmark) throw failed;
+
+    const found = huntOnce(capability, vars);
+    if (!found) throw failed;
+    const result = await found;
+    if (!result.ok) throw new SourceError(SOURCE, `${msg}; Hunter: ${result.reason}`, status);
+    const candidate = result.candidate;
+    try {
+      const reply = await attempt(capability, candidate, vars, bookmark);
+      check?.(reply);
+      return { candidate, reply };
+    } catch (err) {
+      if (!(err instanceof SourceError)) throw err;
+      throw new SourceError(SOURCE, `${msg}; Hunter's ${candidate.resource}: ${err.message}`, err.status ?? status);
+    }
+  }
+
+  // ---- the Hunter ----
+
+  /** Does a reply really answer this call? A Candidate is promoted only on a yes. */
+  function accepts(capability: string, body: unknown, vars: Vars): boolean {
+    if (capability === 'pin') return extractRefs(body, { byId: true }).refs[0]?.id === String(vars.pin);
+    if (capability === 'board_info') {
+      const data = isObj(body) && isObj(body.resource_response) ? body.resource_response.data : undefined;
+      return isObj(data) && (typeof data.id === 'string' || typeof data.id === 'number');
+    }
+    return extractRefs(body).refs.length > 0;
+  }
+
+  /** One hunt per capability per process, shared by every caller; a failed hunt is not retried. */
+  const hunts = new Map<string, Promise<HuntResult>>();
+
+  /** Undefined when the Hunter is off, already ran for this capability, has no browser, or no bundled page to open. */
+  function huntOnce(capability: string, vars: Vars): Promise<HuntResult> | undefined {
+    if (process.env.BOTTICELLI_HUNTER === 'off' || hunts.has(capability) || !launchBrowser) return undefined;
+    // The page is always the bundled one (never a learned Candidate), so a sniffed value never picks what the browser opens.
+    const bundled = DEFAULT_ENDPOINTS[capability]?.[0];
+    if (!bundled) return undefined;
+    const replay = async (c: Candidate): Promise<boolean> => {
+      try {
+        const reply = await attempt(capability, c, vars, undefined);
+        return accepts(capability, reply.body, vars);
+      } catch {
+        return false;
+      }
+    };
+    const running = hunt({
+      capability,
+      pageUrl: ORIGIN + fill(bundled.sourceUrl, vars),
+      vars,
+      userAgent: USER_AGENT,
+      launchBrowser,
+      cookies: session.loggedIn() ? login : undefined,
+      replay,
+    }).then((result) => {
+      if (result.ok) {
+        registry.promote(capability, result.candidate);
+        process.stderr.write(`[botticelli] Hunter: ${capability} now uses ${result.candidate.resource}\n`);
+      } else {
+        process.stderr.write(`[botticelli] Hunter: ${capability}: ${result.reason}\n`);
+      }
+      return result;
+    });
+    hunts.set(capability, running);
+    return running;
   }
 
   // ---- paging ----
