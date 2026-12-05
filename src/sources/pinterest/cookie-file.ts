@@ -1,5 +1,5 @@
 // The cookie file of the optional login (ADR 0004). The user makes it outside any chat; it is
-// read once, refused unless only the owner can read it, and its contents never leave this
+// read on the first call (again after a refusal), refused unless only the owner can read it, and its contents never leave this
 // module: every message below names the variable and the path, never a cookie.
 import { open } from 'node:fs/promises';
 import { RefusedError } from '../../core/errors.js';
