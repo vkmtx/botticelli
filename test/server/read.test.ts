@@ -147,6 +147,40 @@ describe('search → look → get → palette', () => {
     expect(two.next).toBeUndefined();
   });
 
+  it('search takes several queries and numbers their refs together, interleaved', async () => {
+    const source = fakeSource([], {
+      byQuery: {
+        'tipografia cinética': [makeRef('pt1'), makeRef('pt2')],
+        'kinetic typography': [makeRef('en1'), makeRef('en2')],
+      },
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['tipografia cinética', 'kinetic typography'] }));
+    expect(res.refs.map((r: { handle: string; key: string }) => `${r.handle} ${r.key}`)).toEqual([
+      '#1 pt1',
+      '#2 en1',
+      '#3 pt2',
+      '#4 en2',
+    ]);
+    expect(source.calls.search.map((c) => c.query)).toEqual(['tipografia cinética', 'kinetic typography']);
+    expect(res.next).toBeUndefined();
+  });
+
+  it('a ref two queries both find comes back once', async () => {
+    const shared = makeRef('both');
+    const source = fakeSource([], { byQuery: { a: [shared, makeRef('a2')], b: [makeRef('b1'), shared] } });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = json(await call(client, 'search', { query: ['a', 'b'] }));
+    expect(res.refs.map((r: { key: string }) => r.key)).toEqual(['both', 'b1', 'a2']);
+    expect(res.dropped).toEqual([]);
+  });
+
+  it('search refuses more than three queries', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
+    expect((await call(client, 'search', { query: ['a', 'b', 'c', 'd'] })).isError).toBe(true);
+    expect((await call(client, 'search', { query: [] })).isError).toBe(true);
+  });
+
   it('config filters apply and input filters override them', async () => {
     const refs = [makeRef('wide', { width: 900, height: 600 }), makeRef('tall')];
     const ctx = await makeCtx({ sources: [fakeSource(refs)] });

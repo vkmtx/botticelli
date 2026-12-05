@@ -73,7 +73,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `query` | string | required | Trimmed, at least 1 character |
+| `query` | string, or a list of 1 to 3 strings | required | Each trimmed, at least 1 character. Several queries are searched together and numbered as one result |
 | `sources` | string[] | every Source with `search` | Today only `pinterest`. An unknown id is refused |
 | `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs to ask the Source for, and the most to return |
 | `cursor` | string | none | The `next` of an earlier result of the same query |
@@ -88,7 +88,9 @@ Unknown keys inside `filters` are refused. A filter you pass wins, key by key, o
 
 What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next, so you can get fewer than `limit` back. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped), removes Reposts, ranks the rest and keeps the first `limit`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
 
-The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched. Pass it as `cursor` to get the next page.
+The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs; the results are taken in turn (first of each, then second…), a Ref both queries find comes back once, and the usual filters, Repost removal and ranking run on the whole set.
 
 Request (this one produced the Sheet above):
 

@@ -121,6 +121,24 @@ function guard<A>(fn: (args: A) => Promise<CallToolResult>): (args: A) => Promis
   };
 }
 
+/** The pages' refs taken in turn (first of each page, then second…), each Ref once. */
+function interleave(lists: Ref[][]): Ref[] {
+  const seen = new Set<string>();
+  const out: Ref[] = [];
+  const longest = Math.max(0, ...lists.map((l) => l.length));
+  for (let i = 0; i < longest; i++) {
+    for (const list of lists) {
+      const ref = list[i];
+      if (!ref) continue;
+      const id = `${ref.source}\u0000${ref.key}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(ref);
+    }
+  }
+  return out;
+}
+
 /** search, look, related, collection, get, palette. */
 export function registerReadTools(server: McpServer, ctx: ServerContext): void {
   const limitShape = z.number().int().min(1).max(100).optional();
@@ -129,9 +147,9 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'search',
     {
       description:
-        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n; with sheet:true also returns one contact sheet image with the numbers drawn in.',
+        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together, e.g. the brief\'s language plus English: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
-        query: text.min(1),
+        query: z.union([text.min(1), z.array(text.min(1)).min(1).max(3)]),
         sources: z.array(text.min(1)).min(1).optional(),
         limit: limitShape,
         cursor: text.min(1).optional(),
@@ -148,10 +166,11 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const media = filters?.media ?? ctx.config.filters.media;
       const page: PageOptions = { limit: n, ...(cursor ? { cursor } : {}), ...(media ? { media } : {}) };
 
-      const pages = await Promise.all(chosen.map((s) => cachedSearch(ctx, s, query, page)));
-      const refs = pages.flatMap((p) => p.refs);
+      const queries = typeof query === 'string' ? [query] : query;
+      const pages = await Promise.all(chosen.flatMap((s) => queries.map((q) => cachedSearch(ctx, s, q, page))));
+      const refs = interleave(pages.map((p) => p.refs));
       const result = await processRefs(ctx, refs, { filters, limit: n, rank: true, sheet: sheet ?? false });
-      const next = chosen.length === 1 ? pages[0]!.next : undefined;
+      const next = pages.length === 1 ? pages[0]!.next : undefined;
       return withSheet(result, next ? { next } : {});
     })
   );
