@@ -157,12 +157,13 @@ export interface FakeFrames extends FrameExtractor {
 }
 
 /** A FrameExtractor that never runs ffmpeg: 160×90 frames, or `fail` thrown from `extract`. */
-export function fakeFrames(opts: { duration?: number; fail?: Error } = {}): FakeFrames {
+export function fakeFrames(opts: { duration?: number; durationFail?: Error; fail?: Error } = {}): FakeFrames {
   const calls: FakeFrames['calls'] = { duration: [], extract: [] };
   return {
     calls,
     async duration(file) {
       calls.duration.push(file);
+      if (opts.durationFail) throw opts.durationFail;
       return opts.duration ?? 10;
     },
     async extract(file, times, width) {

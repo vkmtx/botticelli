@@ -19,10 +19,10 @@ const call = (client: Client, name: string, args: Record<string, unknown>) =>
   client.callTool({ name, arguments: args });
 const exists = (p: string) => access(p).then(() => true, () => false);
 
-describe('frames: a video Ref as a strip of stills', () => {
+describe('frames: a video Ref as a Sheet of stills', () => {
   it('count 8 of a 10 s video: one image, evenly spaced times, the bytes reach the extractor', async () => {
     const source = fakeSource([makeVideoRef('clip', 10)]);
-    const frames = fakeFrames();
+    const frames = fakeFrames({ duration: 10 });
     const client = await connect(await makeCtx({ sources: [source], frames }));
     await call(client, 'search', { query: 'x' });
 
@@ -45,12 +45,12 @@ describe('frames: a video Ref as a strip of stills', () => {
     expect(frames.calls.extract).toHaveLength(1);
     expect(frames.calls.extract[0]!.content).toBe('fake video https://i.example/clip.mp4');
     expect(frames.calls.extract[0]!.times).toHaveLength(8);
-    expect(frames.calls.duration).toEqual([]);
+    expect(frames.calls.duration).toEqual([frames.calls.extract[0]!.file]);
   });
 
   it('count defaults to 8 and a 6-frame count of 12 s lands on a 3×2 grid', async () => {
     const source = fakeSource([makeVideoRef('clip', 12)]);
-    const client = await connect(await makeCtx({ sources: [source], frames: fakeFrames() }));
+    const client = await connect(await makeCtx({ sources: [source], frames: fakeFrames({ duration: 12 }) }));
     await call(client, 'search', { query: 'x' });
     expect(json(await call(client, 'frames', { ref: '#1' })).times).toHaveLength(8);
 
@@ -72,9 +72,53 @@ describe('frames: a video Ref as a strip of stills', () => {
     expect(frames.calls.duration[0]).toBe(frames.calls.extract[0]!.file);
   });
 
+  it('uses the length measured in the file, not the Ref\'s rounded seconds: a 2.6 s clip stored as 3', async () => {
+    const source = fakeSource([makeVideoRef('clip', 3)]);
+    const frames = fakeFrames({ duration: 2.6 });
+    const client = await connect(await makeCtx({ sources: [source], frames }));
+    await call(client, 'search', { query: 'x' });
+    const body = json(await call(client, 'frames', { ref: '#1', count: 8 }));
+    expect(body.seconds).toBe(2.6);
+    // i * 2.6 / 8 by hand: 0, .325, .65, .975, 1.3, 1.625, 1.95, 2.275, each to one decimal.
+    expect(body.times).toEqual([0, 0.3, 0.7, 1, 1.3, 1.6, 2, 2.3]);
+    expect(Math.max(...frames.calls.extract[0]!.times)).toBeLessThan(2.6);
+  });
+
+  it('falls back to the Ref\'s seconds when measuring the file fails', async () => {
+    const source = fakeSource([makeVideoRef('clip', 4)]);
+    const frames = fakeFrames({ durationFail: new Error('ffmpeg could not tell how long the video is') });
+    const client = await connect(await makeCtx({ sources: [source], frames }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'frames', { ref: '#1', count: 4 });
+    expect(res.isError).toBeFalsy();
+    const body = json(res);
+    expect(body.seconds).toBe(4);
+    expect(body.times).toEqual([0, 1, 2, 3]);
+    expect(frames.calls.duration).toHaveLength(1);
+  });
+
+  it('a clip of under half a second keeps its measured length instead of "no length"', async () => {
+    const source = fakeSource([makeVideoRef('clip', 0)]);
+    const client = await connect(await makeCtx({ sources: [source], frames: fakeFrames({ duration: 0.4 }) }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'frames', { ref: '#1', count: 4 });
+    expect(res.isError).toBeFalsy();
+    expect(json(res).times).toEqual([0, 0.1, 0.2, 0.3]);
+  });
+
+  it('refuses a video with no length from either the file or the Ref', async () => {
+    const source = fakeSource([makeVideoRef('clip')]);
+    const frames = fakeFrames({ durationFail: new Error('ffmpeg could not tell how long the video is') });
+    const client = await connect(await makeCtx({ sources: [source], frames }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'frames', { ref: '#1' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain('could not tell how long');
+  });
+
   it('resolves a page URL like get does', async () => {
     const source = fakeSource([makeVideoRef('clip', 5)]);
-    const client = await connect(await makeCtx({ sources: [source], frames: fakeFrames() }));
+    const client = await connect(await makeCtx({ sources: [source], frames: fakeFrames({ duration: 5 }) }));
     const res = await call(client, 'frames', { ref: 'https://www.pinterest.com/pin/clip/', count: 5 });
     expect(res.isError).toBeFalsy();
     expect(json(res).times).toEqual([0, 1, 2, 3, 4]);
