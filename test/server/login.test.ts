@@ -19,6 +19,76 @@ function withLogout(message = 'Logged out of Pinterest: deleted /x/pinterest.coo
   return { calls, source };
 }
 
+function withLogin(login: () => Promise<string> = async () => 'Logged in to Pinterest. The session is saved at /x/pinterest.cookie (readable only by you) and expires on 2027-06-01.') {
+  const calls = { login: 0 };
+  const source = fakeSource([makeRef('a')], {
+    login: async () => {
+      calls.login++;
+      return login();
+    },
+  });
+  return { calls, source };
+}
+
+describe('login tool', () => {
+  it('returns the Source id and its message', async () => {
+    const { calls, source } = withLogin();
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await client.callTool({ name: 'login', arguments: { source: 'pinterest' } });
+    expect(res.isError).toBeFalsy();
+    expect(JSON.parse(content(res)[0]!.text!)).toEqual({
+      source: 'pinterest',
+      message: 'Logged in to Pinterest. The session is saved at /x/pinterest.cookie (readable only by you) and expires on 2027-06-01.',
+    });
+    expect(calls.login).toBe(1);
+    await client.close();
+  });
+
+  it('a path-like source is refused and login never runs', async () => {
+    const { calls, source } = withLogin();
+    const client = await connect(await makeCtx({ sources: [source] }));
+    for (const bad of ['../pinterest', '/tmp/x']) {
+      const res = await client.callTool({ name: 'login', arguments: { source: bad } });
+      expect(res.isError).toBe(true);
+      expect(content(res)[0]!.text).toContain('Unknown source');
+    }
+    expect(calls.login).toBe(0);
+    await client.close();
+  });
+
+  it('a throwing login → isError with the message only', async () => {
+    const { source } = withLogin(async () => {
+      const e = new Error('The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.');
+      e.stack = 'STACK-SECRET';
+      (e as Error & { cause?: unknown }).cause = 'SECRET-CAUSE';
+      throw e;
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await client.callTool({ name: 'login', arguments: { source: 'pinterest' } });
+    expect(res.isError).toBe(true);
+    const text = content(res).map((c) => c.text ?? '').join('\n');
+    expect(content(res)[0]!.text).toBe('The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.');
+    expect(text).not.toContain('SECRET');
+    await client.close();
+  });
+
+  it('a Source without login is refused', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
+    const res = await client.callTool({ name: 'login', arguments: { source: 'pinterest' } });
+    expect(res.isError).toBe(true);
+    expect(content(res)[0]!.text).toBe('pinterest has no interactive login');
+    await client.close();
+  });
+
+  it('is neither read-only nor destructive, and reaches the open world (it opens the Source site)', async () => {
+    const { source } = withLogin();
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'login');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+    await client.close();
+  });
+});
+
 describe('logout tool', () => {
   it('returns the Source id and its message', async () => {
     const { calls, source } = withLogout();

@@ -48,7 +48,7 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Doze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
+| server | `src/server/` | Treze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 

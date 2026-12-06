@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../../src/server/cli.js';
 import { fakeSource, makeRef } from './helpers.js';
 
-function deps(logout?: () => Promise<string>) {
-  const calls = { logout: 0 };
+function deps(logout?: () => Promise<string>, login?: () => Promise<string>) {
+  const calls = { logout: 0, login: 0 };
   const out: string[] = [];
   const err: string[] = [];
   const source = fakeSource([makeRef('a')], {
@@ -12,6 +12,14 @@ function deps(logout?: () => Promise<string>) {
           logout: async () => {
             calls.logout++;
             return logout();
+          },
+        }
+      : {}),
+    ...(login
+      ? {
+          login: async () => {
+            calls.login++;
+            return login();
           },
         }
       : {}),
@@ -65,5 +73,62 @@ describe('runCli', () => {
     });
     expect(await runCli(['logout', 'pinterest'], d.deps)).toBe(1);
     expect(d.err).toEqual(['/x/pinterest.cookie is not a file; nothing was deleted']);
+  });
+
+  it('login pinterest → 0, the opening line on err, the message on out', async () => {
+    const d = deps(undefined, async () => 'Logged in to Pinterest. The session is saved at /x/pinterest.cookie (readable only by you) and expires on 2027-06-01.');
+    expect(await runCli(['login', 'pinterest'], d.deps)).toBe(0);
+    expect(d.err).toEqual(['A browser window is opening: log in to pinterest there. botticelli waits up to 5 minutes.']);
+    expect(d.out).toEqual(['Logged in to Pinterest. The session is saved at /x/pinterest.cookie (readable only by you) and expires on 2027-06-01.']);
+    expect(d.calls.login).toBe(1);
+    expect(d.calls.logout).toBe(0);
+  });
+
+  it('login without a source → 2 and the usage naming the Sources', async () => {
+    const d = deps(undefined, async () => 'hi');
+    expect(await runCli(['login'], d.deps)).toBe(2);
+    expect(d.err.join('\n')).toContain('Usage: botticelli login <source>. Sources: pinterest');
+    expect(d.calls.login).toBe(0);
+  });
+
+  it('login with a path-like or unknown source → 2, nothing called, no window line', async () => {
+    for (const bad of ['../pinterest', '/tmp/x', 'Pinterest', 'pinterest/']) {
+      const d = deps(undefined, async () => 'hi');
+      expect(await runCli(['login', bad], d.deps)).toBe(2);
+      expect(d.calls.login).toBe(0);
+      expect(d.out).toEqual([]);
+      expect(d.err.join('\n')).not.toContain('browser window');
+    }
+  });
+
+  it('a Source without login → 1, refused', async () => {
+    const d = deps(async () => 'bye');
+    expect(await runCli(['login', 'pinterest'], d.deps)).toBe(1);
+    expect(d.err).toEqual(['pinterest has no interactive login']);
+  });
+
+  it('a throwing login → 1 with the message only', async () => {
+    const d = deps(undefined, async () => {
+      const e = new Error('The Pinterest login timed out: no login within 5 minutes. Nothing was saved.');
+      e.stack = 'STACK-SECRET';
+      throw e;
+    });
+    expect(await runCli(['login', 'pinterest'], d.deps)).toBe(1);
+    expect(d.err.at(-1)).toBe('The Pinterest login timed out: no login within 5 minutes. Nothing was saved.');
+    expect(d.err.join('\n')).not.toContain('SECRET');
+  });
+
+  it('a login that throws a non-Error → 1 with a generic message', async () => {
+    const d = deps(undefined, async () => {
+      throw 'SECRET-RAW';
+    });
+    expect(await runCli(['login', 'pinterest'], d.deps)).toBe(1);
+    expect(d.err.at(-1)).toBe('login failed');
+  });
+
+  it('an unrelated first argument still starts the server', async () => {
+    const d = deps(async () => 'bye', async () => 'hi');
+    expect(await runCli(['logins', 'pinterest'], d.deps)).toBeUndefined();
+    expect(d.calls.login + d.calls.logout).toBe(0);
   });
 });

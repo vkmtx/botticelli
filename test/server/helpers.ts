@@ -74,6 +74,8 @@ export interface FakeSourceOptions {
   notice?: () => string | undefined;
   /** Adds a `logout` method. */
   logout?: () => Promise<string>;
+  /** Adds a `login` method. */
+  login?: () => Promise<string>;
   /** Adds a `prepare` method. */
   prepare?: () => Promise<void>;
 }
@@ -164,6 +166,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
   if (opts.health) source.health = opts.health;
   if (opts.notice) source.notice = opts.notice;
   if (opts.logout) source.logout = opts.logout;
+  if (opts.login) source.login = opts.login;
   if (opts.prepare) source.prepare = opts.prepare;
   for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
   return source;

@@ -48,7 +48,7 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filters, dedupe, palette, rank, sheet, pure-JS image code | built (M2) |
 | library | `src/library/` | Saved refs on disk, sidecars, `index.json`, path safety | built (M3a) |
 | cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). Wired by the server (M3b) |
-| server | `src/server/` | Twelve MCP tools, session handles, the config file, the stdio entry | built (M3b, M4, M5) |
+| server | `src/server/` | Thirteen MCP tools, session handles, the config file, the stdio entry | built (M3b, M4, M5) |
 
 The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
 

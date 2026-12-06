@@ -1,6 +1,6 @@
 # 0006. Interactive login opens a browser window, and the cookie never passes through the chat
 
-Status: accepted (2026-12-06). Extends [0004](0004-optional-login.md). Slice 1 (default path, logout, expiry notice, login in health) is built (#49); the browser window is not built yet.
+Status: accepted (2026-12-06). Extends [0004](0004-optional-login.md). Slice 1 (default path, logout, expiry notice, login in health) is built (#49); the browser window (`login` tool and `botticelli login <source>` command) is built (#50).
 
 ## Context
 ADR 0004 makes login opt-in through a cookie file that the user creates by hand. Doing that is fiddly: export cookies, pick a format, `chmod 600`. When the session expires, Pinterest answers 401/403, botticelli drops the login quietly and goes anonymous, and nothing tells the user to log in again.

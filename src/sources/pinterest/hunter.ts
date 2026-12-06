@@ -566,26 +566,30 @@ export function cachedChromium(d: CacheScan): string | undefined {
 /**
  * BOTTICELLI_CHROME, installed Google Chrome, playwright's pinned Chromium, then the newest cached build.
  * Each goes through the proxy when the environment sets one (proxyFromEnv, as every other request).
+ * `headless` is false only for the login window (ADR 0006); the sandbox stays on either way.
  */
-export function browserLaunchOrder(env: Record<string, string | undefined>, cached: string | undefined): LaunchOptions[] {
+export function browserLaunchOrder(env: Record<string, string | undefined>, cached: string | undefined, headless = true): LaunchOptions[] {
   const order: LaunchOptions[] = [];
   const explicit = env.BOTTICELLI_CHROME;
-  if (explicit) order.push({ executablePath: explicit, headless: true, chromiumSandbox: true });
-  order.push({ channel: 'chrome', headless: true, chromiumSandbox: true }, { headless: true, chromiumSandbox: true });
-  if (cached) order.push({ executablePath: cached, headless: true, chromiumSandbox: true });
+  if (explicit) order.push({ executablePath: explicit, headless, chromiumSandbox: true });
+  order.push({ channel: 'chrome', headless, chromiumSandbox: true }, { headless, chromiumSandbox: true });
+  if (cached) order.push({ executablePath: cached, headless, chromiumSandbox: true });
   const proxy = proxyFromEnv(env as NodeJS.ProcessEnv);
   return proxy ? order.map((o) => ({ ...o, proxy: huntProxy(proxy) })) : order;
 }
 
-/** Tries browserLaunchOrder in turn; never downloads a browser. Throws the first failure when all fail. */
-export const defaultLaunchBrowser: LaunchBrowser = async () => {
+/**
+ * Tries browserLaunchOrder in turn; never downloads a browser. Throws the first failure when all
+ * fail. Returns playwright's Browser untyped: each caller casts it to its own seam.
+ */
+export async function launchChromium(headless: boolean): Promise<unknown> {
   const mod = (await import('playwright-core')) as unknown as { chromium?: Chromium; default?: { chromium?: Chromium } };
   const chromium = mod.chromium ?? mod.default?.chromium;
   if (!chromium) throw new Error('playwright-core has no chromium');
   const [fs, os] = await Promise.all([import('node:fs'), import('node:os')]);
   const cached = cachedChromium({ fs, env: process.env, platform: process.platform, home: os.homedir() });
   let first: unknown;
-  for (const options of browserLaunchOrder(process.env, cached)) {
+  for (const options of browserLaunchOrder(process.env, cached, headless)) {
     try {
       return await chromium.launch(options);
     } catch (err) {
@@ -593,7 +597,10 @@ export const defaultLaunchBrowser: LaunchBrowser = async () => {
     }
   }
   throw first;
-};
+}
+
+/** The Hunter's headless browser. */
+export const defaultLaunchBrowser: LaunchBrowser = async () => (await launchChromium(true)) as HuntBrowser;
 
 export type HuntResult = { ok: true; candidate: Candidate; ms: number } | { ok: false; reason: string; ms: number };
 

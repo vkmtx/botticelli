@@ -37,6 +37,9 @@ export interface Source {
   /** Forget this Source's login and delete the file botticelli keeps for it. Returns what happened, for the user. */
   logout?(): Promise<string>;
 
+  /** Open a window where the user logs in to this Source, then save the session. Blocks until done. Returns what happened, never a secret. */
+  login?(): Promise<string>;
+
   search(query: string, opts?: PageOptions): Promise<Page>;
 
   /** "More like this". `ref` is a page URL, short link or the source's own id. */
