@@ -71,10 +71,10 @@ describe('health tool', () => {
     await client.close();
   });
 
-  it('is listed with the eleven tools', async () => {
+  it('is listed with the twelve tools', async () => {
     const client = await connect(await makeCtx());
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toHaveLength(11);
+    expect(names).toHaveLength(12);
     expect(names).toContain('health');
     await client.close();
   });
