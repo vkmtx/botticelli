@@ -1,5 +1,6 @@
 // The Pinterest source. It reads the JSON resources the website itself uses (ADR 0002):
-// no browser, and no login unless the user points BOTTICELLI_PINTEREST_COOKIE_FILE at one (ADR 0004).
+// no browser, and no login unless a cookie file sits at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE
+// points at one (ADR 0004, 0006).
 // Which resource answers a capability is data (registry.ts), the
 // pins are found by shape (extract.ts), and the network rules live in transport.ts.
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
@@ -20,7 +21,7 @@ import type {
 } from '../../core/types.js';
 import { cropProblem } from '../../core/types.js';
 import type { Source } from '../types.js';
-import { isPinterestHost, loadCookieFile } from './cookie-file.js';
+import { type CookieLogin, defaultCookieFile, isPinterestHost, readCookieFile, removeCookieFile } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
 import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
@@ -36,9 +37,11 @@ export interface PinterestOptions {
   locale?: string;
   /**
    * A cookie file of a logged-in Pinterest session (Netscape cookies.txt or one Cookie header line).
-   * Defaults to BOTTICELLI_PINTEREST_COOKIE_FILE; empty means no login. Read on the first call.
+   * Defaults to BOTTICELLI_PINTEREST_COOKIE_FILE; empty means the default cookie file. Read on the first call.
    */
   cookieFile?: string;
+  /** Where the default cookie file lives. Defaults to `defaultCookieFile()`. */
+  defaultCookieFile?: string;
   /** The bundled Candidates. Defaults to endpoints.default.json; tests point a capability at a dead resource. */
   endpoints?: EndpointTable;
   /**
@@ -70,9 +73,9 @@ const RESOURCE_LIMIT = 64 * 1024 * 1024;
 const DEFAULT_LIMIT = { search: 20, related: 20, board: 25, visual_search: 20 };
 /** Endpoint capabilities that answer only to a logged-in session. */
 const LOGIN_ONLY = new Set(['visual_search']);
-const LOGIN_REFUSED = 'the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again';
-const LOGIN_NEEDED =
-  'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
+/** The notice of a dropped login, naming the file to replace; never a cookie. */
+const expired = (file: string) =>
+  `The Pinterest session expired (Pinterest refused the login), so Pinterest calls run anonymously. To log in again run \`login pinterest\`, or until that command ships, replace ${file} with a fresh cookie export: it is read again on the next call.`;
 const FULL_IMAGE = { x: 0, y: 0, w: 1, h: 1 };
 /** What `health()` asks for: a plain search, then a known pin and a known public board. */
 const HEALTH_QUERY = 'poster';
@@ -267,32 +270,58 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const registry = createRegistry({ defaults: opts.endpoints ?? DEFAULT_ENDPOINTS, file: opts.registryFile ?? defaultRegistryFile() });
   const launchBrowser = opts.launchBrowser ?? (opts.transport ? undefined : defaultLaunchBrowser);
   let session = createSession();
-  /** The login cookies as read from the file: the Hunter's browser gets them while the login holds. */
-  let login: Map<string, string> | undefined;
+  /** The login as read from the file: the Hunter's browser gets its cookies while the login holds. */
+  let login: CookieLogin | undefined;
   const locale = opts.locale ?? 'en-US';
 
   // ---- the login ----
 
-  const cookiePath = (opts.cookieFile ?? process.env.BOTTICELLI_PINTEREST_COOKIE_FILE) || undefined;
-  /** The site refused the login once: it stays dropped for the rest of the process. */
+  /** An explicit file (option or env var) wins over the default cookie file. */
+  const explicit = opts.cookieFile || process.env.BOTTICELLI_PINTEREST_COOKIE_FILE || undefined;
+  const where = explicit
+    ? { file: explicit, from: 'env' as const }
+    : { file: opts.defaultCookieFile ?? defaultCookieFile(), from: 'default' as const };
+  const loginNeeded =
+    where.from === 'default'
+      ? `it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at ${where.file}, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one`
+      : 'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
+  /** A login is configured: an explicit file, or a default cookie file that was there at the last read. */
+  let present = where.from === 'env';
+  /** The site refused the login: anonymous until a changed file is read. */
   let dropped = false;
+  /** The stamp of the file whose login was refused: the same file is not taken again. */
+  let droppedStamp: string | undefined;
   let loading: Promise<void> | undefined;
+  /** Bumped by `logout()`: a read that started before it is not applied after it. */
+  let generation = 0;
   /**
-   * Reads the cookie file on the first resource call. A refused file makes every call fail with its
-   * RefusedError: the user asked for a login, and going anonymous quietly would hide the mistake.
-   * A refusal is not remembered, so a `chmod 600` takes effect without a restart.
+   * Reads the cookie file before a resource call while not logged in, so a new, fixed or replaced file
+   * takes effect without a restart. A refused file makes every call fail with its RefusedError: the
+   * user asked for a login, and going anonymous quietly would hide the mistake. A missing default
+   * cookie file is no login. Concurrent calls share one read.
    */
   const ready = (): Promise<void> =>
     (loading ??= (async () => {
-      if (!cookiePath) return;
+      if (session.loggedIn()) return;
+      const started = generation;
+      let read: CookieLogin | undefined;
       try {
-        login = await loadCookieFile(cookiePath);
-        session = createSession(login);
+        read = await readCookieFile(where.file, where.from);
       } catch (err) {
-        loading = undefined; // not remembered: the next call reads the file again
+        present = true;
         throw err;
       }
-    })());
+      if (started !== generation) return;
+      present = read !== undefined || where.from === 'env';
+      if (!read) return;
+      if (dropped && read.stamp === droppedStamp) return; // the same refused file: stay anonymous
+      login = read;
+      session = createSession(read.jar);
+      dropped = false;
+      droppedStamp = undefined;
+    })().finally(() => {
+      loading = undefined;
+    }));
 
   // ---- one resource call ----
 
@@ -350,10 +379,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
       if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
-        // The site no longer takes the login. Forget it for good; what needs it stops, the rest goes on anonymously.
+        // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
-        if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', LOGIN_REFUSED);
+        droppedStamp = login?.stamp;
+        login = undefined;
+        if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
         return attempt(capability, candidate, vars, bookmark);
       }
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
@@ -465,7 +496,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       vars,
       userAgent: USER_AGENT,
       launchBrowser,
-      cookies: session.loggedIn() ? login : undefined,
+      cookies: session.loggedIn() ? login?.jar : undefined,
       replay,
     }).then((result) => {
       if (result.ok) {
@@ -724,8 +755,29 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     prepare: ready,
 
+    notice(): string | undefined {
+      return dropped ? expired(where.file) : undefined;
+    },
+
+    // No argument: the only path it can delete is the default cookie file, fixed when the Source was made.
+    async logout(): Promise<string> {
+      if (where.from === 'env') {
+        return `The Pinterest login comes from BOTTICELLI_PINTEREST_COOKIE_FILE (${where.file}). botticelli deleted nothing: remove that variable from the MCP config to log out.`;
+      }
+      const deleted = await removeCookieFile(where.file);
+      generation++;
+      session = createSession();
+      login = undefined;
+      present = false;
+      dropped = false;
+      droppedStamp = undefined;
+      return deleted
+        ? `Logged out of Pinterest: deleted ${where.file}. The next call is anonymous.`
+        : `Not logged in to Pinterest: there is no cookie file at ${where.file}.`;
+    },
+
     capabilities(): Capabilities {
-      return { search: true, related: true, collection: true, get: true, visualSearch: Boolean(cookiePath) && !dropped };
+      return { search: true, related: true, collection: true, get: true, visualSearch: present && !dropped };
     },
 
     async search(query, pageOpts = {}) {
@@ -749,7 +801,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const problem = cropProblem(crop);
       if (problem) throw new RefusedError(problem);
       await ready();
-      if (!session.loggedIn()) throw new CapabilityError(SOURCE, 'visualSearch', dropped ? LOGIN_REFUSED : LOGIN_NEEDED);
+      if (!session.loggedIn()) throw new CapabilityError(SOURCE, 'visualSearch', dropped ? expired(where.file) : loginNeeded);
       const pin = await pinId(ref, 'visualSearch');
       return walk({
         capability: 'visual_search',

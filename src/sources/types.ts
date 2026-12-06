@@ -31,6 +31,12 @@ export interface Source {
   /** Check every Capability with one small real request each. Absent when the Source has no check. */
   health?(): Promise<HealthReport>;
 
+  /** A message every tool result should carry now (an expired login). Never a secret. */
+  notice?(): string | undefined;
+
+  /** Forget this Source's login and delete the file botticelli keeps for it. Returns what happened, for the user. */
+  logout?(): Promise<string>;
+
   search(query: string, opts?: PageOptions): Promise<Page>;
 
   /** "More like this". `ref` is a page URL, short link or the source's own id. */
