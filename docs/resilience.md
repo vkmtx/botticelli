@@ -163,7 +163,7 @@ The Hunter tries these in order and takes the first that starts. It never downlo
 3. Playwright's default Chromium (the build `playwright-core` pins).
 4. The newest Chromium build already in Playwright's cache (`PLAYWRIGHT_BROWSERS_PATH`, else the platform's `ms-playwright` folder), whatever build `playwright-core` pins.
 
-Every launch is headless, with the Chromium sandbox on, through the proxy when one is set. When none starts, the reason is `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
+Every Hunter launch is headless; the [login window](./login.md) uses the same order but opens a visible window. The Chromium sandbox is on either way, and the launch goes through the proxy when one is set. When none starts, the reason is `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Troubleshooting / FAQ
 
