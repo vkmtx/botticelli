@@ -289,6 +289,16 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     }
   };
 
+  /** The file as it stands now (identity, size, times; sync, no content): a refusal of this same file after a drop is the drop's. */
+  const printOf = (file: string): string | undefined => {
+    try {
+      const st = statSync(file, { throwIfNoEntry: false });
+      return st && `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+    } catch {
+      return undefined;
+    }
+  };
+
   /** An explicit file (option or env var) wins over the default cookie file. */
   const explicit = opts.cookieFile || process.env.BOTTICELLI_PINTEREST_COOKIE_FILE || undefined;
   const where = explicit
@@ -304,6 +314,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   let dropped = false;
   /** The stamp of the file whose login was refused: the same file is not taken again. */
   let droppedStamp: string | undefined;
+  /** `printOf` the file taken before the read that gave the login now in use, and the one recorded at the drop. */
+  let loginPrint: string | undefined;
+  let droppedPrint: string | undefined;
   let loading: Promise<void> | undefined;
   /** Bumped by `logout()`: a read that started before it is not applied after it. */
   let generation = 0;
@@ -312,16 +325,19 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     generation++;
     session = createSession();
     login = undefined;
+    loginPrint = undefined;
     present = false;
     dropped = false;
     droppedStamp = undefined;
+    droppedPrint = undefined;
   };
   /**
    * Reads the cookie file before a resource call while not logged in, so a new, fixed or replaced file
    * takes effect without a restart. A refused file makes every call fail with its RefusedError: the
-   * user asked for a login, and going anonymous quietly would hide the mistake. The exception is a
-   * login the site already dropped: it stays anonymous with its notice (ADR 0004: the call is retried
-   * anonymously), so an expired export does not turn into failing calls. A missing default cookie
+   * user asked for a login, and going anonymous quietly would hide the mistake. The exception is the
+   * very file whose login the site dropped, unchanged since: it stays anonymous with its notice
+   * (ADR 0004: the call is retried anonymously), so an expired export does not turn into failing
+   * calls. A file changed since the drop and refused fails with its reason like any other. A missing default cookie
    * file is no login, also while logged in: a `botticelli logout pinterest` in another process logs
    * this one out on its next call. Concurrent calls share one read.
    */
@@ -335,13 +351,16 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
       if (session.loggedIn()) return;
       const started = generation;
+      // Taken before the read: a file replaced during the read keeps the older print, so its refusal is not swallowed.
+      const print = printOf(where.file);
       let read: CookieLogin | undefined;
       try {
         read = await readCookieFile(where.file, where.from);
       } catch (err) {
         if (started !== generation) return;
         present = true;
-        if (dropped) return; // the dropped login stays anonymous, with its notice
+        // the dropped file, unchanged: stays anonymous, with its notice
+        if (dropped && print !== undefined && print === droppedPrint) return;
         throw err;
       }
       if (started !== generation) return;
@@ -349,9 +368,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       if (!read) return;
       if (dropped && read.stamp === droppedStamp) return; // the same refused file: stay anonymous
       login = read;
+      loginPrint = print;
       session = createSession(read.jar);
       dropped = false;
       droppedStamp = undefined;
+      droppedPrint = undefined;
     })().finally(() => {
       loading = undefined;
     }));
@@ -444,8 +465,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
-        droppedStamp = login?.stamp;
+        // A concurrent call refused with the same session already dropped it: keep what that drop recorded.
+        droppedStamp = login?.stamp ?? droppedStamp;
+        droppedPrint = loginPrint ?? droppedPrint;
         login = undefined;
+        loginPrint = undefined;
         if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
         return attempt(capability, candidate, vars, bookmark);
       }

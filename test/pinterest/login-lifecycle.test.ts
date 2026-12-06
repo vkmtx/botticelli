@@ -329,3 +329,58 @@ describe('fix round 1: the login lifecycle across expiry, other processes and in
     expect(src.notice!()).toBeUndefined();
   });
 });
+
+describe('fix round 2: a refusal after a drop, and concurrent drops', () => {
+  it.skipIf(process.platform === 'win32')('a file replaced after the drop and refused (0644) fails with chmod 600, also in health', async () => {
+    const { file } = configDir();
+    write(file, SESS);
+    const f = fake((cookie) => (cookie?.includes(SESS) ? refused(401) : feed(['1'])));
+    const src = make(f.transport, file);
+    await src.search('cats', { limit: 1 });
+    expect(src.notice!()).toBeDefined();
+
+    write(file, SESS2, 0o644);
+    const err = await src.search('dogs', { limit: 1 }).then(
+      () => undefined,
+      (e: unknown) => e as Error
+    );
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(err!.message).toContain('chmod 600');
+    noSecrets(err!.message);
+    const { login } = await src.health!();
+    expect(login?.warning).toContain('chmod 600');
+    noSecrets(login?.warning);
+  });
+
+  it('two concurrent calls both refused: the next call does not send the dropped cookie again', async () => {
+    const { file } = configDir();
+    write(file, SESS);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let waiting = 0;
+    let bothIn!: () => void;
+    const both = new Promise<void>((r) => (bothIn = r));
+    const f = fake();
+    const transport: Transport = async (url, init) => {
+      const cookie = new Headers(init?.headers).get('cookie');
+      if (resourceName(url)) f.cookies.push(cookie);
+      // capped: before the fix the two drops clear each other's stamp and the calls log in again and again
+      if (resourceName(url) && cookie?.includes(SESS) && f.cookies.filter((c) => c?.includes(SESS)).length <= 6) {
+        if (++waiting === 2) bothIn();
+        await gate;
+        return refused(401);
+      }
+      return feed(['1']);
+    };
+    const src = make(transport, file);
+    const calls = [src.search('cats', { limit: 1 }), src.search('dogs', { limit: 1 })];
+    await both;
+    release();
+    await Promise.all(calls);
+
+    await src.search('birds', { limit: 1 });
+    expect(f.cookies.filter((c) => c?.includes(SESS))).toHaveLength(2);
+    expect(f.cookies.at(-1)).toBeNull();
+    expect(src.notice!()).toBeDefined();
+  });
+});
