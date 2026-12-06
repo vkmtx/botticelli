@@ -33,7 +33,7 @@ O que acontece:
 3. O botticelli confere que o login funciona, fecha a janela e grava o arquivo de cookie com modo 0600. Ele grava no arquivo de cookie padrão, ou no caminho de `BOTTICELLI_PINTEREST_COOKIE_FILE` quando você a define.
 4. A resposta nomeia o arquivo e a data em que a sessão expira. Ela nunca mostra um cookie. A próxima chamada ao Pinterest já usa o login, sem reiniciar.
 
-Se você fechar a janela antes de entrar, o login é cancelado e nada é gravado. Se nada acontecer em 5 minutos, ele dá timeout e também não grava nada. Rode o `login` de novo. Quando não há navegador, a mensagem diz como instalar um, ou como criar o arquivo à mão.
+Se você fechar a janela antes de entrar, o login é cancelado e nada é gravado. Se nada acontecer em 5 minutos, ele dá timeout e também não grava nada. Rode o `login` de novo. Se você entrou mas o Pinterest nunca respondeu à conferência do botticelli, a resposta diz que não deu para confirmar o login, e nada é gravado: rode o `health` e depois o `login` de novo. Quando não há navegador, a mensagem diz como instalar um, ou como criar o arquivo à mão.
 
 No terminal, o comando imprime `A browser window is opening: log in to pinterest there. botticelli waits up to 5 minutes.` e depois a resposta. Ele sai com 0 em caso de sucesso, 1 em caso de falha e 2 para um id de Source que ele não conhece.
 

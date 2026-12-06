@@ -939,6 +939,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
             throw new RefusedError('The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.');
           if (result.reason === 'timeout')
             throw new RefusedError('The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.');
+          if (result.reason === 'unconfirmed')
+            throw new RefusedError(
+              'botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.'
+            );
           throw new RefusedError(
             `No browser for the Pinterest login (${result.detail ?? 'none found'}): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable. Or make the cookie file by hand (see the Login guide).`
           );

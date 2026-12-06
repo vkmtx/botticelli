@@ -45,7 +45,7 @@ export type ProbeAnswer = boolean | 'unknown';
 
 export type LoginWindowResult =
   | { ok: true; cookies: BrowserCookie[] }
-  | { ok: false; reason: 'cancelled' | 'timeout' | 'no-browser'; detail?: string };
+  | { ok: false; reason: 'cancelled' | 'timeout' | 'unconfirmed' | 'no-browser'; detail?: string };
 
 const bareDomain = (c: BrowserCookie) => c.domain.replace(/^\./, '').toLowerCase();
 
@@ -141,7 +141,10 @@ export async function runLoginWindow(o: {
       }
       await sleep(Math.max(0, Math.min(pollMs, deadline - Date.now())));
     }
-    return closed ? cancelled : { ok: false, reason: 'timeout' };
+    if (closed) return cancelled;
+    // The deadline came while the probe could not tell about the current session: that is not a
+    // missed login, and saying "timed out" would send the user to log in again for nothing.
+    return { ok: false, reason: unsure !== undefined ? 'unconfirmed' : 'timeout' };
   } catch {
     // newContext/newPage failed: the window went away (cancelled) or the browser broke at start.
     return closed ? cancelled : { ok: false, reason: 'no-browser', detail: 'the browser failed to open a window' };

@@ -333,7 +333,9 @@ describe('login(): the probe tells a refusal from a failure', () => {
       return json({ resource_response: { error: { message: 'Resource not found', http_status: 404 } } }, 404);
     };
     const err = await failure(makeWith(transport, file, tmpFile(), window([loggedIn]).launch).login());
-    expect(err!.message).toContain('timed out');
+    expect(err!.message).toBe(
+      'botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.'
+    );
     noSecrets(err!.message);
     expect(asked.slice(0, 2)).toEqual([STALE_VS.resource, LIVE_VS.resource]);
     expect(fs.existsSync(file)).toBe(false);

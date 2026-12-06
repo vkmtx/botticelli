@@ -888,6 +888,7 @@ When the cookie has no expiry date the message ends with `and has no expiry date
 |---|---|
 | `The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.` | You closed the window before logging in |
 | ``The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.`` | No login in 5 minutes |
+| ``botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.`` | A session appeared, but Pinterest never answered the logged-in check before the deadline |
 | `No browser for the Pinterest login (<reason>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable. Or make the cookie file by hand (see the Login guide).` | botticelli found no Chrome or Chromium to open |
 | `A Pinterest login window is already open` | A second `login` while one window is open |
 | `pinterest has no interactive login` | The Source cannot log in this way |

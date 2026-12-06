@@ -171,7 +171,7 @@ describe('runLoginWindow: check-to-use', () => {
     expect(probes).toBe(3);
   });
 
-  it('a probe that never can tell backs off between tries and the timeout still ends the login', async () => {
+  it('a probe that never can tell backs off between tries, and the deadline ends the login as unconfirmed, not timed out', async () => {
     const fake = fakeBrowser([[LOGGED_OUT]]);
     let probes = 0;
     const result = await runLoginWindow({
@@ -184,7 +184,7 @@ describe('runLoginWindow: check-to-use', () => {
       pollMs: 5,
       retryMs: 60,
     });
-    expect(result).toEqual({ ok: false, reason: 'timeout' });
+    expect(result).toEqual({ ok: false, reason: 'unconfirmed' });
     // every 60 ms, not every 5 ms poll: at most 0, 60, 120, 180 (+1 for timer slack)
     expect(probes).toBeGreaterThanOrEqual(2);
     expect(probes).toBeLessThanOrEqual(5);
