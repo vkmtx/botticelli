@@ -1,8 +1,8 @@
 // The cookie file of the optional login (ADR 0004). The user makes it outside any chat; it is
 // read on the first call (again after a refusal), refused unless only the owner can read it, and its contents never leave this
 // module: every message below names the variable and the path, never a cookie.
-import { createHash } from 'node:crypto';
-import { lstat, open, unlink } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { RefusedError } from '../../core/errors.js';
@@ -171,4 +171,59 @@ export async function removeCookieFile(file: string): Promise<boolean> {
     throw err;
   }
   return true;
+}
+
+/** A cookie as a browser reports it (playwright's shape): `expires` in seconds, `-1` for a session cookie. */
+export interface BrowserCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  expires: number;
+  httpOnly?: boolean;
+  secure?: boolean;
+}
+
+/**
+ * A Netscape cookies.txt of the pinterest.com cookies among `cookies`; any other domain, and any
+ * name or value the reader would refuse, is dropped. `readCookieFile` reads it back.
+ */
+export function netscapeOf(cookies: BrowserCookie[]): string {
+  const lines = ['# Netscape HTTP Cookie File'];
+  for (const { name, value, domain, path: cookiePath, expires, httpOnly, secure } of cookies) {
+    if (!isPinterestHost(domain.replace(/^\./, '').toLowerCase())) continue;
+    if (!NAME.test(name) || !VALUE.test(value)) continue;
+    lines.push(
+      `${httpOnly ? '#HttpOnly_' : ''}${domain}\t${domain.startsWith('.') ? 'TRUE' : 'FALSE'}\t${cookiePath}\t${secure ? 'TRUE' : 'FALSE'}\t${expires > 0 ? Math.floor(expires) : 0}\t${name}\t${value}`
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Save `text` as the cookie file at `file`, atomically and readable only by the owner: a new
+ * temp file (`wx`, 0600) in the same folder is written, synced and renamed over `file`. A symlink
+ * at `file` is replaced, never written through. On failure the temp file is removed and a
+ * RefusedError names the path and the errno code only, never the contents.
+ */
+export async function writeCookieFile(file: string, text: string): Promise<void> {
+  const dir = path.dirname(file);
+  const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
+  let created = false;
+  try {
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const handle = await open(tmp, 'wx', 0o600);
+    created = true;
+    try {
+      await handle.writeFile(text, 'utf8');
+      await handle.chmod(0o600); // the umask may have narrowed it; never wider than 0600
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(tmp, file);
+  } catch (err) {
+    if (created) await unlink(tmp).catch(() => undefined);
+    throw new RefusedError(`Could not save the Pinterest login to ${file} (${(err as NodeJS.ErrnoException).code ?? 'error'})`);
+  }
 }
