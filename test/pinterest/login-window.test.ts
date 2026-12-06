@@ -140,7 +140,38 @@ describe('runLoginWindow: check-to-use', () => {
     expect(result).toEqual({ ok: true, cookies: [CSRF, LOGGED_IN] });
   });
 
-  it('a probe that throws counts as not logged in', async () => {
+  it('a probe that throws cannot tell: the same value is probed again and a real login finishes', async () => {
+    const fake = fakeBrowser([[CSRF, LOGGED_IN]]);
+    let probes = 0;
+    const result = await runLoginWindow({
+      launch: fake.launch,
+      probe: async () => {
+        probes += 1;
+        if (probes === 1) throw new Error('ECONNRESET SECRET-LOGGED-IN');
+        return true;
+      },
+      ...FAST,
+      retryMs: 5,
+    });
+    expect(result).toEqual({ ok: true, cookies: [CSRF, LOGGED_IN] });
+    expect(probes).toBe(2);
+  });
+
+  it("a probe that answers 'unknown' is asked again on a later poll", async () => {
+    const fake = fakeBrowser([[CSRF, LOGGED_IN]]);
+    const answers: ('unknown' | boolean)[] = ['unknown', 'unknown', true];
+    let probes = 0;
+    const result = await runLoginWindow({
+      launch: fake.launch,
+      probe: async () => answers[probes++]!,
+      ...FAST,
+      retryMs: 5,
+    });
+    expect(result).toEqual({ ok: true, cookies: [CSRF, LOGGED_IN] });
+    expect(probes).toBe(3);
+  });
+
+  it('a probe that never can tell backs off between tries and the timeout still ends the login', async () => {
     const fake = fakeBrowser([[LOGGED_OUT]]);
     let probes = 0;
     const result = await runLoginWindow({
@@ -149,10 +180,32 @@ describe('runLoginWindow: check-to-use', () => {
         probes += 1;
         throw new Error('network down SECRET-LOGGED-OUT');
       },
-      ...FAST,
+      timeoutMs: 200,
+      pollMs: 5,
+      retryMs: 60,
     });
     expect(result).toEqual({ ok: false, reason: 'timeout' });
-    expect(probes).toBe(1);
+    // every 60 ms, not every 5 ms poll: at most 0, 60, 120, 180 (+1 for timer slack)
+    expect(probes).toBeGreaterThanOrEqual(2);
+    expect(probes).toBeLessThanOrEqual(5);
+    expect(fake.closes).toBe(1);
+  });
+
+  it('a new value during the back-off is probed at once', async () => {
+    const fake = fakeBrowser([[LOGGED_OUT], [CSRF, LOGGED_IN]]);
+    const probed: string[] = [];
+    const result = await runLoginWindow({
+      launch: fake.launch,
+      probe: async (jar) => {
+        const v = jar.get('_pinterest_sess')!;
+        probed.push(v);
+        return v === 'SECRET-LOGGED-IN' ? true : 'unknown';
+      },
+      ...FAST,
+      retryMs: 60_000,
+    });
+    expect(result).toEqual({ ok: true, cookies: [CSRF, LOGGED_IN] });
+    expect(probed).toEqual(['SECRET-LOGGED-OUT', 'SECRET-LOGGED-IN']);
   });
 
   it('the window closed during a probe → cancelled', async () => {

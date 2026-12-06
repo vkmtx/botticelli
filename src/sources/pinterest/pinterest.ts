@@ -35,7 +35,7 @@ import {
 } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
 import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
-import { defaultLaunchLoginBrowser, type LaunchLoginBrowser, runLoginWindow } from './login-window.js';
+import { defaultLaunchLoginBrowser, type LaunchLoginBrowser, type ProbeAnswer, runLoginWindow } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession, type Session } from './session.js';
 import { createHttp, defaultTransport, sleep } from './transport.js';
@@ -538,23 +538,35 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   /**
    * Whether the cookies of the login window are a logged-in session: visual search answers only to one
-   * (ADR 0004 amendment; `_pinterest_sess` alone proves nothing). A throwaway session: never `session`,
-   * `dropped` or the registry. Any failure is false.
+   * (ADR 0004 amendment; `_pinterest_sess` alone proves nothing). Asks the visual_search endpoints the
+   * registry knows, in the order `call` uses: an answer is logged in, an auth refusal (401/403, as the
+   * HTTP status or the resource_response's) is logged out, and any other failure moves on to the next
+   * endpoint. None of them definite → `'unknown'`, and the login window asks again later. A throwaway
+   * session: never `session`, `dropped` or the registry (no promotion, no hunt).
    */
-  async function probeLogin(jar: Map<string, string>): Promise<boolean> {
-    const candidate = registry.candidates('visual_search')[0];
-    if (!candidate) return false;
-    const { url, headers } = resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined, createSession(jar));
-    const res = await http.send(url, { headers }, 2);
-    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
-    if (!res.ok) return false;
-    let body: unknown;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return false;
+  async function probeLogin(jar: Map<string, string>): Promise<ProbeAnswer> {
+    const probe = createSession(jar);
+    for (const candidate of registry.candidates('visual_search')) {
+      try {
+        const { url, headers } = resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined, probe);
+        const res = await http.send(url, { headers }, 2);
+        const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
+        if (res.status === 401 || res.status === 403) return false;
+        let body: unknown;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          body = undefined;
+        }
+        const answer = isObj(body) && isObj(body.resource_response) ? body.resource_response : undefined;
+        const error = isObj(answer?.error) ? answer.error : undefined;
+        if (error?.http_status === 401 || error?.http_status === 403) return false;
+        if (res.ok && answer && answer.error == null) return true;
+      } catch {
+        // a network error or an oversized answer: this endpoint cannot tell; the message may not be reported
+      }
     }
-    return isObj(body) && isObj(body.resource_response) && body.resource_response.error == null;
+    return 'unknown';
   }
 
   /**

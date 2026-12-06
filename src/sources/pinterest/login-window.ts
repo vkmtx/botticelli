@@ -34,9 +34,14 @@ export const LOGIN_URL = 'https://www.pinterest.com/login/';
 export const LOGIN_TIMEOUT_MS = 300_000;
 const GOTO_TIMEOUT_MS = 30_000;
 const POLL_MS = 1000;
+/** A probe that could not tell asks the same session again after this long, not on every poll. */
+const RETRY_MS = 3000;
 const SESSION_COOKIE = '_pinterest_sess';
 /** The www host receives these first; they win over regional copies of the same name in the probe jar. */
 const WWW_DOMAINS = new Set(['pinterest.com', 'www.pinterest.com']);
+
+/** What a probe can tell: logged in, logged out, or it could not tell (`'unknown'`, asked again later). */
+export type ProbeAnswer = boolean | 'unknown';
 
 export type LoginWindowResult =
   | { ok: true; cookies: BrowserCookie[] }
@@ -61,17 +66,20 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 /**
  * Open the login window and wait for a confirmed login. A `_pinterest_sess` alone proves nothing
- * (Pinterest sets it logged out too), so each new value is checked once by `probe`. Never throws;
- * the browser is closed on every path.
+ * (Pinterest sets it logged out too), so each new value is checked by `probe`: a definite answer is
+ * final for that value; one that cannot tell (`'unknown'`, or a throw) asks again after `retryMs`,
+ * until the timeout. Never throws; the browser is closed on every path.
  */
 export async function runLoginWindow(o: {
   launch: LaunchLoginBrowser;
-  probe: (jar: Map<string, string>) => Promise<boolean>;
+  probe: (jar: Map<string, string>) => Promise<ProbeAnswer>;
   timeoutMs?: number;
   pollMs?: number;
+  retryMs?: number;
 }): Promise<LoginWindowResult> {
   const timeoutMs = o.timeoutMs ?? LOGIN_TIMEOUT_MS;
   const pollMs = o.pollMs ?? POLL_MS;
+  const retryMs = o.retryMs ?? RETRY_MS;
   const cancelled: LoginWindowResult = { ok: false, reason: 'cancelled' };
   let browser: LoginBrowser;
   try {
@@ -98,7 +106,10 @@ export async function runLoginWindow(o: {
       if (closed) return cancelled;
       // a slow or aborted load: the user may still log in on the page
     }
+    /** The last value with a definite answer (logged out): never asked again. */
     let probed: string | undefined;
+    /** The last value the probe could not tell about, and when it may be asked again. */
+    let unsure: { session: string; retryAt: number } | undefined;
     while (Date.now() < deadline) {
       if (closed) return cancelled;
       let all: BrowserCookie[] = [];
@@ -110,16 +121,23 @@ export async function runLoginWindow(o: {
       const kept = all.filter((c) => isPinterestHost(bareDomain(c)));
       const jar = jarOf(kept);
       const session = jar.get(SESSION_COOKIE);
-      if (session && session !== probed) {
-        probed = session;
-        let ok = false;
+      const waiting = unsure !== undefined && unsure.session === session && Date.now() < unsure.retryAt;
+      if (session && session !== probed && !waiting) {
+        let answer: ProbeAnswer;
         try {
-          ok = await o.probe(jar);
+          answer = await o.probe(jar);
         } catch {
-          ok = false;
+          // a network error or the like: no answer about this session (the message is never reported)
+          answer = 'unknown';
         }
         if (closed) return cancelled;
-        if (ok) return { ok: true, cookies: kept };
+        if (answer === true) return { ok: true, cookies: kept };
+        if (answer === false) {
+          probed = session;
+          unsure = undefined;
+        } else {
+          unsure = { session, retryAt: Date.now() + retryMs };
+        }
       }
       await sleep(Math.max(0, Math.min(pollMs, deadline - Date.now())));
     }

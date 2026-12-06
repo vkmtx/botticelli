@@ -12,6 +12,7 @@ import type { BrowserCookie } from '../../src/sources/pinterest/cookie-file.js';
 import { readCookieFile } from '../../src/sources/pinterest/cookie-file.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
 import type { LaunchLoginBrowser } from '../../src/sources/pinterest/login-window.js';
+import { type Candidate, DEFAULT_ENDPOINTS } from '../../src/sources/pinterest/registry.js';
 import { img, json, resourceName, rr, tmpFile } from './helpers.js';
 
 const LOGGED_IN = 'SECRET-LOGGED-IN';
@@ -244,6 +245,98 @@ describe('login(): only a confirmed session is saved', () => {
     // the first one is over: a new login may start
     await failure(src.login());
     expect(w.state.launched).toBe(2);
+  });
+});
+
+/** Two visual search endpoints the registry knows: a first that may be stale, then the live one. */
+const LIVE_VS = DEFAULT_ENDPOINTS.visual_search![0]!;
+const STALE_VS: Candidate = { ...LIVE_VS, resource: 'VisualSearchStaleResource' };
+
+/** `stale` answers the first endpoint; the live one confirms only the logged-in session (401 otherwise). */
+function staleSite(stale: (sent: string | null) => Response | Promise<Response>) {
+  const asked: { resource: string; sent: string | null }[] = [];
+  const transport: Transport = async (url, init) => {
+    const sent = new Headers(init?.headers).get('cookie');
+    const resource = resourceName(url);
+    if (resource === STALE_VS.resource) {
+      asked.push({ resource, sent });
+      return stale(sent);
+    }
+    if (resource === LIVE_VS.resource) {
+      asked.push({ resource, sent });
+      return sent?.includes(LOGGED_IN)
+        ? json(rr({ results: [] }))
+        : json({ resource_response: { error: { message: 'nope', http_status: 401 } } }, 401);
+    }
+    return json(rr({ results: [] }));
+  };
+  return { transport, asked };
+}
+
+const makeWith = (transport: Transport, file: string, registryFile: string, launch: LaunchLoginBrowser, loginTimeoutMs = 200) =>
+  createPinterestSource({
+    transport,
+    registryFile,
+    defaultCookieFile: file,
+    loginTimeoutMs,
+    endpoints: { ...DEFAULT_ENDPOINTS, visual_search: [STALE_VS, LIVE_VS] },
+    launchLoginBrowser: launch,
+  });
+
+describe('login(): the probe tells a refusal from a failure', () => {
+  it('a stale first visual_search endpoint (404) falls through to the next; the login is saved and nothing is learned', async () => {
+    const { file } = configDir();
+    const reg = tmpFile();
+    const s = staleSite(() => json({ resource_response: { error: { message: 'Resource not found', http_status: 404 } } }, 404));
+    const reply = await makeWith(s.transport, file, reg, window([loggedIn]).launch).login();
+    expect(reply).toContain('Logged in to Pinterest.');
+    noSecrets(reply);
+    expect(s.asked.map((a) => a.resource)).toEqual([STALE_VS.resource, LIVE_VS.resource]);
+    expect(fs.readFileSync(file, 'utf8')).toContain(LOGGED_IN);
+    // the probe never writes the registry (no promotion, no learned candidate)
+    expect(fs.existsSync(reg)).toBe(false);
+  });
+
+  it('a stale first endpoint that throws (network) also falls through to the next', async () => {
+    const { file } = configDir();
+    const s = staleSite(() => {
+      throw new Error(`ECONNRESET ${LOGGED_IN}`);
+    });
+    const reply = await makeWith(s.transport, file, tmpFile(), window([loggedIn]).launch).login();
+    expect(reply).toContain('Logged in to Pinterest.');
+  });
+
+  it('a 401 from the first endpoint is a refusal: logged out, the next is not asked and the value is not probed again', async () => {
+    const { file } = configDir();
+    const s = staleSite(() => json({ resource_response: { error: { message: 'nope', http_status: 401 } } }, 401));
+    const err = await failure(makeWith(s.transport, file, tmpFile(), window([loggedOut]).launch, 1500).login());
+    expect(err!.message).toContain('timed out');
+    expect(s.asked.map((a) => a.resource)).toEqual([STALE_VS.resource]);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('a 403 inside a 200 resource_response is a refusal too', async () => {
+    const { file } = configDir();
+    const s = staleSite(() => json({ resource_response: { error: { message: 'nope', http_status: 403 } } }));
+    const err = await failure(makeWith(s.transport, file, tmpFile(), window([loggedIn]).launch).login());
+    expect(err!.message).toContain('timed out');
+    expect(s.asked.map((a) => a.resource)).toEqual([STALE_VS.resource]);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('every endpoint failing without a refusal cannot tell: nothing is saved, no cookie value in the error', async () => {
+    const { file } = configDir();
+    const asked: string[] = [];
+    const transport: Transport = async (url) => {
+      const resource = resourceName(url);
+      if (resource.startsWith('VisualSearch')) asked.push(resource);
+      return json({ resource_response: { error: { message: 'Resource not found', http_status: 404 } } }, 404);
+    };
+    const err = await failure(makeWith(transport, file, tmpFile(), window([loggedIn]).launch).login());
+    expect(err!.message).toContain('timed out');
+    noSecrets(err!.message);
+    expect(asked.slice(0, 2)).toEqual([STALE_VS.resource, LIVE_VS.resource]);
+    expect(fs.existsSync(file)).toBe(false);
   });
 });
 
