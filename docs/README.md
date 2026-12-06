@@ -6,13 +6,13 @@
 
 botticelli is a visual reference engine for AI agents, delivered as an MCP server. An agent searches Pinterest (Are.na is next), drops the noise (template shops, low-res thumbnails, reposts), sees the survivors on one numbered contact sheet, saves the picks with their origin and palette, and builds a moodboard.
 
-## v0.2.0 is out
+## v0.3.0 is out
 
 Three lines install it. You need Node 22.19 or newer.
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 claude mcp add -s project botticelli -- botticelli
 ```
 

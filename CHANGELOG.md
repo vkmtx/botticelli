@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 
 - Optional Pinterest login: set `BOTTICELLI_PINTEREST_COOKIE_FILE` to a cookie file you made yourself ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md)). Logged in, `search` results carry real pin ids, so `get` works on them and `related` chains from search. Logged out stays the default and keeps working.
@@ -75,7 +77,8 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.2.0...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.3.0...dev
+[0.3.0]: https://github.com/vkmtx/botticelli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vkmtx/botticelli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/vkmtx/botticelli/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/vkmtx/botticelli/releases/tag/v0.1.0
