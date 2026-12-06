@@ -33,7 +33,7 @@ What happens:
 3. botticelli checks that the login works, closes the window and writes the cookie file at mode 0600. It writes to the default cookie file, or to the path of `BOTTICELLI_PINTEREST_COOKIE_FILE` when you set it.
 4. The reply names the file and the date the session expires. It never shows a cookie. The next Pinterest call uses the login, with no restart.
 
-If you close the window before logging in, the login is cancelled and nothing is saved. If nothing happens in 5 minutes, it times out and nothing is saved either. Run `login` again. If you did log in but Pinterest never answered botticelli's check, the reply says it could not confirm the login instead, and nothing is saved: run `health`, then `login` again. When a browser cannot be found, the message says how to install one, or to make the file by hand.
+If you close the window before logging in, the login is cancelled and nothing is saved. If nothing happens in 5 minutes, it times out and nothing is saved either. Run `login` again. If Pinterest never answers botticelli's check before then (its endpoint may have changed), the reply says it could not confirm the login instead, and nothing is saved: run `health`, then `login` again. When a browser cannot be found, the message says how to install one, or to make the file by hand.
 
 From a terminal the command prints `A browser window is opening: log in to pinterest there. botticelli waits up to 5 minutes.` and then the reply. It exits 0 on success, 1 on a failure and 2 for a Source id it does not know.
 
