@@ -45,6 +45,14 @@ describe('logout tool', () => {
     await client.close();
   });
 
+  it('is marked destructive and not read-only, so a client asks before running it', async () => {
+    const { source } = withLogout();
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'logout');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, idempotentHint: true });
+    await client.close();
+  });
+
   it('a Source without logout is refused', async () => {
     const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')])] }));
     const res = await client.callTool({ name: 'logout', arguments: { source: 'pinterest' } });
