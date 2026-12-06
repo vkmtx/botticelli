@@ -34,7 +34,7 @@ Find your question under Install, Using, Library, Pinterest and terms, or Privac
 
 **Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers, and Pinterest sometimes ends a feed early. Pass `next` as `cursor` for more ([Tools](./tools.md#search)).
 
-**Why can I not call `related` or `get` on a search result?** Logged-out Pinterest gives search results no pin id, so there is nothing to look up. Paste a pin link instead ([Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related)).
+**Why can I not call `related` or `get` on a search result?** Only when logged out: Pinterest then gives search results no pin id, so there is nothing to look up. Paste a pin link, or set up the optional [login](./login.md), which gives search results real ids. ([Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related)).
 
 **What is the difference between `#3` and `p:3f9a`?** `#3` is a position in the last result and changes with every new search. `p:3f9a` is stable for the whole session. Neither survives a new session ([Tools](./tools.md#handles)).
 
@@ -42,9 +42,9 @@ Find your question under Install, Using, Library, Pinterest and terms, or Privac
 
 **What happens when a source cannot do something?** The tool answers with a clear error that names the Source and the Capability ([Tools](./tools.md#troubleshooting--faq)).
 
-**Is `visual_search` coming?** Only if the logged-in probe works. It is not built ([Tools](./tools.md#visual_search)).
+**What does `crop` do in `visual_search`?** It limits the search to a region of the pin's image. `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` is the top half. Leave it out for the whole image. `visual_search` needs a [login](./login.md) ([Tools](./tools.md#visual_search)).
 
-**What does Pinterest being logged out limit?** One-hop `related` from a pin you paste, public boards, pin details and search all work. Private boards and visual search need a login, which is planned ([Sources](./sources.md#capabilities)).
+**What does Pinterest being logged out limit?** One-hop `related` from a pin you paste, public boards, pin details and search all work. Visual search and chaining `related` from search results need the optional [login](./login.md). Private boards with a login were not tested ([Sources](./sources.md#capabilities)).
 
 ## Library
 

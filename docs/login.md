@@ -2,58 +2,92 @@
 
 # Login
 
-> **Status:** planned (M5, #6). This describes the design from [ADR 0004](./adr/0004-optional-login.md). Names may change. Nothing here exists in `src/` yet.
+> **Status:** built (M5, #6). Design and probe results: [ADR 0004](./adr/0004-optional-login.md). Probed live on 2026-12-05.
 
 ## In one minute
 
-botticelli works logged out and will keep doing so. A login is optional and opt-in. If you want the few things that need one, you point an environment variable at a cookie file you made yourself, outside any chat. Use a secondary account.
+botticelli works logged out and always will. Login is optional and opt-in. To turn it on, point `BOTTICELLI_PINTEREST_COOKIE_FILE` at a cookie file you made yourself, outside any chat. Use a secondary account.
 
 ## What login unlocks
 
-| Capability | Logged out | Logged in |
+| Capability | Logged out | Logged in (probed 2026-12-05) |
 |---|---|---|
-| Related pins chained from search results | No. Search ids are anonymous `e1_…` and cannot be looked up | Yes. Real ids come back, so `related` can hop again and again |
-| Private boards | No | Yes |
-| Visual search (`visual_search`) | No. Answers 401 | Only if the M5 probe passes. If it fails, the Capability stays `false` and the reason is documented |
-| `RelatedModulesResource` | Needs login | Works |
+| Real pin ids in `search` results | No. Ids are anonymous `e1_…` | Yes |
+| `related` and `get` on a search result | No. "… is not a pin" | Yes, so `related` can hop again and again |
+| `visual_search` (a pin, or a crop of it) | No. Pinterest answers 401 | Yes |
+| `RelatedModulesResource` (a second related endpoint) | No. Answers 412 | Yes |
 
-Everything else (search, one-hop related, public boards, pin details) works logged out ([Sources](./sources.md)).
+Search, one-hop related from a pin link, public boards and pin details all work without login ([Sources](./sources.md)). Private boards were not tested.
 
-## How it will work
+## Make the cookie file
 
-1. You create a cookie file. You do this outside any chat. The agent never sees the value.
-2. You set `BOTTICELLI_PINTEREST_COOKIE_FILE` to its path.
-3. The file must not be readable by group or others (for example `chmod 600`). If it is, botticelli refuses it.
-4. The cookie is used only for capabilities that need it, or as a fallback when an anonymous call answers `401` or `412`.
-5. `capabilities()` for Pinterest then reflects whether a valid session exists.
+Do this outside any chat. The agent never needs to see the value.
 
-The cookie file format and how to export it are decided in M5. This page will be updated then.
+1. Log in to pinterest.com with a **secondary account**. Use a private window or a separate browser profile.
+2. Open DevTools (`Cmd+Opt+I` on macOS, `F12` elsewhere), go to **Network** and reload.
+3. Click the first request to `www.pinterest.com`. Under **Request Headers**, right-click the `cookie` value and choose **Copy value**.
+4. Write it to a file that only you can read, then clear the clipboard:
 
 ```sh
-# Planned. Do not paste the cookie into a chat.
+mkdir -p ~/.config/botticelli
+(umask 077; pbpaste > ~/.config/botticelli/pinterest.cookie)   # Linux: xclip -o / wl-paste
 chmod 600 ~/.config/botticelli/pinterest.cookie
-export BOTTICELLI_PINTEREST_COOKIE_FILE=~/.config/botticelli/pinterest.cookie
+pbcopy < /dev/null
 ```
+
+5. Do not click **Log out** in that window. Logging out ends the session and kills the cookie. Just close the window.
+
+The file can also be a Netscape `cookies.txt`, the format curl and yt-dlp use and that cookie-export extensions write. botticelli detects the format.
+
+## Turn it on
+
+Add the variable to your MCP server config:
+
+```json
+{
+  "mcpServers": {
+    "botticelli": {
+      "command": "botticelli",
+      "env": { "BOTTICELLI_PINTEREST_COOKIE_FILE": "/Users/you/.config/botticelli/pinterest.cookie" }
+    }
+  }
+}
+```
+
+Use an absolute path; `~` is not expanded inside JSON. Restart the agent.
+
+## How it works
+
+- The file is read on the first Pinterest call. A refused file is read again on the next call, so a fix takes effect without a restart.
+- botticelli keeps only `pinterest.com` cookies, skips expired ones and requires `_pinterest_sess`.
+- Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it.
+- If Pinterest refuses the session (401 or 403), botticelli drops it for the rest of the run and carries on anonymously. `visual_search` then fails with a message that says to make the file again.
+- If the file is set but refused, every Pinterest call fails and the message gives the reason. botticelli does not fall back to anonymous silently.
 
 ## Security promises
 
-- The cookie value never appears in logs, errors or tool output.
-- The file is read from disk. The value is never passed through the MCP tools.
-- Group- or world-readable files are refused.
-- The M5 pull request goes through a security review, because it handles a credential.
+- The cookie value never appears in logs, errors or tool output. Tests check this.
+- The value is read from disk. It never passes through the MCP tools.
+- On macOS and Linux, a file readable by group or others is refused.
+- A file over 64 KB is refused.
+- The M5 pull request went through a security review.
 
 ## Use a secondary account
 
-Scraping while logged in can get the account restricted. Use an account you can lose. Do not use your main Pinterest account.
+Scraping while logged in can get the account restricted. Use an account you can lose, not your main Pinterest account.
 
 ## Troubleshooting / FAQ
 
-**Do I need to log in?** No. Search, one-hop related, boards and pin details work without it.
+**Do I need to log in?** No. Everything except `visual_search` and chaining `related` from search results works without it.
 
-**Where do I paste my cookie?** Nowhere in a chat. Put it in the file. If you pasted a cookie into a chat or an issue, log out of that session on Pinterest to revoke it.
+**Where do I paste my cookie?** Into the file, never into a chat. If you pasted a cookie into a chat or an issue, log out of that session on Pinterest to revoke it, then make a new file.
 
-**The file is refused.** Run `chmod 600` on it.
+**"… can be read by other users".** Run `chmod 600` on the file. The next call reads it again; no restart needed.
+
+**"… has no live _pinterest_sess cookie".** You copied the cookies of a logged-out page, or of another site. Log in and copy them again.
+
+**`visual_search` says the login was refused.** The session expired or was logged out. Make the file again and restart the agent.
+
+**How long does the cookie last?** The `_pinterest_sess` cookie measured on 2026-12-05 had about a year left. Logging out ends it sooner.
 
 **Can the agent log in for me?** No. That is by design.
-
-**Will `visual_search` appear?** Only if the logged-in probe works. See [Tools](./tools.md#visual_search).

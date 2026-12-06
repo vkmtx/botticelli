@@ -129,7 +129,7 @@ You found one pin you like and want more.
 
 3. You pick, and the agent calls `save` or `look`.
 
-Two limits to know. First, `related` needs a real pin, so you start from a pin link you copied in your browser. Refs that came from `search` or `collection` have no pin id, so `related` refuses them. Second, the Refs `related` returns have no pin id either, so you cannot chain it: it is one hop. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+Two limits to know. First, `related` needs a real pin, so you start from a pin link you copied in your browser. Logged out, Refs that came from `search` or `collection` have no pin id, so `related` refuses them. Second, the Refs `related` returns have no pin id either, so you cannot chain it: it is one hop. With the optional [login](./login.md), search results have real ids and `related` chains. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
 
 ## Import a Pinterest board into the Library
 
@@ -209,7 +209,7 @@ The result also has a `collection` object with the board's `name`, `count` and `
 
 Each saved image gets a Sidecar, and the Sidecar keeps the board it came from in `ref.collection`. See [Library and moodboards](./library-and-moodboards.md#sidecar-fields).
 
-`collection` takes at most 100 Refs, and `save` takes at most 36 per call. For a big board the agent saves in batches. The board URL must be public. A private board gives `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` and needs a [login](./login.md), which is planned.
+`collection` takes at most 100 Refs, and `save` takes at most 36 per call. For a big board the agent saves in batches. The board URL must be public. A private board gives `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` Private boards with a [login](./login.md) were not tested.
 
 ## Filter presets in the config file
 

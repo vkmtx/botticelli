@@ -129,7 +129,7 @@ Você achou um pin de que gostou e quer mais parecidos.
 
 3. Você escolhe, e o agente chama `save` ou `look`.
 
-Dois limites para saber. Primeiro, `related` precisa de um pin de verdade, então você parte de um link de pin copiado no navegador. Refs vindas de `search` ou `collection` não têm pin id, então `related` as recusa. Segundo, as Refs que `related` devolve também não têm pin id, então você não consegue encadear: é um salto só. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
+Dois limites para saber. Primeiro, `related` precisa de um pin de verdade, então você parte de um link de pin copiado no navegador. Sem login, Refs vindas de `search` ou `collection` não têm pin id, então `related` as recusa. Segundo, as Refs que `related` devolve também não têm pin id, então você não consegue encadear: é um salto só. Com o [login](./login.md) opcional, os resultados de busca têm ids reais e o `related` encadeia. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
 
 ## Importar um board do Pinterest para a Library
 
@@ -209,7 +209,7 @@ O resultado também tem um objeto `collection` com `name`, `count` e `owner` do 
 
 Cada imagem salva ganha um Sidecar (o arquivo `.json` ao lado dela), e o Sidecar guarda em `ref.collection` o board de onde ela veio. Veja [Library and moodboards](./library-and-moodboards.md#campos-do-sidecar).
 
-`collection` aceita no máximo 100 Refs, e `save` aceita no máximo 36 por chamada. Para um board grande, o agente salva em lotes. A URL do board precisa ser pública. Um board privado dá `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` e exige [login](./login.md), que está planejado.
+`collection` aceita no máximo 100 Refs, e `save` aceita no máximo 36 por chamada. Para um board grande, o agente salva em lotes. A URL do board precisa ser pública. Um board privado dá `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` Boards privados com [login](./login.md) não foram testados.
 
 ## Presets de filtro no arquivo de config
 

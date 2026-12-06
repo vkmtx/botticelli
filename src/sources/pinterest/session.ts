@@ -6,12 +6,18 @@ export interface Session {
   headers(): Record<string, string>;
   /** Remember the cookies an answer sets. */
   absorb(res: Response): void;
-  /** Forget everything. A degraded session keeps serving the same short feed. */
+  /** Forget what the answers set. A degraded session keeps serving the same short feed. A seeded session goes back to its seed. */
   reset(): void;
+  /** The session was seeded with a login (a cookie file) and has not been dropped. */
+  loggedIn(): boolean;
+  /** Forget the login for the rest of the process: the jar is empty and stays anonymous. */
+  drop(): void;
 }
 
-export function createSession(): Session {
-  const jar = new Map<string, string>();
+/** `seed` is the cookies of a logged-in browser; without it the session starts anonymous. */
+export function createSession(seed?: Map<string, string>): Session {
+  const jar = new Map<string, string>(seed);
+  let dead = false;
 
   const gone = (attrs: string[]): boolean =>
     attrs.some((attr) => {
@@ -49,6 +55,16 @@ export function createSession(): Session {
     },
 
     reset() {
+      jar.clear();
+      if (seed && !dead) for (const [name, value] of seed) jar.set(name, value);
+    },
+
+    loggedIn() {
+      return seed !== undefined && !dead;
+    },
+
+    drop() {
+      dead = true;
       jar.clear();
     },
   };

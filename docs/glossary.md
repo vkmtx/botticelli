@@ -26,7 +26,7 @@ Example: `createPinterestSource()` returns the Pinterest Source. To add one, see
 
 Something a Source can do right now: `search`, `related`, `collection`, `get`, `visualSearch`. It can depend on login.
 
-Example: `pinterest.capabilities()` returns `visualSearch: false` while logged out.
+Example: `pinterest.capabilities()` returns `visualSearch: false` while logged out, and `true` once `BOTTICELLI_PINTEREST_COOKIE_FILE` points at a good cookie file.
 
 ### Collection (built)
 
@@ -94,17 +94,17 @@ One way to call a Pinterest Capability: resource name, handler, source URL templ
 
 Example: `{ "resource": "PinResource", "handler": "www/pin/[id].js", "sourceUrl": "/pin/{pin}/", "options": { "id": "{pin}", "field_set_key": "detailed" } }`.
 
-### Hunter (planned, M4)
+### Hunter
 
 Opens the real site in a headless browser when every Candidate fails, sniffs which resource the site now uses, validates it without the browser and promotes it.
 
-Example: `RelatedPinFeedResource` is renamed. The Hunter finds the new name and adds a Candidate.
+Example: `RelatedPinFeedResource` is renamed. The Hunter finds the new name and adds a Candidate. Built in M4 (`src/sources/pinterest/hunter.ts`).
 
-### Health (planned, M4)
+### Health
 
 A check of every Capability of every Source. A failure triggers the Hunter.
 
-Example: the `health` tool reports `pinterest.related: recovered`.
+Example: the `health` tool reports `{ "capability": "related", "ok": true, "hunted": true, "recovered": { "resource": "…" } }` for Pinterest. Built in M4.
 
 ## Other terms used in the docs
 

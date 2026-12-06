@@ -24,8 +24,8 @@ Uma chamada de ferramenta que falha volta com `isError` definido e uma única me
 O npm 12 se recusa a instalar um tarball direto de uma URL. Baixe o arquivo primeiro e depois instale o arquivo local:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 ```
 
 A flag `--allow-remote=all` também funciona, mas um arquivo local é mais seguro e funciona no npm 10, 11 e 12.
@@ -35,8 +35,8 @@ A flag `--allow-remote=all` também funciona, mas um arquivo local é mais segur
 Use o downloader do próprio PowerShell, ou salve o arquivo pela página da release no navegador:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz -OutFile botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 ```
 
 ### Nenhum resultado ou tudo filtrado
@@ -57,7 +57,7 @@ Os filtros rodam depois que o Pinterest responde, então um filtro apertado com 
 
 ### Uma Ref de search não funciona em get ou related
 
-O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save` e `palette`. Em `get` e `related` eles falham com `"<key>" is not a pin. …`. Cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save` e `palette`. Em `get` e `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -65,7 +65,7 @@ O Pinterest sem login não dá pin id aos resultados de busca, de board e de rel
 
 ### O Pinterest mudou alguma coisa
 
-Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o Pinterest provavelmente mudou. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](./resilience.md).
+Sinais: `Pinterest search failed on every known endpoint` com o mesmo status HTTP (403 ou 404) em cada endpoint. O botticelli tenta todas as formas conhecidas de chamar o Pinterest e promove a que funciona. Quando todas falham, o [Hunter](./resilience.md#hunter-e-health) abre o site de verdade num Chrome sem interface, uma vez por Capability por processo, e aprende o recurso que ele usa agora. A mensagem termina com `; Hunter: <motivo>` quando isso também falhou. Rode a ferramenta `health` para conferir todas as Capabilities de uma vez. Quando o Hunter não conseguiu consertar, o Pinterest provavelmente mudou mais que um nome. Espere e tente mais uma vez, depois abra uma issue "source broken" com a mensagem e a data. Não cole cookies. Uma correção aprendida fica em `~/.config/botticelli/endpoints.json`. Veja [Resilience](./resilience.md).
 
 ## Mensagens de inicialização (stderr)
 
@@ -97,7 +97,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id | Passe a URL ou o id de um pin |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id (só sem login) | Passe a URL ou o id de um pin |
 | `<url> is not a pin. …` | A URL é de um board ou de um perfil | Use `collection` para boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada de `collection` não é um board | Passe a URL do board |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id `e1_…` ou uma URL `/pin/e1_…/` (`related` diz `cannot related`) | Use um link de pin de verdade |
@@ -106,7 +106,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `The short link <url> redirects to a non-https address` | O redirecionamento saiu do https | Use a URL do pin |
 | `The short link <url> redirects away from Pinterest (to <host>)` | O link aponta para outro site | Use a URL do pin |
 | `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | Esse pin não existe (apagado ou id errado) | Confira o link |
-| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe ou é privado | Confira a URL. Boards privados exigem login (planejado) |
+| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | O board não existe ou é privado | Confira a URL. Boards privados com login não foram testados |
 
 ### Respostas do Pinterest
 
@@ -117,8 +117,28 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | O Pinterest enviou uma página, não dados. Costuma ser um bloqueio ou uma mudança | Tente mais tarde e depois reporte |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | A resposta veio em um formato inesperado | Confira o link e depois reporte |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS ou timeout. Os detalhes incluem `no response within <ms> ms`, `no data for <ms> ms while reading the body` | Veja [Erros de rede](#erros-de-rede) |
+| `…; Hunter: no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable` | Todos os endpoints falharam e o Hunter não conseguiu abrir nenhum Chrome nem Chromium ([ordem de abertura](./resilience.md#ordem-de-abertura-do-navegador)) | Instale o Google Chrome, rode `npx playwright install chromium` ou defina `BOTTICELLI_CHROME` com o executável, e reinicie o agente. `BOTTICELLI_HUNTER=off` para a tentativa |
+| `…; Hunter: the site used no resource that answers <capability>: <names, or none seen>` | O Hunter abriu o site, mas nada do que viu respondeu à chamada | Abra uma issue "source broken" com a mensagem e a data. Não cole cookies |
+| `…; Hunter: the Hunter timed out after 30 s` | O site estava lento demais ou bloqueou o navegador sem interface | Tente de novo depois de reiniciar (uma caçada por processo), depois relate |
+| `…; Hunter's <Resource>: <reason>` | O Hunter aprendeu um recurso, mas a chamada que o usou falhou | Tente de novo. Se continuar falhando, relate |
 
 Link: [Resilience](./resilience.md), [Sources](./sources.md#solução-de-problemas--faq).
+
+### Login e arquivo de cookie
+
+Estas vêm do [login](./login.md) opcional. Um arquivo de cookie que está definido mas é recusado faz toda chamada ao Pinterest falhar, não só o `visual_search`. O botticelli não volta ao modo anônimo por conta própria.
+
+| Mensagem | Causa | Como resolver |
+|---|---|---|
+| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` sem login configurado | Crie um arquivo de cookie e defina a variável ([Login](./login.md)) |
+| `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão | Crie o arquivo de novo e reinicie o agente. Não clique em Sair naquela janela |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | O caminho está errado | Use um caminho absoluto até o arquivo. O `~` não é expandido no JSON |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | O arquivo existe mas a abertura falhou, por exemplo `EACCES` | Corrija as permissões |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is not a file` | O caminho é uma pasta ou outro tipo de entrada | Aponte para o arquivo |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which can be read by other users. Run: chmod 600 <path>` | O grupo ou outros usuários conseguem ler (macOS e Linux) | Rode o `chmod` indicado |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is larger than 64 KB` | O arquivo é grande demais para ser um arquivo de cookie | Guarde só os cookies do `pinterest.com` |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which has no live _pinterest_sess cookie. Export the cookies of a logged-in pinterest.com again` | Os cookies são de uma página sem login, de outro site, ou expiraram | Faça login e copie os cookies de novo |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be read (<code>)` | A leitura falhou depois da abertura | Confira o arquivo e o disco |
 
 ### Imagens
 
@@ -170,6 +190,8 @@ Link: [Library and moodboards](./library-and-moodboards.md#confinamento-de-camin
 |---|---|
 | `[botticelli] cache: <what>: <reason>` | Uma escrita ou limpeza do cache falhou. A chamada continua funcionando |
 | `[botticelli] could not save endpoint registry to <file>: <reason>` | Não foi possível salvar um endpoint aprendido. Confira as permissões da pasta |
+| `[botticelli] Hunter: <capability> now uses <Resource>` | O Hunter consertou essa Capability e salvou o recurso novo |
+| `[botticelli] Hunter: <capability>: <reason>` | Uma caçada falhou. Os motivos são os de [Respostas do Pinterest](#respostas-do-pinterest) |
 
 ## Ainda sem solução
 

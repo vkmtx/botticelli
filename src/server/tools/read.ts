@@ -1,10 +1,10 @@
-// The read-only tools: search, look, related, collection, get, palette. Nothing here writes to
+// The read-only tools: search, look, related, visual_search, collection, get, palette. Nothing here writes to
 // disk except the caches behind `ctx`. ADR 0001: only Refs and Sources, nothing Source-specific.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import type { CollectionInfo, ImageSize, PageOptions, Ref } from '../../core/types.js';
+import { cropProblem, type CollectionInfo, type ImageSize, type PageOptions, type Ref } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -89,7 +89,7 @@ async function processRefs(
 async function lookupTarget(
   ctx: ServerContext,
   input: string,
-  cap: 'related' | 'get'
+  cap: 'related' | 'get' | 'visualSearch'
 ): Promise<{ source: Source; arg: string }> {
   const resolved = ctx.handles.resolve(input);
   if (typeof resolved !== 'string') {
@@ -99,7 +99,7 @@ async function lookupTarget(
 }
 
 /** First Source with the Capability; none → the first Source, so requireCapability names it. */
-function firstWith(ctx: ServerContext, cap: 'related' | 'collection' | 'get'): Source {
+function firstWith(ctx: ServerContext, cap: 'related' | 'collection' | 'get' | 'visualSearch'): Source {
   const source =
     ctx.sources.find((s) => s.capabilities()[cap] && typeof s[cap] === 'function') ?? ctx.sources[0];
   if (!source) throw new RefusedError('No source is configured');
@@ -139,7 +139,7 @@ function interleave(lists: Ref[][]): Ref[] {
   return out;
 }
 
-/** search, look, related, collection, get, palette. */
+/** search, look, related, visual_search, collection, get, palette. */
 export function registerReadTools(server: McpServer, ctx: ServerContext): void {
   const limitShape = z.number().int().min(1).max(100).optional();
 
@@ -219,6 +219,37 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
       const page = await source.related!(arg, { limit: n, ...(cursor ? { cursor } : {}) });
+      const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
+      return withSheet(result, page.next ? { next: page.next } : {});
+    })
+  );
+
+  const cropShape = z
+    .object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+    .strict()
+    .superRefine((c, issue) => {
+      const problem = cropProblem(c);
+      if (problem) issue.addIssue({ code: 'custom', message: problem });
+    });
+
+  server.registerTool(
+    'visual_search',
+    {
+      description:
+        'Refs that look like this one, or like a region of it. `ref` is a handle (#3, p:3f9a) or a pin URL / id. `crop` picks a region as fractions of the image (x, y, w, h from the top-left). Needs a Source that is logged in.',
+      inputSchema: {
+        ref: text.min(1),
+        crop: cropShape.optional(),
+        limit: limitShape,
+        cursor: text.min(1).optional(),
+        sheet: z.boolean().optional(),
+      },
+    },
+    guard(async ({ ref, crop, limit, cursor, sheet }) => {
+      const { source, arg } = await lookupTarget(ctx, ref, 'visualSearch');
+      requireCapability(source, 'visualSearch');
+      const n = limit ?? ctx.config.search.limit;
+      const page = await source.visualSearch!(arg, { limit: n, ...(crop ? { crop } : {}), ...(cursor ? { cursor } : {}) });
       const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
       return withSheet(result, page.next ? { next: page.next } : {});
     })

@@ -1,0 +1,41 @@
+// The health tool: ask every Source to check its Capabilities. ADR 0001: nothing Source-specific here.
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { toolError, toolResult, type ServerContext } from '../context.js';
+
+/** Runs a tool body and turns any throw into an `isError` result with the message only. */
+function guard(fn: () => Promise<CallToolResult>): () => Promise<CallToolResult> {
+  return async () => {
+    try {
+      return await fn();
+    } catch (err) {
+      return toolError(err);
+    }
+  };
+}
+
+export function registerHealthTools(server: McpServer, ctx: ServerContext): void {
+  server.registerTool(
+    'health',
+    {
+      description:
+        'Check every Capability of every Source with one small real request each; a Source may repair a broken endpoint meanwhile. No params.',
+      inputSchema: {},
+    },
+    guard(async () => {
+      const sources: unknown[] = [];
+      for (const s of ctx.sources) {
+        if (!s.health) {
+          sources.push({ source: s.id, status: 'no health check' });
+          continue;
+        }
+        try {
+          sources.push(await s.health());
+        } catch (err) {
+          sources.push({ source: s.id, error: err instanceof Error && err.message ? err.message : 'Unexpected error' });
+        }
+      }
+      return toolResult({ sources });
+    })
+  );
+}

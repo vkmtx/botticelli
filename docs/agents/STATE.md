@@ -1,6 +1,6 @@
 # State of the project, for agents
 
-> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-04.
+> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-05.
 
 Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; a tradeoff recorded there is by design), `CONTRIBUTING.md` (rules), `docs/architecture.md`.
 
@@ -8,10 +8,10 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 | What | State |
 |---|---|
-| Release | v0.2.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
-| MCP server | 9 tools over stdio: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save`, `moodboard`. `visual_search` and `health` are not registered |
-| Sources | Pinterest only, anonymous. Are.na is M6 (#7) |
-| Milestones | M0–M3b and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M4 Hunter and `health` (#5), then M5 login (#6), M6 Are.na (#7), M7 npm (#8) |
+| Release | v0.3.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
+| MCP server | 11 tools over stdio: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`. `visual_search` needs the optional login |
+| Sources | Pinterest only, anonymous by default; optional login with `BOTTICELLI_PINTEREST_COOKIE_FILE` (M5). The Hunter (`src/sources/pinterest/hunter.ts`, M4) recovers a dead Candidate by itself with a headless Chrome; `BOTTICELLI_HUNTER=off` turns it off. Are.na is M6 (#7) |
+| Milestones | M0–M5 and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M6 Are.na (#7, waits for the owner's token), then M7 npm (#8) |
 | Open bugs | None. #29 (Windows: a dangling symlink on a save name was not seen as taken) and #30 (`cursor` on `related`/`collection`) shipped in v0.1.1 (#29 with advisory GHSA-gcjr-r22j-mxc6) |
 
 ## How work flows
@@ -25,7 +25,8 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 - **The server stays Source-agnostic** (ADR 0001). A Source marks a refusal `final` (`RefusedError`, `{ final: true }`) when the input is its own page that is not a ref; the server never carries a host list.
 - **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config or `BOTTICELLI_LIBRARY` (which wins) may point anywhere (the user's choice). Saves never overwrite.
-- **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" until login (M5).
+- **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" unless `BOTTICELLI_PINTEREST_COOKIE_FILE` is set (M5).
+- **The Hunter's browser in tests.** `createPinterestSource` uses the real browser only when neither `transport` nor `launchBrowser` is passed; a unit test with a fake transport gets no Hunter unless it injects a fake `launchBrowser`. A sniffed Candidate is third-party input: `candidateProblem` in `hunter.ts` is the gate, and the page opened is always built from the bundled default, never a learned one.
 - **Install from the release:** download the tarball first. npm 12 refuses `npm install -g <url>` by default (`allow-remote=none`).
 - **The wiki is generated.** Edit `docs/`, then `npm run wiki:check` and `npm run wiki:sync -- <clone of botticelli.wiki.git>`. Never edit the wiki by hand. Home comes from `docs/README.md`; Portuguese pages live in `docs/pt-BR/`.
 - **Roadmap chart** is rendered: edit `scripts/roadmap/milestones.json`, then `python3 scripts/roadmap/render.py --font <Cinzel.ttf>` (ImageMagick 7).

@@ -28,12 +28,13 @@ The interface is in `src/sources/types.ts`. The shared types it uses are in `src
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
   get?(ref: string): Promise<Ref>;
-  visualSearch?(imagePath: string, opts?: PageOptions): Promise<Page>;
+  visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
   fetchVideo?(url: string): Promise<FetchedVideo>;
 }
@@ -61,9 +62,11 @@ interface Capabilities {
 | `related` | `related(ref, opts)` | A page URL, short link or the Source's own id | `Page` |
 | `collection` | `collection(url, opts)` | A collection URL or slug | `CollectionPage` (a `Page` plus `collection` info) |
 | `get` | `get(ref)` | A page URL or id | One `Ref` |
-| `visualSearch` | `visualSearch(imagePath, opts)` | A path to a local image | `Page` |
+| `visualSearch` | `visualSearch(ref, opts)` | A pin of this Source (a page URL, short link or the Source's own id), plus an optional crop | `Page` |
 
-`PageOptions` has `limit`, `cursor` and `media` (`any`, `image` or `video`). A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+`PageOptions` has `limit`, `cursor` and `media` (`any`, `image` or `video`). `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+
+`prepare()` is optional. Implement it when `capabilities()` depends on something you read lazily, such as a login file. The server awaits it before it uses `capabilities()` to key the search cache, and a throw there fails the call.
 
 A `Ref` needs `source` (your id), `key` and `imageUrl`. Everything else is optional. Fill what the Source gives you. Do not fill `palette` or `dhash`: the pipeline does.
 
@@ -419,7 +422,7 @@ A built feature says `built (Mx)`. Planned work says `planned`. Describe as work
 
 **My Source needs a login for one method.** Report `false` while there is no session. Throw `CapabilityError` with the reason if the method is still on the object. Login is opt-in and the secret never goes through a chat ([ADR 0004](./adr/0004-optional-login.md)).
 
-**The server says `visualSearch` is not available.** No MCP tool calls `visualSearch` yet (`visual_search` is planned, M5). Implement it only when the tool exists.
+**The server says `visualSearch` is not available.** The `visual_search` tool calls `visualSearch` only when `capabilities().visualSearch` is `true`. Report `true` once the Source has a session that can do it, and `false` before. Throw `CapabilityError` with the reason if the method is called without one.
 
 **Where do I put code two adapters share?** There is no shared adapter helper yet. Open an issue before you import from another adapter's folder.
 

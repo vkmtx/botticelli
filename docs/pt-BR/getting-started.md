@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.2.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.3.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -11,8 +11,8 @@ Instale o servidor, adicione ao seu agente e peça referências. Em cerca de cin
 ## 1. Instale
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 ```
 
 Depois registre no seu agente. No Claude Code, a partir da pasta do seu projeto:
@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Todos os clientes aceitam a mesma entrada, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. A página [Instalação](./install.md) traz o arquivo e os passos para Claude Desktop, Cursor, VS Code, Codex CLI e Windsurf, além de notas para Windows e de como desinstalar. Inicie o seu agente a partir da pasta do projeto: a Library (`refs/`) é criada lá.
 
-Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com nove ferramentas: `search`, `look`, `related`, `collection`, `get`, `palette`, `frames`, `save` e `moodboard`.
+Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com onze ferramentas: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard` e `health`.
 
 ## 2. Busque, com uma Sheet
 
@@ -178,7 +178,7 @@ const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, la
 await writeFile('sheet.jpg', sheet);
 ```
 
-O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](./sources.md)).
+O `dropped` também guarda o motivo de cada Ref, como `min-width: 480 < 600` ou `blocked domain: etsy.com`. Uma busca sem login devolve Refs sem `id` de pin. Isso é normal ([Fontes](./sources.md)); um [login](./login.md) opcional dá ids reais a elas.
 
 ## Solução de problemas / FAQ
 

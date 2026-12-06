@@ -24,8 +24,8 @@ A failed tool call comes back with `isError` set and one message, with no stack 
 npm 12 refuses to install a tarball straight from a URL. Download the file first, then install the local file:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 ```
 
 The flag `--allow-remote=all` also works, but a local file is safer and works on npm 10, 11 and 12.
@@ -35,8 +35,8 @@ The flag `--allow-remote=all` also works, but a local file is safer and works on
 Use PowerShell's own downloader, or save the file from the release page in your browser:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.2.0/botticelli-0.2.0.tgz -OutFile botticelli-0.2.0.tgz
-npm install -g ./botticelli-0.2.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz -OutFile botticelli-0.3.0.tgz
+npm install -g ./botticelli-0.3.0.tgz
 ```
 
 ### No results or everything filtered
@@ -57,7 +57,7 @@ Filters run after Pinterest answers, so a tight filter with a small `limit` leav
 
 ### A ref from search does not work in get or related
 
-Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save` and `palette`. In `get` and `related` they fail with `"<key>" is not a pin. …`. Paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
+Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save` and `palette`. In `get` and `related` they fail with `"<key>" is not a pin. …`. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
 
 ### Network errors
 
@@ -65,7 +65,7 @@ Logged-out Pinterest gives search, board and related results no pin id. Their Ha
 
 ### Pinterest changed something
 
-Signs: `Pinterest search failed on every known endpoint` with the same HTTP status (403 or 404) for each endpoint. botticelli tries every known way to call Pinterest and promotes the one that works. When all fail, Pinterest probably changed. Wait and retry once, then open a "source broken" issue with the message and the date. Do not paste cookies. A learned fix lives in `~/.config/botticelli/endpoints.json`. See [Resilience](./resilience.md).
+Signs: `Pinterest search failed on every known endpoint` with the same HTTP status (403 or 404) for each endpoint. botticelli tries every known way to call Pinterest and promotes the one that works. When all fail, the [Hunter](./resilience.md#hunter-and-health) opens the real site in a headless Chrome, once per Capability per process, and learns the resource it uses now. The message then ends with `; Hunter: <reason>` when that failed too. Run the `health` tool to check every Capability at once. When the Hunter could not fix it, Pinterest probably changed more than a name. Wait and retry once, then open a "source broken" issue with the message and the date. Do not paste cookies. A learned fix lives in `~/.config/botticelli/endpoints.json`. See [Resilience](./resilience.md).
 
 ## Start-up messages (stderr)
 
@@ -97,7 +97,7 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 
 | Message | Cause | Fix |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address. Also shown for a search-result Handle with no pin id | Pass a pin URL or id |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address. Also shown for a search-result Handle with no pin id (logged out only) | Pass a pin URL or id |
 | `<url> is not a pin. …` | A board or profile URL | Use `collection` for boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input to `collection` is not a board | Pass the board URL |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | An `e1_…` id or `/pin/e1_…/` URL (`related` says `cannot related`) | Use a real pin link |
@@ -106,7 +106,7 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | `The short link <url> redirects to a non-https address` | The redirect left https | Use the pin URL |
 | `The short link <url> redirects away from Pinterest (to <host>)` | The link points to another site | Use the pin URL |
 | `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | No such pin (deleted or wrong id) | Check the link |
-| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | The board does not exist or is private | Check the URL. Private boards need a login (planned) |
+| `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | The board does not exist or is private | Check the URL. Private boards with a login were not tested |
 
 ### Pinterest answers
 
@@ -117,8 +117,28 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | `<Resource>: answered with a non-JSON body` / `…: the answer has no resource_response` | Pinterest sent a page, not data. Often a block or a change | Retry later, then report |
 | `PinResource: the answer holds no pin` / `BoardResource: the answer holds no board` | The answer had the wrong shape | Check the link, then report |
 | `Network error reaching <host>: <detail>` | DNS, TCP, TLS or timeout. Details include `no response within <ms> ms`, `no data for <ms> ms while reading the body` | See [Network errors](#network-errors) |
+| `…; Hunter: no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable` | Every endpoint failed and the Hunter could start no Chrome or Chromium ([launch order](./resilience.md#browser-launch-order)) | Install Google Chrome, run `npx playwright install chromium`, or set `BOTTICELLI_CHROME` to the executable, then restart the agent. `BOTTICELLI_HUNTER=off` stops the attempt |
+| `…; Hunter: the site used no resource that answers <capability>: <names, or none seen>` | The Hunter opened the site, but nothing it saw answered the call | Open a "source broken" issue with the message and the date. Do not paste cookies |
+| `…; Hunter: the Hunter timed out after 30 s` | The site was too slow, or blocked the headless browser | Retry after a restart (one hunt per process), then report |
+| `…; Hunter's <Resource>: <reason>` | The Hunter learned a resource, but the call that used it failed | Retry. If it keeps failing, report |
 
 Link: [Resilience](./resilience.md), [Sources](./sources.md#troubleshooting--faq).
+
+### Login and cookie file
+
+These come from the optional [login](./login.md). A cookie file that is set but refused fails every Pinterest call, not only `visual_search`. botticelli does not fall back to anonymous.
+
+| Message | Cause | Fix |
+|---|---|---|
+| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` with no login set | Make a cookie file and set the variable ([Login](./login.md#make-the-cookie-file)) |
+| `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session | Make the file again and restart the agent. Do not click Log out in that window |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | The path is wrong | Use an absolute path to the file. `~` is not expanded in JSON |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | The file exists but the open failed, for example `EACCES` | Fix its permissions |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is not a file` | The path is a folder or another kind of entry | Point at the file |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which can be read by other users. Run: chmod 600 <path>` | Group or others can read it (macOS and Linux) | Run the `chmod` shown |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which is larger than 64 KB` | The file is too big to be a cookie file | Keep only the `pinterest.com` cookies |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which has no live _pinterest_sess cookie. Export the cookies of a logged-in pinterest.com again` | The cookies are of a logged-out page, of another site, or expired | Log in, copy the cookies again |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be read (<code>)` | The read failed after the open | Check the file and the disk |
 
 ### Images
 
@@ -170,6 +190,8 @@ Link: [Library and moodboards](./library-and-moodboards.md#path-confinement-and-
 |---|---|
 | `[botticelli] cache: <what>: <reason>` | A cache write or prune failed. The call still works |
 | `[botticelli] could not save endpoint registry to <file>: <reason>` | A learned endpoint could not be saved. Check the folder's permissions |
+| `[botticelli] Hunter: <capability> now uses <Resource>` | The Hunter repaired that Capability and saved the new resource |
+| `[botticelli] Hunter: <capability>: <reason>` | A hunt failed. The reasons are the ones in [Pinterest answers](#pinterest-answers) |
 
 ## Still stuck
 

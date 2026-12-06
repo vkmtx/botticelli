@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServerContext } from './context.js';
+import { registerHealthTools } from './tools/health.js';
 import { registerLibraryTools } from './tools/library.js';
 import { registerReadTools } from './tools/read.js';
 import { registerVideoTools } from './tools/video.js';
@@ -15,5 +16,6 @@ export function createBotticelliServer(ctx: ServerContext): McpServer {
   registerReadTools(server, ctx);
   registerLibraryTools(server, ctx);
   registerVideoTools(server, ctx);
+  registerHealthTools(server, ctx);
   return server;
 }

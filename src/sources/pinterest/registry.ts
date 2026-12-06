@@ -86,7 +86,9 @@ export function createRegistry({
       };
       try {
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, JSON.stringify(learned, null, 2));
+        // Owner-only: what the Hunter learned is private to this user. `mode` only applies on creation.
+        fs.writeFileSync(file, JSON.stringify(learned, null, 2), { mode: 0o600 });
+        if (process.platform !== 'win32') fs.chmodSync(file, 0o600);
       } catch (err) {
         process.stderr.write(
           `[botticelli] could not save endpoint registry to ${file}: ${err instanceof Error ? err.message : String(err)}\n`

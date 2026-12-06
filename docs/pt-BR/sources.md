@@ -2,11 +2,11 @@
 
 # Fontes
 
-> **Status:** Pinterest sem login está pronto (M1). Pinterest com login está planejado (M5, #6). Are.na está planejado (M6, #7).
+> **Status:** Pinterest sem login está pronto (M1). Pinterest com login está pronto (M5, #6). Are.na está planejado (M6, #7).
 
 ## Em um minuto
 
-O Pinterest funciona hoje sem login: search, related (um salto), boards e detalhes de pin. Visual search e related encadeado precisam de login (planejado). Are.na está planejado e precisa de um token. Rode `capabilities()` em uma Source para ver o que ela consegue fazer agora.
+O Pinterest funciona sem login: search, related (um salto), boards e detalhes de pin. Visual search e related encadeado precisam de um [login](./login.md) opcional, que está pronto. Are.na está planejado e precisa de um token. Rode `capabilities()` em uma Source para ver o que ela consegue fazer agora.
 
 Uma Source é um lugar de onde vêm as Refs. Cada Source diz o que sabe fazer por meio de `capabilities()`. Uma Capability pode depender de login.
 
@@ -17,10 +17,10 @@ O que é cada método da interface `Source`, se um adapter é obrigado a ter, o 
 | Método | Capability | Obrigatório | Pinterest hoje | Usado por |
 |---|---|---|---|---|
 | `search` | `search` | sim | `true` | `search` |
-| `related` | `related` | não | `true` (um salto, só com pin ids reais) | `related` |
+| `related` | `related` | não | `true` (só com pin ids reais. Sem login, isso quer dizer um salto) | `related` |
 | `collection` | `collection` | não | `true` (boards públicos) | `collection` |
 | `get` | `get` | não | `true` (só com pin ids reais) | `get`, e `look`, `save` e `palette` para resolver uma URL ou id |
-| `visualSearch` | `visualSearch` | não | `false`. O método não existe no objeto | nenhuma ferramenta ainda (`visual_search` está planejada, M5) |
+| `visualSearch` | `visualSearch` | não | `true` quando há um arquivo de cookie e o Pinterest não recusou o login, senão `false`. O método sempre existe no objeto | `visual_search` |
 | `fetchImage` | nenhuma | sim | sempre disponível. Só `*.pinimg.com` | toda ferramenta que mostra ou salva uma imagem |
 
 `fetchVideo` é um método opcional de `Source` que baixa o vídeo de arquivo único de uma Ref para o `frames` (MP4 ou MP4 fragmentado, nunca HLS). Ele só busca na CDN da própria Source, o tamanho é limitado, e a Source Pinterest o tem.
@@ -29,10 +29,10 @@ O que é cada método da interface `Source`, se um adapter é obrigado a ter, o 
 
 Duas camadas definem quantas Refs uma chamada devolve, e os números não são os mesmos.
 
-| Camada | `search` | `related` | `collection` | Definido em |
-|---|---|---|---|---|
-| O adapter do Pinterest, quando você o chama pelo código sem `limit` | 20 | 20 | 25 | `DEFAULT_LIMIT` em `src/sources/pinterest/pinterest.ts` |
-| As ferramentas MCP, quando a chamada não traz `limit` | 24 | 24 | 24 | `search.limit` no [`botticelli.config.json`](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson), padrão 24 |
+| Camada | `search` | `related` | `collection` | `visual_search` | Definido em |
+|---|---|---|---|---|---|
+| O adapter do Pinterest, quando você o chama pelo código sem `limit` | 20 | 20 | 25 | 20 | `DEFAULT_LIMIT` em `src/sources/pinterest/pinterest.ts` |
+| As ferramentas MCP, quando a chamada não traz `limit` | 24 | 24 | 24 | 24 | `search.limit` no [`botticelli.config.json`](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson), padrão 24 |
 
 As ferramentas MCP sempre passam um `limit` ao adapter, então os 20 e 25 do adapter nunca valem pelo servidor. Eles valem para um script que chama `createPinterestSource()` direto. Um `limit` explícito vence nas duas camadas. As ferramentas aceitam de 1 a 100.
 
@@ -40,17 +40,17 @@ As ferramentas MCP sempre passam um `limit` ao adapter, então os 20 e 25 do ada
 
 | Capability | Pinterest, sem login | Pinterest, com login | Are.na |
 |---|---|---|---|
-| `search` | sim (pronto, M1) | sim (planejado, M5) | planejado (M6). Precisa de um token |
-| `related` | sim, um salto. Precisa de um link de pin real ou id numérico (pronto, M1) | encadeado a partir dos resultados de busca (planejado, M5) | fora do plano da v1 |
-| `collection` | sim, boards públicos (pronto, M1) | acrescenta boards privados (planejado, M5) | channels (planejado, M6) |
-| `get` | sim, com um link de pin real ou id numérico (pronto, M1) | sim (planejado, M5) | planejado (M6) |
-| `visualSearch` | não. Responde 401 | só se o teste (probe) passar (planejado, M5) | não |
+| `search` | sim (pronto, M1) | sim, com pin ids reais (pronto, M5) | planejado (M6). Precisa de um token |
+| `related` | sim, um salto. Precisa de um link de pin real ou id numérico (pronto, M1) | encadeado a partir dos resultados de busca (pronto, M5) | fora do plano da v1 |
+| `collection` | sim, boards públicos (pronto, M1) | boards públicos. Boards privados: não testado | channels (planejado, M6) |
+| `get` | sim, com um link de pin real ou id numérico (pronto, M1) | sim, também em resultados de busca (pronto, M5) | planejado (M6) |
+| `visualSearch` | não. Responde 401 | sim, um pin mais um crop opcional (pronto, M5. Testado em 2026-12-05) | não |
 
 O que foi medido em 2026-12-02, a partir do plano e dos ADRs:
 
-- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `get` e `related` em um Handle desses resultados são recusados com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de login (M5).
+- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `get` e `related` em um Handle desses resultados são recusados com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
 - `RelatedPinFeedResource` funciona sem login. `RelatedModulesResource` precisa de login.
-- `VisualSearchFlashlightUnifiedResource` responde 401 sem login.
+- `VisualSearchFlashlightUnifiedResource` responde 401 sem login. Com login funciona (testado em 2026-12-05).
 - A API v3 do Are.na responde 401 sem token.
 - 30 buscas seguidas e 10 em paralelo, sem login, não foram bloqueadas.
 
@@ -62,7 +62,7 @@ Pronto no M1. Lê os recursos JSON de `www.pinterest.com` sem navegador e sem lo
 
 | Entrada | Formas aceitas |
 |---|---|
-| Pin (`related`, `get`) | Um id numérico. Uma URL `pinterest.<tld>/pin/<id>/` em qualquer domínio regional do Pinterest. Um link curto `pin.it` |
+| Pin (`related`, `get`, `visualSearch`) | Um id numérico. Uma URL `pinterest.<tld>/pin/<id>/` em qualquer domínio regional do Pinterest. Um link curto `pin.it` |
 | Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, ou `<user>/<board>` |
 | Id anônimo | Um id `e1_…`, quando aparece, é recusado com um `CapabilityError` que diz o que fazer. Resultados sem id nenhum são recusados com "… is not a pin" |
 
@@ -116,9 +116,11 @@ Campos que uma Ref do Pinterest pode ter: `key`, `id`, `pageUrl`, `title`, `desc
 
 ## Pinterest, com login
 
-> **Status:** planejado (M5, #6). Veja [Login](./login.md).
+> **Status:** pronto (M5, #6). Veja [Login](./login.md).
 
-Libera `related` encadeado, boards privados e, se o probe passar, visual search. O modo anônimo continua sendo o padrão.
+Aponte `BOTTICELLI_PINTEREST_COOKIE_FILE` para um arquivo de cookie e o adapter envia a sessão em toda chamada de recurso do Pinterest. Isso libera pin ids reais no `search`, então `related` e `get` funcionam em resultados de busca e o `related` encadeia. Libera também o `visualSearch`. Boards privados não foram testados. O modo anônimo continua sendo o padrão.
+
+O arquivo é lido na primeira chamada ao Pinterest e guardado depois de aceito. Se o arquivo está definido mas é recusado, toda chamada ao Pinterest falha com o motivo, e a chamada seguinte lê o arquivo de novo, então uma correção vale sem reiniciar. Se o Pinterest recusa a sessão (401 ou 403), `capabilities()` passa a informar `visualSearch: false` e o `visual_search` diz para criar o arquivo de novo. A chave do cache de busca inclui as capabilities, então resultados guardados sem login não são reaproveitados depois do login.
 
 ## Are.na
 
@@ -137,7 +139,8 @@ import { createPinterestSource } from './src/sources/pinterest/index.js';
 
 const pinterest = createPinterestSource();
 console.log(pinterest.capabilities());
-// { search: true, related: true, collection: true, get: true, visualSearch: false }
+// Sem login: { search: true, related: true, collection: true, get: true, visualSearch: false }
+// Com BOTTICELLI_PINTEREST_COOKIE_FILE definido: visualSearch é true
 
 // A board, then a second page.
 const first = await pinterest.collection!('awsmd_com/app-design', { limit: 12 });
@@ -148,7 +151,7 @@ const second = await pinterest.collection!('awsmd_com/app-design', { limit: 12, 
 const related = await pinterest.related!('https://pin.it/xxxxxxx', { limit: 10 });
 ```
 
-Hoje `visualSearch` é `false`, então `pinterest.visualSearch` não está definido no objeto. O código chama `collection!` e `related!` porque os dois métodos são opcionais na interface `Source`.
+O código chama `collection!` e `related!` porque os dois métodos são opcionais na interface `Source`. `pinterest.visualSearch` sempre existe no objeto, mas só funciona quando `capabilities().visualSearch` é `true`. Chamado sem login, ele lança um `CapabilityError`. Uma chamada com login recebe a ref de um pin e um crop opcional: `pinterest.visualSearch!('1128714725389331478', { limit: 12, crop: { x: 0, y: 0, w: 1, h: 0.5 } })`.
 
 ## Solução de problemas / FAQ
 
