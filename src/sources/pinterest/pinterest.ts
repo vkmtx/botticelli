@@ -361,6 +361,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         present = true;
         // the dropped file, unchanged: stays anonymous, with its notice
         if (dropped && print !== undefined && print === droppedPrint) return;
+        // a new file refused: calls fail with its reason, so the expiry notice ("runs anonymously") no longer holds
+        dropped = false;
+        droppedStamp = undefined;
+        droppedPrint = undefined;
         throw err;
       }
       if (started !== generation) return;

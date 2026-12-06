@@ -347,6 +347,8 @@ describe('fix round 2: a refusal after a drop, and concurrent drops', () => {
     expect(err).toBeInstanceOf(RefusedError);
     expect(err!.message).toContain('chmod 600');
     noSecrets(err!.message);
+    // the call failed, so no notice may claim it ran anonymously
+    expect(src.notice!()).toBeUndefined();
     const { login } = await src.health!();
     expect(login?.warning).toContain('chmod 600');
     noSecrets(login?.warning);
