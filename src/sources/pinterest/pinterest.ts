@@ -14,6 +14,7 @@ import type {
   FetchedVideo,
   HealthReport,
   ImageSize,
+  LoginState,
   Page,
   PageOptions,
   Ref,
@@ -83,7 +84,9 @@ const HEALTH_QUERY = 'poster';
 const HEALTH_PIN = '1128714725389331478';
 const HEALTH_BOARD = 'awsmd_com/app-design';
 const HEALTH_LIMIT = 5;
-const NEEDS_LOGIN = 'needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)';
+const NEEDS_LOGIN = 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)';
+/** `health` warns this long before the session cookie expires. */
+const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
@@ -337,6 +340,31 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     })().finally(() => {
       loading = undefined;
     }));
+
+  /**
+   * The login as `health` reports it: paths and dates only, never a cookie. Reads the file first, so
+   * a new or fixed file shows up; a refused file is logged out, with the refusal as the warning.
+   */
+  async function loginState(): Promise<LoginState> {
+    let refusal: string | undefined;
+    try {
+      await ready();
+    } catch (err) {
+      refusal = err instanceof Error ? err.message : String(err);
+    }
+    const state: LoginState = { loggedIn: session.loggedIn() };
+    if (present) {
+      state.from = where.from;
+      state.file = where.file;
+    }
+    const ends = state.loggedIn ? login?.expires : undefined;
+    if (ends) state.expires = ends.toISOString().slice(0, 10);
+    if (refusal) state.warning = refusal;
+    else if (dropped) state.warning = expired(where.file);
+    else if (ends && state.expires && ends.getTime() - Date.now() < EXPIRY_WARNING_MS)
+      state.warning = `The Pinterest session expires on ${state.expires}, in less than 7 days. Log in again with \`login pinterest\`, or replace ${where.file} with a fresh cookie export.`;
+    return state;
+  }
 
   // ---- one resource call ----
 
@@ -908,7 +936,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       } else {
         checks.push({ capability: 'visualSearch', ok: false, skipped: NEEDS_LOGIN, ms: 0 });
       }
-      return { source: SOURCE, checks };
+      return { source: SOURCE, login: await loginState(), checks };
     },
 
     async fetchImage(url, size): Promise<FetchedImage> {

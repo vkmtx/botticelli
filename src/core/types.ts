@@ -135,8 +135,21 @@ export interface CapabilityHealth {
   ms: number;
 }
 
+/** A Source's login as `health` reports it: where it comes from and when it ends, never the credential. */
+export interface LoginState {
+  loggedIn: boolean;
+  /** 'default': the user config dir; 'env': an env var. */
+  from?: 'default' | 'env';
+  /** The cookie file's path, never its contents. */
+  file?: string;
+  /** The session cookie's expiry, YYYY-MM-DD, when the file carries one. */
+  expires?: string;
+  warning?: string;
+}
+
 export interface HealthReport {
   source: SourceId;
+  login?: LoginState;
   checks: CapabilityHealth[];
 }
 
