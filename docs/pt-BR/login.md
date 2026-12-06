@@ -2,11 +2,11 @@
 
 # Login
 
-> **Status:** pronto (M5, #6). Design e resultados do probe: [ADR 0004](../adr/0004-optional-login.md). Testado ao vivo em 2026-12-05.
+> **Status:** pronto (M5, #6; caminho padrão, `logout`, aviso de expiração e estado do login no `health`, #49). Design e resultados do probe: [ADR 0004](../adr/0004-optional-login.md) e [ADR 0006](../adr/0006-interactive-login.md). Testado ao vivo em 2026-12-05. A janela de navegador do ADR 0006 ainda não foi construída.
 
 ## Em um minuto
 
-O botticelli funciona sem login e sempre vai funcionar. O login é opcional e só liga se você ativar. Para isso, aponte `BOTTICELLI_PINTEREST_COOKIE_FILE` para um arquivo de cookie que você mesmo criou, fora de qualquer chat. Use uma conta secundária.
+O botticelli funciona sem login e sempre vai funcionar. O login é opcional e só liga se você ativar. Para isso, coloque um arquivo de cookie que você mesmo criou, fora de qualquer chat, no caminho padrão (abaixo). A próxima chamada ao Pinterest já o usa, sem reiniciar. `BOTTICELLI_PINTEREST_COOKIE_FILE` aponta para outro lugar e substitui o padrão. Use uma conta secundária.
 
 ## O que o login libera
 
@@ -41,7 +41,16 @@ O arquivo também pode ser um `cookies.txt` no formato Netscape, o que curl e yt
 
 ## Ativar
 
-Coloque a variável na config do servidor MCP:
+Coloque o arquivo no arquivo de cookie padrão. A presença dele liga o login:
+
+| Sistema | Arquivo de cookie padrão |
+|---|---|
+| macOS e Linux | `~/.config/botticelli/pinterest.cookie` (dentro de `$XDG_CONFIG_HOME` quando ele é um caminho absoluto) |
+| Windows | `%APPDATA%\botticelli\pinterest.cookie` |
+
+Sem reiniciar e sem mudar config: o botticelli procura o arquivo a cada chamada ao Pinterest enquanto estiver sem login. Se o arquivo não existe, o botticelli continua anônimo e nada falha.
+
+Para guardar o arquivo em outro lugar, defina a variável na config do servidor MCP. Ela substitui o arquivo de cookie padrão:
 
 ```json
 {
@@ -54,15 +63,29 @@ Coloque a variável na config do servidor MCP:
 }
 ```
 
-Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agente.
+Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agente depois de adicionar ou mudar a variável.
 
 ## Como funciona
 
 - O arquivo é lido na primeira chamada ao Pinterest. Um arquivo recusado é lido de novo na chamada seguinte, então uma correção vale sem reiniciar.
+- Um arquivo no caminho padrão é conferido a cada chamada enquanto o botticelli estiver sem login, então um arquivo que você adiciona depois é pego na hora.
 - O botticelli guarda só os cookies de `pinterest.com`, pula os vencidos e exige o `_pinterest_sess`.
 - A partir daí, toda chamada de resource do Pinterest leva a sessão. Downloads de imagem e vídeo do CDN nunca levam.
-- Se o Pinterest recusar a sessão (401 ou 403), o botticelli descarta a sessão até o fim da execução e segue sem login. Nesse caso o `visual_search` falha com uma mensagem pedindo para criar o arquivo de novo.
+- Se o Pinterest recusar a sessão (401 ou 403), o botticelli descarta a sessão e segue sem login. Nesse caso o `visual_search` falha com uma mensagem pedindo para criar o arquivo de novo. Daí em diante, todo resultado de ferramenta traz uma linha `Notice:` dizendo que a sessão expirou e nomeando o arquivo, até o login voltar.
+- O login volta quando o arquivo muda: o botticelli lê o arquivo de novo na chamada seguinte e o usa quando o conteúdo ou a data de modificação difere do que expirou. O mesmo arquivo expirado mantém o botticelli anônimo.
+- O `health` mostra o login: se está ligado, de onde vem (`default` ou `env`), o caminho do arquivo, a data de expiração do cookie de sessão quando o arquivo a traz, e um aviso quando a sessão expira em menos de 7 dias. Ele nunca mostra o cookie ([`health`](./tools.md#health)).
 - Se o arquivo estiver configurado mas for recusado, toda chamada ao Pinterest falha e a mensagem diz o motivo. O botticelli não volta para o modo anônimo em silêncio.
+
+## Sair (logout)
+
+Dois jeitos, o mesmo efeito:
+
+- a ferramenta `logout` com `{"source":"pinterest"}` ([`logout`](./tools.md#logout));
+- o comando `botticelli logout pinterest`, que também funciona quando o servidor MCP não consegue iniciar.
+
+O logout apaga o arquivo de cookie padrão e mais nada, e o botticelli fica anônimo a partir da próxima chamada, sem reiniciar. Ele apaga só o arquivo exato no caminho padrão. Um symlink ali é removido, nunca o alvo dele. Se não houver arquivo, ele avisa.
+
+Com `BOTTICELLI_PINTEREST_COOKIE_FILE` definida, o logout não apaga nada. Ele responde que o login vem dessa variável; tire a variável da config do MCP para sair. Sair aqui não encerra a sessão no Pinterest. Para revogá-la, saia da conta no pinterest.com.
 
 ## Promessas de segurança
 
@@ -70,6 +93,7 @@ Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agen
 - O valor é lido do disco. Ele nunca passa pelas ferramentas MCP.
 - No macOS e no Linux, um arquivo legível por grupo ou por outros é recusado.
 - Um arquivo acima de 64 KB é recusado.
+- O logout apaga um caminho só: o arquivo de cookie padrão. Nunca uma pasta, nunca um caminho que você passe, nunca o arquivo da variável de ambiente.
 - O pull request do M5 passou por uma revisão de segurança.
 
 ## Use uma conta secundária
@@ -80,13 +104,17 @@ Fazer scraping com login pode restringir a conta. Use uma conta que você possa 
 
 **Preciso fazer login?** Não. Tudo funciona sem login, menos o `visual_search` e o `related` encadeado a partir de resultados de busca.
 
+**Como eu saio?** Chame a ferramenta `logout` ou rode `botticelli logout pinterest` ([Sair](#sair-logout)).
+
 **Onde eu colo o meu cookie?** No arquivo, nunca num chat. Se você colou um cookie num chat ou numa issue, saia dessa sessão no Pinterest para revogá-lo e crie um arquivo novo.
 
 **"… can be read by other users".** Rode `chmod 600` no arquivo. A próxima chamada lê o arquivo de novo; não precisa reiniciar.
 
 **"… has no live _pinterest_sess cookie".** Você copiou os cookies de uma página sem login, ou de outro site. Entre na conta e copie de novo.
 
-**O `visual_search` diz que o login foi recusado.** A sessão venceu ou foi encerrada. Crie o arquivo de novo e reinicie o agente.
+**O `visual_search` diz que o login foi recusado.** A sessão venceu ou foi encerrada. Troque o arquivo de cookie por uma exportação nova. O botticelli o lê de novo na próxima chamada; não precisa reiniciar.
+
+**Uma linha `Notice:` diz que a sessão do Pinterest expirou.** Mesma solução: grave um arquivo de cookie novo no caminho que o aviso nomeia. O aviso fica em todo resultado de ferramenta até o botticelli ler um arquivo diferente.
 
 **Quanto tempo o cookie dura?** O `_pinterest_sess` medido em 2026-12-05 tinha cerca de um ano pela frente. Sair da conta encerra antes.
 

@@ -130,7 +130,7 @@ These come from the optional [login](./login.md). A cookie file that is set but 
 
 | Message | Cause | Fix |
 |---|---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` with no login set | Make a cookie file and set the variable ([Login](./login.md#make-the-cookie-file)) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | `visual_search` with no login set | Put a cookie file at the default path, or set `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md#make-the-cookie-file)) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session | Make the file again and restart the agent. Do not click Log out in that window |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | The path is wrong | Use an absolute path to the file. `~` is not expanded in JSON |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | The file exists but the open failed, for example `EACCES` | Fix its permissions |

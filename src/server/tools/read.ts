@@ -247,6 +247,8 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     },
     guard(async ({ ref, crop, limit, cursor, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'visualSearch');
+      // A default cookie file is read here, before the Capability is trusted.
+      await source.prepare?.();
       requireCapability(source, 'visualSearch');
       const n = limit ?? ctx.config.search.limit;
       const page = await source.visualSearch!(arg, { limit: n, ...(crop ? { crop } : {}), ...(cursor ? { cursor } : {}) });
