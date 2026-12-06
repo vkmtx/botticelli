@@ -307,26 +307,41 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   let loading: Promise<void> | undefined;
   /** Bumped by `logout()`: a read that started before it is not applied after it. */
   let generation = 0;
+  /** Back to no login: a read in flight is not applied, and no notice. `logout()` and a default cookie file deleted elsewhere. */
+  const forget = () => {
+    generation++;
+    session = createSession();
+    login = undefined;
+    present = false;
+    dropped = false;
+    droppedStamp = undefined;
+  };
   /**
    * Reads the cookie file before a resource call while not logged in, so a new, fixed or replaced file
    * takes effect without a restart. A refused file makes every call fail with its RefusedError: the
-   * user asked for a login, and going anonymous quietly would hide the mistake. A missing default
-   * cookie file is no login. Concurrent calls share one read.
+   * user asked for a login, and going anonymous quietly would hide the mistake. The exception is a
+   * login the site already dropped: it stays anonymous with its notice (ADR 0004: the call is retried
+   * anonymously), so an expired export does not turn into failing calls. A missing default cookie
+   * file is no login, also while logged in: a `botticelli logout pinterest` in another process logs
+   * this one out on its next call. Concurrent calls share one read.
    */
   const ready = (): Promise<void> =>
     (loading ??= (async () => {
-      if (session.loggedIn()) return;
       if (where.from === 'default' && !mayExist(where.file)) {
         // No default cookie file: anonymous, with no async I/O on every call (it would also stall fake timers).
+        if (session.loggedIn() || dropped || login) forget();
         present = false;
         return;
       }
+      if (session.loggedIn()) return;
       const started = generation;
       let read: CookieLogin | undefined;
       try {
         read = await readCookieFile(where.file, where.from);
       } catch (err) {
+        if (started !== generation) return;
         present = true;
+        if (dropped) return; // the dropped login stays anonymous, with its notice
         throw err;
       }
       if (started !== generation) return;
@@ -380,7 +395,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     keepLogin = false
   ): Promise<Reply> {
     await ready();
-    const sentLoggedIn = session.loggedIn();
+    const sent = session;
+    const sentLoggedIn = sent.loggedIn();
     const sourceUrl = fill(candidate.sourceUrl, vars);
     const options = fill(candidate.options, vars);
     if (bookmark) options.bookmarks = [bookmark];
@@ -401,12 +417,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           'X-Pinterest-AppState': 'active',
           'X-Pinterest-PWS-Handler': candidate.handler,
           'X-Pinterest-Source-Url': sourceUrl,
-          ...session.headers(),
+          ...sent.headers(),
         },
       },
       2
     );
-    session.absorb(res);
+    // Into the session that sent it: an answer to a request from before logout() never reaches the new jar.
+    sent.absorb(res);
     const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
 
     let body: unknown;
@@ -422,6 +439,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
       if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
+        // Sent with a session that logout() or a new login has since replaced: not this login's refusal. Retry with the current one.
+        if (sent !== session) return attempt(capability, candidate, vars, bookmark);
         // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
@@ -808,12 +827,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         return `The Pinterest login comes from BOTTICELLI_PINTEREST_COOKIE_FILE (${where.file}). botticelli deleted nothing: remove that variable from the MCP config to log out.`;
       }
       const deleted = await removeCookieFile(where.file);
-      generation++;
-      session = createSession();
-      login = undefined;
-      present = false;
-      dropped = false;
-      droppedStamp = undefined;
+      forget();
       return deleted
         ? `Logged out of Pinterest: deleted ${where.file}. The next call is anonymous.`
         : `Not logged in to Pinterest: there is no cookie file at ${where.file}.`;

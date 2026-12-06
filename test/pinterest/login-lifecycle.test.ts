@@ -255,3 +255,77 @@ describe('logout()', () => {
     expect(f.cookies.at(-1)).toContain(`_pinterest_sess=${SESS}`);
   });
 });
+
+describe('fix round 1: the login lifecycle across expiry, other processes and in-flight calls', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a Netscape session past its expiry: the 401 drop stays anonymous, every later call succeeds', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = Date.UTC(2027, 0, 1);
+    vi.setSystemTime(now);
+    const exp = Math.floor(now / 1000) + 3600;
+    const { file } = configDir();
+    const line = (name: string, value: string) => `.pinterest.com\tTRUE\t/\tTRUE\t${exp}\t${name}\t${value}`;
+    fs.writeFileSync(file, ['# Netscape HTTP Cookie File', line('_pinterest_sess', SESS), line('csrftoken', CSRF), ''].join('\n'));
+    fs.chmodSync(file, 0o600);
+    const f = fake((cookie) => (cookie?.includes(SESS) && Date.now() > exp * 1000 ? refused(401) : feed(['1'])));
+    const src = make(f.transport, file);
+    await src.search('cats', { limit: 1 });
+    expect(f.cookies[0]).toContain(SESS);
+
+    vi.setSystemTime(now + 2 * 3600 * 1000);
+    await expect(src.search('dogs', { limit: 1 })).resolves.toBeDefined();
+    expect(f.cookies.at(-1)).toBeNull();
+    const notice = src.notice!();
+    expect(notice).toContain('login pinterest');
+    noSecrets(notice);
+
+    await expect(src.search('birds', { limit: 1 })).resolves.toBeDefined();
+    expect(f.cookies.at(-1)).toBeNull();
+    expect(src.notice!()).toBe(notice);
+  });
+
+  it('a logout in another process (the CLI) makes the running Source anonymous on its next call', async () => {
+    const { file } = configDir();
+    write(file, SESS);
+    const f = fake();
+    const server = make(f.transport, file);
+    await server.search('cats', { limit: 1 });
+    expect(f.cookies.at(-1)).toContain(SESS);
+
+    const cli = make(fake().transport, file);
+    await cli.logout!();
+    expect(fs.existsSync(file)).toBe(false);
+
+    await server.search('dogs', { limit: 1 });
+    expect(f.cookies.at(-1) ?? '').not.toContain('_pinterest_sess');
+    expect((await server.health!()).login).toEqual({ loggedIn: false });
+  });
+
+  it('a 401 on a request that was in flight across logout() leaves no notice', async () => {
+    const { file } = configDir();
+    write(file, SESS);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inFlight = new Promise<void>((r) => (entered = r));
+    const transport: Transport = async (url, init) => {
+      const cookie = new Headers(init?.headers).get('cookie');
+      if (resourceName(url) && cookie?.includes(SESS)) {
+        entered();
+        await gate;
+        return refused(401);
+      }
+      return feed(['1']);
+    };
+    const src = make(transport, file);
+    const pending = src.search('cats', { limit: 1 });
+    await inFlight;
+    await src.logout!();
+    release();
+    await expect(pending).resolves.toBeDefined();
+    expect(src.notice!()).toBeUndefined();
+  });
+});
