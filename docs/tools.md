@@ -460,7 +460,7 @@ This is the Sheet for that request: the top half of a search result for `swiss p
 
 | Message | Meaning |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | No login is set. See [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | No login is set: no file at the default path (shown as `<path>`) and no `BOTTICELLI_PINTEREST_COOKIE_FILE`. Put a cookie file at the default path, or set the variable. See [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session. Make the file again |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | The region leaves the image |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` or `y` is below 0, or 1 or more |

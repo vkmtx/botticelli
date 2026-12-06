@@ -460,7 +460,7 @@ Esta é a Sheet dessa requisição: a metade de cima de um resultado de busca po
 
 | Mensagem | Significado |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | Nenhum login definido. Veja [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | Nenhum login definido: sem arquivo no caminho padrão (mostrado como `<path>`) e sem `BOTTICELLI_PINTEREST_COOKIE_FILE`. Coloque um arquivo de cookie no caminho padrão, ou defina a variável. Veja [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão. Crie o arquivo de novo |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | A região sai da imagem |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` ou `y` é menor que 0, ou 1 ou mais |
