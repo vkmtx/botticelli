@@ -3,6 +3,7 @@
 // points at one (ADR 0004, 0006).
 // Which resource answers a capability is data (registry.ts), the
 // pins are found by shape (extract.ts), and the network rules live in transport.ts.
+import { statSync } from 'node:fs';
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
   Capabilities,
@@ -276,6 +277,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---- the login ----
 
+  /** False only when nothing is at `file`; any other stat failure is left to the read, which refuses it. */
+  const mayExist = (file: string): boolean => {
+    try {
+      return statSync(file, { throwIfNoEntry: false }) !== undefined;
+    } catch {
+      return true;
+    }
+  };
+
   /** An explicit file (option or env var) wins over the default cookie file. */
   const explicit = opts.cookieFile || process.env.BOTTICELLI_PINTEREST_COOKIE_FILE || undefined;
   const where = explicit
@@ -303,6 +313,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const ready = (): Promise<void> =>
     (loading ??= (async () => {
       if (session.loggedIn()) return;
+      if (where.from === 'default' && !mayExist(where.file)) {
+        // No default cookie file: anonymous, with no async I/O on every call (it would also stall fake timers).
+        present = false;
+        return;
+      }
       const started = generation;
       let read: CookieLogin | undefined;
       try {
