@@ -14,7 +14,7 @@ function fail(err: unknown): never {
   process.exit(1);
 }
 
-// A subcommand (`botticelli logout pinterest`) runs before the config, so it works when the server cannot start.
+// A subcommand (`botticelli login pinterest`, `botticelli logout pinterest`) runs before the config, so it works when the server cannot start.
 const code = await runCli(process.argv.slice(2), {
   sources: [createPinterestSource()],
   out: (s) => process.stdout.write(`${s}\n`),
