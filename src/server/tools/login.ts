@@ -24,6 +24,9 @@ export function registerLoginTools(server: McpServer, ctx: ServerContext): void 
       description:
         'Log out of a Source: delete the login botticelli keeps for it at its default path, so the next call is anonymous, with no restart. A login set through an env var is not touched; the answer says how to remove it. `source`: a Source id, e.g. "pinterest".',
       inputSchema: { source: z.string().min(1) },
+      // Deleting the login is destructive: a client that honours the hint asks before a
+      // prompt-injected call can log the user out (#52).
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     guard(async ({ source }) => {
       const s = sourceFor(ctx, source);

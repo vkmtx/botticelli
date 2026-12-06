@@ -883,6 +883,8 @@ Result (the shape, not a captured run):
 
 When there is no file the message is `Not logged in to Pinterest: there is no cookie file at <path>.` With the environment variable set it is `The Pinterest login comes from BOTTICELLI_PINTEREST_COOKIE_FILE (<path>). botticelli deleted nothing: remove that variable from the MCP config to log out.` An unknown Source, or one without a login, comes back as an error.
 
+The tool is marked `destructiveHint: true` (and not read-only), so an MCP client that honours tool annotations asks before it runs. That keeps a prompt-injected call from logging you out silently.
+
 The same works from a terminal, and does not need the MCP server to start: `botticelli logout pinterest`. It prints the message and exits 0; a wrong Source id exits 2.
 
 While a Source's login is expired, every tool result carries one extra text line, `Notice: <message>`, after the usual content ([Login](./login.md#how-it-works)). The code is in `src/server/tools/login.ts` and `src/server/cli.ts`.

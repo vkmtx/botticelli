@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Added
 
 - Pinterest login from a default cookie file: put it at `~/.config/botticelli/pinterest.cookie` (macOS and Linux; `%APPDATA%\botticelli\pinterest.cookie` on Windows) and the next call uses it, with no restart and no environment variable. `BOTTICELLI_PINTEREST_COOKIE_FILE` still overrides the default ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md)).
-- `logout` tool and `botticelli logout <source>` command: delete the default cookie file so the next call is anonymous. A login set through the environment variable is not touched.
+- `logout` tool and `botticelli logout <source>` command: delete the default cookie file so the next call is anonymous. A login set through the environment variable is not touched. The tool is marked destructive, so a client that honours annotations asks before it runs.
 - Expiry notice: while Pinterest refuses the login, every tool result carries a `Notice:` line that names the file to replace. Calls keep working anonymously meanwhile. The server now has twelve tools.
 - `health` shows the login state: whether it is on, where it comes from, the file path, the session expiry date, and a warning when the session expires in less than 7 days. It never shows the cookie.
 - A changed cookie file is read again without a restart, including one that was refused or missing before.

@@ -883,6 +883,8 @@ Resultado (o formato, não uma execução capturada):
 
 Quando não há arquivo, a mensagem é `Not logged in to Pinterest: there is no cookie file at <path>.` Com a variável de ambiente definida, é `The Pinterest login comes from BOTTICELLI_PINTEREST_COOKIE_FILE (<path>). botticelli deleted nothing: remove that variable from the MCP config to log out.` Uma Source desconhecida, ou sem login, volta como erro.
 
+A ferramenta é marcada `destructiveHint: true` (e não somente leitura), então um cliente MCP que respeita as anotações de ferramenta pergunta antes de rodá-la. Assim uma chamada vinda de prompt injection não tira seu login em silêncio.
+
 O mesmo funciona num terminal, e não precisa que o servidor MCP inicie: `botticelli logout pinterest`. Ele imprime a mensagem e sai com 0; um id de Source errado sai com 2.
 
 Enquanto o login de uma Source está expirado, todo resultado de ferramenta traz uma linha de texto extra, `Notice: <mensagem>`, depois do conteúdo de sempre ([Login](./login.md#como-funciona)). O código está em `src/server/tools/login.ts` e `src/server/cli.ts`.
