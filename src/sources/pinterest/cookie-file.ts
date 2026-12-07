@@ -15,6 +15,19 @@ const MAX_BYTES = 64 * 1024;
 const PINTEREST_HOST = /^(?:[a-z0-9-]+\.)*pinterest\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2})$/;
 export const isPinterestHost = (host: string): boolean => PINTEREST_HOST.test(host);
 
+/**
+ * The hosts whose cookies the interactive login keeps and writes (#55): `pinterest.com`,
+ * `www.pinterest.com`, and a two-letter regional subdomain of pinterest.com (`br.pinterest.com`…).
+ * Narrower than `isPinterestHost` on purpose. Every request of the saved login goes to
+ * www.pinterest.com, where a browser sends only `.pinterest.com` and `www.pinterest.com` cookies;
+ * a regional subdomain is kept because Pinterest sends some users there, and anything under
+ * pinterest.com is Pinterest's own. Another TLD (`pinterest.fr`, `pinterest.co.uk`, `pinterest.tk`…)
+ * is dropped: no request of the saved login would carry it, and `isPinterestHost` would accept a
+ * two-letter TLD Pinterest does not own. Not a list of ccTLDs, so there is nothing to keep current.
+ */
+const LOGIN_COOKIE_HOST = /^(?:(?:www|[a-z]{2})\.)?pinterest\.com$/;
+export const isLoginCookieHost = (host: string): boolean => LOGIN_COOKIE_HOST.test(host);
+
 // RFC 6265 token for the name; printable ASCII without space, quote, comma, semicolon or backslash for the value.
 const NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const VALUE = /^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*$|^"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]*"$/;

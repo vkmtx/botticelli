@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Added
+
+- `login` honours the MCP call's cancel: when the client cancels the call or gives up on it, the window closes, nothing is saved, and the next `login` is accepted instead of refused as "already open". A call cancelled before it starts opens no window ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md#log-in)).
+- `login` sends MCP progress notifications about every 10 seconds while the window is open, when the client gave a progress token.
+
+### Changed
+
+- The login writes only the cookies of `pinterest.com`, `www.pinterest.com` and the regional `xx.pinterest.com` hosts; other Pinterest TLDs and look-alike domains are dropped.
+- The timeout message names the real wait instead of a fixed "5 minutes".
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
@@ -98,7 +110,8 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.4.0...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.5.0...dev
+[0.5.0]: https://github.com/vkmtx/botticelli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/vkmtx/botticelli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vkmtx/botticelli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vkmtx/botticelli/compare/v0.1.1...v0.2.0

@@ -12,6 +12,12 @@ import type {
   VisualSearchOptions,
 } from '../core/types.js';
 
+/** Options of `Source.login`. */
+export interface LoginOptions {
+  /** The caller's cancel (the MCP call's abort signal: a client cancel, its timeout or a closed transport). Already aborted: no window opens. */
+  signal?: AbortSignal;
+}
+
 /**
  * A place refs come from (Pinterest, Are.na…). Adapters implement only what the source
  * supports and report it through `capabilities()`; optional methods are absent when the
@@ -37,8 +43,11 @@ export interface Source {
   /** Forget this Source's login and delete the file botticelli keeps for it. Returns what happened, for the user. */
   logout?(): Promise<string>;
 
-  /** Open a window where the user logs in to this Source, then save the session. Blocks until done. Returns what happened, never a secret. */
-  login?(): Promise<string>;
+  /**
+   * Open a window where the user logs in to this Source, then save the session. Blocks until done.
+   * Returns what happened, never a secret. `signal` cancels it: the window closes and nothing is saved.
+   */
+  login?(opts?: LoginOptions): Promise<string>;
 
   search(query: string, opts?: PageOptions): Promise<Page>;
 

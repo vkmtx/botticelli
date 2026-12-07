@@ -865,7 +865,7 @@ A Source with no check gives `{ "source": "<id>", "status": "no health check" }`
 
 ### `login`
 
-Log in to a Source in a real browser window. botticelli opens a Chromium on the Source's own login page, with a fresh profile of its own. You log in there, and botticelli saves the session itself. No password, cookie or other secret passes through the chat. **Blocks** until the login is confirmed, you close the window, or 5 minutes pass; an MCP client with a shorter tool timeout may give up first. **Writes to disk** in one way: the cookie file, at mode 0600, replaced atomically (for Pinterest, `~/.config/botticelli/pinterest.cookie`, or the path of `BOTTICELLI_PINTEREST_COOKIE_FILE` when it is set, see [Login](./login.md#log-in)). Only `pinterest.com` cookies are kept. The tool is not read-only and not destructive, and it reaches the open world (the live site), so a client that honours annotations may ask before it opens the window.
+Log in to a Source in a real browser window. botticelli opens a Chromium on the Source's own login page, with a fresh profile of its own. You log in there, and botticelli saves the session itself. No password, cookie or other secret passes through the chat. **Blocks** until the login is confirmed, you close the window, or 5 minutes pass. When the client cancels the call (or its tool timeout ends it), the window closes and nothing is saved. A client that sends a progress token gets a progress notification right away and then every 10 seconds while the window is open, which keeps a call with a short timeout alive. **Writes to disk** in one way: the cookie file, at mode 0600, replaced atomically (for Pinterest, `~/.config/botticelli/pinterest.cookie`, or the path of `BOTTICELLI_PINTEREST_COOKIE_FILE` when it is set, see [Login](./login.md#log-in)). Only cookies of `pinterest.com`, `www.pinterest.com` and the regional `xx.pinterest.com` hosts (for example `br.pinterest.com`) are kept. The tool is not read-only and not destructive, and it reaches the open world (the live site), so a client that honours annotations may ask before it opens the window.
 
 | Param | Type | Meaning |
 |---|---|---|
@@ -891,6 +891,7 @@ When the cookie has no expiry date the message ends with `and has no expiry date
 | ``The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.`` | No login in 5 minutes |
 | ``botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.`` | A session appeared, but Pinterest never answered the logged-in check before the deadline |
 | `No browser for the Pinterest login (<reason>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable. Or make the cookie file by hand (see the Login guide).` | botticelli found no Chrome or Chromium to open |
+| `The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.` | The MCP client cancelled the call, or its timeout ended it |
 | `A Pinterest login window is already open` | A second `login` while one window is open |
 | `pinterest has no interactive login` | The Source cannot log in this way |
 

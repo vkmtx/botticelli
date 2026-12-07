@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { CallToolResultSchema, type Progress } from '@modelcontextprotocol/sdk/types.js';
+import type { LoginOptions } from '../../src/sources/types.js';
 import { cleanup, connect, fakeSource, makeCtx, makeRef } from './helpers.js';
 
 afterEach(cleanup);
@@ -85,6 +87,103 @@ describe('login tool', () => {
     const client = await connect(await makeCtx({ sources: [source] }));
     const tool = (await client.listTools()).tools.find((t) => t.name === 'login');
     expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
+    await client.close();
+  });
+});
+
+/** A login that blocks until `finish()` and records the options it got. */
+function blockingLogin() {
+  const seen: (LoginOptions | undefined)[] = [];
+  let finish: (message: string) => void = () => {};
+  const source = fakeSource([makeRef('a')]);
+  source.login = (o?: LoginOptions) => {
+    seen.push(o);
+    return new Promise<string>((resolve, reject) => {
+      finish = resolve;
+      o?.signal?.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+    });
+  };
+  return { source, seen, finish: (m: string) => finish(m) };
+}
+
+describe('login tool: cancel', () => {
+  it("passes the call's abort signal to the Source; a client cancel aborts it", async () => {
+    const b = blockingLogin();
+    const client = await connect(await makeCtx({ sources: [b.source] }));
+    const ac = new AbortController();
+    const call = client.callTool({ name: 'login', arguments: { source: 'pinterest' } }, undefined, { signal: ac.signal }).catch((e: unknown) => e);
+    await vi.waitFor(() => expect(b.seen).toHaveLength(1));
+    const signal = b.seen[0]?.signal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal!.aborted).toBe(false);
+    ac.abort();
+    await call;
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+    await client.close();
+  });
+});
+
+describe('login tool: progress', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('with a progress token, sends progress while the window is open and stops when the call ends', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const b = blockingLogin();
+    const client = await connect(await makeCtx({ sources: [b.source] }));
+    const progress: Progress[] = [];
+    const call = client.callTool({ name: 'login', arguments: { source: 'pinterest' } }, CallToolResultSchema, {
+      onprogress: (p) => progress.push(p),
+    });
+    await vi.waitFor(() => expect(b.seen).toHaveLength(1));
+    await vi.waitFor(() => expect(progress).toHaveLength(1));
+    vi.advanceTimersByTime(10_000);
+    await vi.waitFor(() => expect(progress).toHaveLength(2));
+    vi.advanceTimersByTime(10_000);
+    await vi.waitFor(() => expect(progress).toHaveLength(3));
+    expect(progress.map((p) => p.progress)).toEqual([0, 10, 20]);
+    for (const p of progress) expect(p.message).toContain('waiting for the login in the browser window');
+    b.finish('Logged in.');
+    const res = await call;
+    expect(res.isError).toBeFalsy();
+    vi.advanceTimersByTime(60_000);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(progress).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+    await client.close();
+  });
+
+  it('the timer stops when the login throws too', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const source = fakeSource([makeRef('a')], {
+      login: async () => {
+        throw new Error('The Pinterest login timed out');
+      },
+    });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await client.callTool({ name: 'login', arguments: { source: 'pinterest' } }, CallToolResultSchema, { onprogress: () => undefined });
+    expect(res.isError).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await client.close();
+  });
+
+  it('without a progress token, sends no progress notification', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const b = blockingLogin();
+    const ctx = await makeCtx({ sources: [b.source] });
+    const client = await connect(ctx);
+    const notes: unknown[] = [];
+    client.fallbackNotificationHandler = async (n) => {
+      notes.push(n);
+    };
+    const call = client.callTool({ name: 'login', arguments: { source: 'pinterest' } });
+    await vi.waitFor(() => expect(b.seen).toHaveLength(1));
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(30_000);
+    b.finish('Logged in.');
+    await call;
+    expect(notes).toEqual([]);
     await client.close();
   });
 });

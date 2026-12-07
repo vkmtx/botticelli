@@ -8,6 +8,7 @@ import {
   type LaunchLoginBrowser,
   type LoginBrowser,
   runLoginWindow,
+  timeoutText,
 } from '../../src/sources/pinterest/login-window.js';
 
 const cookie = (name: string, value: string, domain = '.pinterest.com'): BrowserCookie => ({
@@ -279,6 +280,112 @@ describe('runLoginWindow: happy paths, the browser closed on every one', () => {
     };
     const result = await runLoginWindow({ launch, probe: async () => true, ...FAST });
     expect(result).toEqual({ ok: true, cookies: [LOGGED_IN] });
+  });
+});
+
+describe('runLoginWindow: the call is cancelled (AbortSignal)', () => {
+  it('a signal already aborted → aborted, and no browser is launched', async () => {
+    let launched = 0;
+    const fake = fakeBrowser([[LOGGED_IN]]);
+    const ac = new AbortController();
+    ac.abort();
+    const result = await runLoginWindow({
+      launch: async () => {
+        launched += 1;
+        return fake.launch();
+      },
+      probe: async () => true,
+      ...FAST,
+      signal: ac.signal,
+    });
+    expect(result).toEqual({ ok: false, reason: 'aborted' });
+    expect(launched).toBe(0);
+  });
+
+  it('an abort while waiting closes the window at once and ends the wait', async () => {
+    const fake = fakeBrowser([[LOGGED_OUT]]);
+    const ac = new AbortController();
+    setTimeout(() => ac.abort(), 30);
+    const started = Date.now();
+    const result = await runLoginWindow({ launch: fake.launch, probe: async () => false, timeoutMs: 10_000, pollMs: 5, signal: ac.signal });
+    expect(result).toEqual({ ok: false, reason: 'aborted' });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(fake.closes).toBeGreaterThanOrEqual(1);
+  });
+
+  it('an abort during a slow probe answers at once, and a later "logged in" answer is not taken', async () => {
+    const fake = fakeBrowser([[CSRF, LOGGED_IN]]);
+    const ac = new AbortController();
+    let answer: ((v: boolean) => void) | undefined;
+    const pending = runLoginWindow({
+      launch: fake.launch,
+      probe: () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+          setTimeout(() => ac.abort(), 5);
+        }),
+      timeoutMs: 10_000,
+      pollMs: 5,
+      signal: ac.signal,
+    });
+    const result = await pending;
+    expect(result).toEqual({ ok: false, reason: 'aborted' });
+    expect(fake.closes).toBeGreaterThanOrEqual(1);
+    answer?.(true);
+  });
+
+  it('an abort while the browser is launching closes it as soon as it is up', async () => {
+    const fake = fakeBrowser([[LOGGED_IN]]);
+    const ac = new AbortController();
+    const result = await runLoginWindow({
+      launch: async () => {
+        ac.abort();
+        return fake.launch();
+      },
+      probe: async () => true,
+      ...FAST,
+      signal: ac.signal,
+    });
+    expect(result).toEqual({ ok: false, reason: 'aborted' });
+    expect(fake.closes).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('runLoginWindow: what the login keeps', () => {
+  it('keeps the apex, www and regional pinterest.com hosts; drops other TLDs and look-alikes', async () => {
+    const WWW = cookie('a', 'www', 'www.pinterest.com');
+    const BR = cookie('b', 'br', 'br.pinterest.com');
+    const FR = cookie('c', 'SECRET-FR', '.pinterest.fr');
+    const UK = cookie('d', 'SECRET-UK', '.pinterest.co.uk');
+    const TK = cookie('e', 'SECRET-TK', 'pinterest.tk');
+    const DEEP = cookie('f', 'SECRET-DEEP', 'x.y.pinterest.com');
+    const fake = fakeBrowser([[FR, UK, TK, EVIL, DEEP, WWW, BR, CSRF, LOGGED_IN]]);
+    const result = await runLoginWindow({ launch: fake.launch, probe: async () => true, ...FAST });
+    expect(result).toEqual({ ok: true, cookies: [WWW, BR, CSRF, LOGGED_IN] });
+  });
+
+  it('a _pinterest_sess only on another Pinterest TLD is never probed', async () => {
+    const fake = fakeBrowser([[cookie('_pinterest_sess', 'SECRET-FR', '.pinterest.fr')]]);
+    let probes = 0;
+    const result = await runLoginWindow({
+      launch: fake.launch,
+      probe: async () => {
+        probes += 1;
+        return true;
+      },
+      ...FAST,
+    });
+    expect(result).toEqual({ ok: false, reason: 'timeout' });
+    expect(probes).toBe(0);
+  });
+});
+
+describe('timeoutText', () => {
+  it('names the real timeout in minutes or seconds', () => {
+    expect(timeoutText(300_000)).toBe('5 minutes');
+    expect(timeoutText(60_000)).toBe('1 minute');
+    expect(timeoutText(90_000)).toBe('90 seconds');
+    expect(timeoutText(200)).toBe('1 second');
   });
 });
 

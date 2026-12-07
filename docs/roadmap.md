@@ -4,11 +4,11 @@
 
 ![Charta Itineris: the roadmap as a Renaissance star chart, with milestones as medallions on the zodiac band](assets/plates/roadmap.jpg)
 
-> **Status:** M0, M1, M2, M3a, M3b, M4 and M5 are done. M9 is done and M8 is in progress. v0.4.0 is released. M6 is next. The rest is planned. Dates are not promised.
+> **Status:** M0, M1, M2, M3a, M3b, M4 and M5 are done. M9 is done and M8 is in progress. v0.5.0 is released. M6 is next. The rest is planned. Dates are not promised.
 
 ## In one minute
 
-botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The optional login (M5) is done too, and so are the Hunter and the `health` tool (M4), so the tool repairs itself when Pinterest renames a resource. The server has thirteen tools, and an agent can use them today. Next comes Are.na (M6), then the npm package (M7). v0.4.0 is already on GitHub.
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The optional login (M5) is done too, and so are the Hunter and the `health` tool (M4), so the tool repairs itself when Pinterest renames a resource. The server has thirteen tools, and an agent can use them today. Next comes Are.na (M6), then the npm package (M7). v0.5.0 is already on GitHub.
 
 ## Reading the chart
 
@@ -34,7 +34,7 @@ The chart is rendered from `scripts/roadmap/milestones.json`. When a milestone c
 | **M4** Hunter and health | [#5](https://github.com/vkmtx/botticelli/issues/5) | done | The Hunter: headless-browser endpoint discovery when every Candidate fails, validated without the browser and saved. The `health` tool checks every Capability ([Resilience](./resilience.md#hunter-and-health)). `BOTTICELLI_HUNTER=off` turns it off |
 | **M5** Optional login | [#6](https://github.com/vkmtx/botticelli/issues/6) | done | Cookie-file session (`BOTTICELLI_PINTEREST_COOKIE_FILE`), real pin ids in `search` so `related` chains, and the `visual_search` tool (a pin plus an optional crop). Probed live on 2026-12-05. Private boards: not tested ([Login](./login.md)) |
 | **M6** Are.na adapter | [#7](https://github.com/vkmtx/botticelli/issues/7) | next | Search, channels and `get` through the v3 API with a token |
-| **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | `npm publish botticelli` and per-project install. v0.4.0 is already on GitHub as a tarball ([Releasing](./releasing.md)) |
+| **M7** Release v1 | [#8](https://github.com/vkmtx/botticelli/issues/8) | planned | `npm publish botticelli` and per-project install. v0.5.0 is already on GitHub as a tarball ([Releasing](./releasing.md)) |
 | **M8** Documentation and wiki | [#9](https://github.com/vkmtx/botticelli/issues/9) | in progress | These docs, the wiki, contributing and community files, and a Portuguese README. The user guides (Install, Getting started, Tools, Recipes, FAQ, Troubleshooting) are in Portuguese. Sources, Login, Library and moodboards, Resilience, Privacy and terms, and the contributor pages are still English only, so M8 stays in progress |
 | **M9** Visual identity | [#10](https://github.com/vkmtx/botticelli/issues/10) | done | Mark, banner, social preview, palette, plates, moodboard theme |
 | Later | not filed | planned | A Cosmos adapter, after v1 |
@@ -52,7 +52,7 @@ The npm publish in M7 is confirmed with the owner before it happens.
 
 ## Troubleshooting / FAQ
 
-**Can I use it today?** Yes. Install the v0.4.0 release (or build from a clone) and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
+**Can I use it today?** Yes. Install the v0.5.0 release (or build from a clone) and add it to your agent as an MCP server. The npm package is not published yet. See [Getting started](./getting-started.md#install-as-an-mcp-server).
 
 **Where is the live status?** In the [issues](https://github.com/vkmtx/botticelli/issues). This page is updated when a milestone closes.
 
