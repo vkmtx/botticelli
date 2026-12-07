@@ -173,6 +173,24 @@ describe('login(): a confirmed login is saved', () => {
     expect(text).toContain(LOGGED_IN);
   });
 
+  it('writes the apex and www pinterest.com cookies; another Pinterest TLD and a look-alike are dropped', async () => {
+    const { file } = configDir();
+    const jar = [
+      ...loggedIn,
+      cookie('wwwonly', 'kept-www', 'www.pinterest.com'),
+      cookie('fr', 'SECRET-FR', '.pinterest.fr'),
+      cookie('tk', 'SECRET-TK', 'pinterest.tk'),
+      cookie('evil', 'SECRET-EVIL', '.evil-pinterest.com'),
+    ];
+    const src = make(site().transport, file, window([jar]).launch);
+    await src.login();
+    const text = fs.readFileSync(file, 'utf8');
+    expect(text).toContain(`.pinterest.com\tTRUE\t/\tTRUE\t${EXPIRES}\t_pinterest_sess\t${LOGGED_IN}`);
+    expect(text).toContain('www.pinterest.com\tFALSE\t/\tTRUE');
+    expect(text).toContain('kept-www');
+    for (const gone of ['pinterest.fr', 'pinterest.tk', 'evil-pinterest', 'SECRET-FR', 'SECRET-TK', 'SECRET-EVIL']) expect(text).not.toContain(gone);
+  });
+
   it('a session cookie with no expiry: the reply says so', async () => {
     const { file } = configDir();
     const src = make(site().transport, file, window([[cookie('_pinterest_sess', LOGGED_IN, '.pinterest.com', -1)]]).launch);
@@ -283,6 +301,64 @@ const makeWith = (transport: Transport, file: string, registryFile: string, laun
     launchLoginBrowser: launch,
   });
 
+describe('login(): the call is cancelled', () => {
+  const ABORTED = 'The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.';
+
+  it('an abort mid-wait closes the window, saves nothing, and releases the guard for the next login', async () => {
+    const { dir, file } = configDir();
+    const w = window([loggedOut]);
+    const ok = window([loggedIn]);
+    let useOk = false;
+    const launch: LaunchLoginBrowser = () => (useOk ? ok.launch() : w.launch());
+    const src = make(site().transport, file, launch, 60_000);
+    const ac = new AbortController();
+    const pending = failure(src.login({ signal: ac.signal }));
+    await vi.waitFor(() => expect(w.state.launched).toBe(1));
+    ac.abort();
+    const err = await pending;
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(err!.message).toBe(ABORTED);
+    expect(w.state.closed).toBeGreaterThanOrEqual(1);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    // the guard is released: a second login is accepted and saves
+    useOk = true;
+    expect(await src.login()).toContain('Logged in to Pinterest');
+    expect(ok.state.launched).toBe(1);
+    expect(fs.readdirSync(dir)).toEqual(['pinterest.cookie']);
+  });
+
+  it('an already aborted signal launches no window and leaves an existing file unchanged', async () => {
+    const { file } = configDir();
+    const before = `_pinterest_sess=SECRET-OLD; csrftoken=${CSRF}`;
+    fs.writeFileSync(file, before, { mode: 0o600 });
+    const w = window([loggedIn]);
+    const src = make(site().transport, file, w.launch);
+    const ac = new AbortController();
+    ac.abort();
+    const err = await failure(src.login({ signal: ac.signal }));
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(err!.message).toBe(ABORTED);
+    expect(w.state.launched).toBe(0);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('an abort that lands after the login is confirmed but before the save saves nothing', async () => {
+    const { dir, file } = configDir();
+    const ac = new AbortController();
+    const s = site();
+    // the probe confirms, then the call is cancelled before login() writes
+    const transport: Transport = async (url, init) => {
+      const res = await s.transport(url, init);
+      if (resourceName(url) === 'VisualSearchFlashlightUnifiedResource') ac.abort();
+      return res;
+    };
+    const src = make(transport, file, window([loggedIn]).launch, 60_000);
+    const err = await failure(src.login({ signal: ac.signal }));
+    expect(err!.message).toBe(ABORTED);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+});
+
 describe('login(): the probe tells a refusal from a failure', () => {
   it('a stale first visual_search endpoint (404) falls through to the next; the login is saved and nothing is learned', async () => {
     const { file } = configDir();
@@ -350,7 +426,8 @@ describe('login(): a failed login saves nothing', () => {
     },
     timeout: {
       launch: () => window([loggedOut]).launch,
-      message: 'The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.',
+      // the timeout of `make` is 200 ms: the message names it, not a fixed 5 minutes
+      message: 'The Pinterest login timed out: no login within 1 second. Nothing was saved. Run `login pinterest` again.',
     },
     'no-browser': {
       launch: () => window([], { launchError: "Executable doesn't exist\nat /secret/path" }).launch,

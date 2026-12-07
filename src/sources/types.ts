@@ -18,6 +18,12 @@ import type {
  * adapter has no implementation at all, and throw CapabilityError when the implementation
  * exists but is unavailable right now (for example it needs a login).
  */
+/** Options of `Source.login`. */
+export interface LoginOptions {
+  /** The caller's cancel (the MCP call's abort signal, or Ctrl-C in the CLI). Already aborted: no window opens. */
+  signal?: AbortSignal;
+}
+
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
@@ -37,8 +43,11 @@ export interface Source {
   /** Forget this Source's login and delete the file botticelli keeps for it. Returns what happened, for the user. */
   logout?(): Promise<string>;
 
-  /** Open a window where the user logs in to this Source, then save the session. Blocks until done. Returns what happened, never a secret. */
-  login?(): Promise<string>;
+  /**
+   * Open a window where the user logs in to this Source, then save the session. Blocks until done.
+   * Returns what happened, never a secret. `signal` cancels it: the window closes and nothing is saved.
+   */
+  login?(opts?: LoginOptions): Promise<string>;
 
   search(query: string, opts?: PageOptions): Promise<Page>;
 
