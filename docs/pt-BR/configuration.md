@@ -17,7 +17,7 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
-| `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. Como o `library`, é escolha sua, então um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
+| `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. É a única configuração que pode apontar para fora do projeto: quem inicia o servidor é quem a define, então uma pasta em outro lugar ou um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
 | `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. Lida a cada chamada | `src/video/ffmpeg.ts:50` |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE` | nenhum (o arquivo de cookie padrão) | Caminho de um arquivo de cookie (um `cookies.txt` Netscape ou uma linha de cabeçalho `Cookie`), `chmod 600`. Substitui o arquivo de cookie padrão (`~/.config/botticelli/pinterest.cookie`, ou `%APPDATA%\botticelli\pinterest.cookie` no Windows), cuja presença já liga sozinha o [login](./login.md) opcional do Pinterest. Lida na primeira chamada ao Pinterest, e de novo depois que o login é descartado. Um arquivo recusado faz toda chamada ao Pinterest falhar. O `logout` nunca apaga este arquivo | `src/sources/pinterest/pinterest.ts:255` |
 | `BOTTICELLI_HUNTER` | ligado | `off` desliga o [Hunter](./resilience.md#hunter-e-health): nenhum navegador abre, nem quando todos os Candidates falham nem durante o `health`, e o erro original volta. Qualquer outro valor o deixa ligado. Lida a cada caçada | `src/sources/pinterest/pinterest.ts` (`huntOnce`) |
@@ -54,7 +54,7 @@ O servidor procura `botticelli.config.json` na pasta onde ele inicia (o diretór
 
 | Chave | Tipo | Padrão | O que faz |
 |---|---|---|---|
-| `library` | string, não vazia | `<cwd>/refs` | Pasta da Library. Um caminho relativo é resolvido a partir do diretório de trabalho |
+| `library` | string, não vazia | `<cwd>/refs` | Pasta da Library. Um caminho relativo é resolvido a partir do diretório de trabalho. Precisa ficar dentro do diretório de trabalho, symlinks incluídos; para uma pasta em outro lugar use `BOTTICELLI_LIBRARY` |
 | `filters.minWidth` | inteiro maior que 0 | nenhum | Descarta Refs mais estreitas que isto |
 | `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Mantém uma orientação |
 | `filters.excludeLowRes` | booleano | `true` | Descarta Refs que a Source marca como baixa resolução |
@@ -71,7 +71,7 @@ O arquivo é estrito. Uma chave desconhecida, em qualquer nível, é um erro. É
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` é uma configuração sua, então pode apontar para fora do projeto (por exemplo, `../shared-refs`). Tudo o que as ferramentas escrevem continua dentro dessa pasta. `BOTTICELLI_LIBRARY` no ambiente é o mesmo tipo de escolha e vence o `library`. Se você não definir nenhum dos dois, `save` e `moodboard` do servidor MCP se recusam a rodar quando a pasta padrão `refs/` é, ela mesma, um symlink (um repositório clonado poderia apontá-la para uma pasta onde você não queria escrever). Um symlink em um caminho que você definiu em `library` ou `BOTTICELLI_LIBRARY` é permitido, porque esse caminho foi escolha sua.
+Este arquivo fica na pasta do projeto, então um repositório clonado pode trazê-lo. Por isso o `library` precisa ficar dentro do diretório de trabalho: um caminho absoluto em outro lugar, um caminho com `../`, ou uma pasta que é um symlink para fora dele (ou que fica sob um) faz o `save` e o `moodboard` do servidor MCP se recusarem a rodar. Tudo o que as ferramentas escrevem continua dentro da pasta da Library de qualquer forma. Para manter a Library fora do projeto (por exemplo, `../shared-refs`), defina `BOTTICELLI_LIBRARY` no ambiente do servidor: ele vence o `library` e pode apontar para qualquer lugar, symlink incluído, porque só quem inicia o servidor o define. Se você não definir nenhum dos dois, `save` e `moodboard` também se recusam quando a pasta padrão `refs/` é, ela mesma, um symlink.
 
 ## Opções no código (prontas)
 
@@ -108,6 +108,8 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 **O servidor sai com `[botticelli] botticelli.config.json: …`.** O arquivo tem JSON inválido, uma chave desconhecida ou um valor fora do intervalo. A mensagem nomeia a chave. Corrija e inicie de novo.
 
-**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json`, ou `BOTTICELLI_LIBRARY` no ambiente do servidor (vence o arquivo). O padrão é `refs/` no diretório de trabalho.
+**Posso mudar a pasta da Library?** Pode. Defina `library` em `botticelli.config.json` para uma pasta dentro do projeto, ou `BOTTICELLI_LIBRARY` no ambiente do servidor para qualquer pasta (vence o arquivo). O padrão é `refs/` no diretório de trabalho.
+
+**O `save` diz que minha Library está `outside the project folder`.** O `library` do `botticelli.config.json` sai do diretório de trabalho, direto ou por um symlink. Mova-o para dentro do projeto, ou defina `BOTTICELLI_LIBRARY` com essa pasta.
 
 **A pasta do cache cresce sem limite?** Não. Ela guarda no máximo 200 MB e apaga as entradas mais antigas.

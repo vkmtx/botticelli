@@ -173,7 +173,8 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 |---|---|---|
 | `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters or digits | Pick another name |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library, for example through a symlink | Use a folder inside the Library |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `library` or `BOTTICELLI_LIBRARY`, or remove the symlink |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `BOTTICELLI_LIBRARY`, or remove the symlink |
+| `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in `botticelli.config.json` leaves the working directory, directly or through a symlink | Point `library` inside the project, or set `BOTTICELLI_LIBRARY` to that folder |
 | `Path <path> goes through a broken symlink` | A dangling symlink on the path | Remove it |
 | `Cannot save "<mime>": not a supported image or video type` | The download was not an image (`jpg`, `png`, `gif`, `webp`, `mp4`) | Check the URL |
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |

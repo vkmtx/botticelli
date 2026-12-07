@@ -760,7 +760,8 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 | Mensagem | Causa |
 |---|---|
 | `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
+| `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do arquivo de config sai do diretório de trabalho, direto ou por um symlink |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |

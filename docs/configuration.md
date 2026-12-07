@@ -17,7 +17,7 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 | `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Zero or a non-number falls back to the default. A negative value is not rejected today, so set a positive one | `src/sources/pinterest/transport.ts:18` (default at line 10) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
-| `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. Like `library`, it is your choice, so a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
+| `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. It is the only setting that may point outside the project: whoever launches the server sets it, so a folder elsewhere or a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
 | `BOTTICELLI_FFMPEG` | `ffmpeg` on `PATH` | Path to the ffmpeg binary that `frames` runs. Only `frames` needs ffmpeg; every other tool works without it. Read at each call | `src/video/ffmpeg.ts:50` |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE` | none (the default cookie file) | Path to a cookie file (a Netscape `cookies.txt` or one `Cookie` header line), `chmod 600`. Overrides the default cookie file (`~/.config/botticelli/pinterest.cookie`, or `%APPDATA%\botticelli\pinterest.cookie` on Windows), whose presence turns on the optional Pinterest [login](./login.md) by itself. Read on the first Pinterest call, and again after the login is dropped. A refused file fails every Pinterest call. `logout` never deletes this file | `src/sources/pinterest/pinterest.ts:255` |
 | `BOTTICELLI_HUNTER` | on | `off` turns the [Hunter](./resilience.md#hunter-and-health) off: no browser opens, neither when every Candidate fails nor during `health`, and the original error is returned. Any other value leaves it on. Read at each hunt | `src/sources/pinterest/pinterest.ts` (`huntOnce`) |
@@ -54,7 +54,7 @@ The server looks for `botticelli.config.json` in the folder it starts in (its wo
 
 | Key | Type | Default | What it does |
 |---|---|---|---|
-| `library` | string, not empty | `<cwd>/refs` | Folder of the Library. A relative path is resolved against the working directory |
+| `library` | string, not empty | `<cwd>/refs` | Folder of the Library. A relative path is resolved against the working directory. It must stay inside the working directory, symlinks included; for a folder elsewhere use `BOTTICELLI_LIBRARY` |
 | `filters.minWidth` | whole number above 0 | none | Drop refs narrower than this |
 | `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Keep one orientation |
 | `filters.excludeLowRes` | boolean | `true` | Drop refs the Source marks low-res |
@@ -71,7 +71,7 @@ The file is strict. An unknown key, at any level, is an error. This is on purpos
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-`library` is your own setting, so it may point outside the project (for example `../shared-refs`). Everything the tools write still stays inside that folder. `BOTTICELLI_LIBRARY` in the environment is the same kind of choice and wins over `library`. If you set neither, the MCP server's `save` and `moodboard` refuse to run when the default `refs/` folder is itself a symlink (a cloned repo could point it at a folder you did not mean to write to); a symlink at a path you set in `library` or `BOTTICELLI_LIBRARY` is allowed, because that path is your choice.
+This file sits in the project folder, so a cloned repo can ship it. That is why `library` must stay inside the working directory: an absolute path elsewhere, a `../` path, or a folder that is a symlink out of it (or sits under one) makes the MCP server's `save` and `moodboard` refuse to run. Everything the tools write stays inside the Library folder either way. To keep the Library outside the project (for example `../shared-refs`), set `BOTTICELLI_LIBRARY` in the server's environment: it wins over `library` and may point anywhere, a symlink included, because only whoever launches the server sets it. If you set neither, `save` and `moodboard` also refuse when the default `refs/` folder is itself a symlink.
 
 ## Options in code (built)
 
@@ -108,6 +108,8 @@ These are not environment variables. They are arguments to the functions, for sc
 
 **The server exits with `[botticelli] botticelli.config.json: …`.** The file has bad JSON, an unknown key or a value out of range. The message names the key. Fix it and start again.
 
-**Can I change the Library folder?** Yes. Set `library` in `botticelli.config.json`, or `BOTTICELLI_LIBRARY` in the server's environment (it wins over the file). The default is `refs/` in the working directory.
+**Can I change the Library folder?** Yes. Set `library` in `botticelli.config.json` for a folder inside the project, or `BOTTICELLI_LIBRARY` in the server's environment for any folder (it wins over the file). The default is `refs/` in the working directory.
+
+**`save` says my Library is `outside the project folder`.** The `library` in `botticelli.config.json` leaves the working directory, directly or through a symlink. Move it inside the project, or set `BOTTICELLI_LIBRARY` to that folder instead.
 
 **Does the cache folder grow without limit?** No. It holds at most 200 MB and prunes the oldest entries.
