@@ -8,7 +8,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 | What | State |
 |---|---|
-| Release | v0.3.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
+| Release | v0.4.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
 | MCP server | 13 tools over stdio: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login`, `logout`. `visual_search` needs the optional login. `login` opens a browser window and saves the session (#50); `logout` is annotated `destructiveHint` (#52) |
 | Sources | Pinterest only, anonymous by default; optional login from the default cookie file (`~/.config/botticelli/pinterest.cookie`) or `BOTTICELLI_PINTEREST_COOKIE_FILE`, which wins (M5; lifecycle #49: re-read without restart, expiry notice, `logout`, login state in `health`). Interactive login in a browser window is built (#50, ADR 0006): the `login` tool and `botticelli login <source>` open a visible Chromium, and botticelli writes the cookie file at 0600 itself. The Hunter (`src/sources/pinterest/hunter.ts`, M4) recovers a dead Candidate by itself with a headless Chrome; `BOTTICELLI_HUNTER=off` turns it off. Are.na is M6 (#7) |
 | Milestones | M0–M5 and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M6 Are.na (#7, waits for the owner's token), then M7 npm (#8) |
