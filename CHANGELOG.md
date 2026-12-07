@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- `login` honours the MCP call's cancel: when the client cancels the call or gives up on it, the window closes, nothing is saved, and the next `login` is accepted instead of refused as "already open". A call cancelled before it starts opens no window ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md#log-in)).
+- `login` sends MCP progress notifications about every 10 seconds while the window is open, when the client gave a progress token.
+
+### Changed
+
+- The login writes only the cookies of `pinterest.com`, `www.pinterest.com` and the regional `xx.pinterest.com` hosts; other Pinterest TLDs and look-alike domains are dropped.
+- The timeout message names the real wait instead of a fixed "5 minutes".
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
