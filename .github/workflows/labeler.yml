@@ -1,8 +1,9 @@
 name: labeler
-# pull_request_target so labels can be written on PRs from forks. It only reads the labeler
-# config from the base branch and never checks out or runs code from the pull request.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target by default in public
+# repos since 2026-12-02 (#59). Tradeoff: on PRs from forks the token is read-only, so those PRs
+# are not labelled automatically; label them by hand.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 permissions:
   contents: read
