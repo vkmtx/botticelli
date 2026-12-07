@@ -22,7 +22,7 @@ import type {
   VisualSearchOptions,
 } from '../../core/types.js';
 import { cropProblem } from '../../core/types.js';
-import type { Source } from '../types.js';
+import type { LoginOptions, Source } from '../types.js';
 import {
   type BrowserCookie,
   type CookieLogin,
@@ -35,7 +35,14 @@ import {
 } from './cookie-file.js';
 import { CAPS, clip, extractRefs } from './extract.js';
 import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
-import { defaultLaunchLoginBrowser, type LaunchLoginBrowser, type ProbeAnswer, runLoginWindow } from './login-window.js';
+import {
+  defaultLaunchLoginBrowser,
+  LOGIN_TIMEOUT_MS,
+  type LaunchLoginBrowser,
+  type ProbeAnswer,
+  runLoginWindow,
+  timeoutText,
+} from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession, type Session } from './session.js';
 import { createHttp, defaultTransport, sleep } from './transport.js';
@@ -75,7 +82,7 @@ export interface PinterestSource extends Source {
   /** Download a video from the Pinterest CDN (MP4 or fragmented MP4, 200 MB at most). */
   fetchVideo(url: string): Promise<FetchedVideo>;
   /** Open the login window, wait for a confirmed login, and save the session to the cookie file. */
-  login(): Promise<string>;
+  login(opts?: LoginOptions): Promise<string>;
 }
 
 const SOURCE = 'pinterest';
@@ -103,6 +110,8 @@ const HEALTH_QUERY = 'poster';
 const HEALTH_PIN = '1128714725389331478';
 const HEALTH_BOARD = 'awsmd_com/app-design';
 const HEALTH_LIMIT = 5;
+/** The login call was cancelled by its caller (an MCP client's cancel or timeout). */
+const LOGIN_ABORTED = 'The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.';
 const NEEDS_LOGIN = 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)';
 /** `health` warns this long before the session cookie expires. */
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
@@ -927,18 +936,26 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     },
 
     // Writes the env-var file when BOTTICELLI_PINTEREST_COOKIE_FILE is set (the user chose it), else the default cookie file.
-    async login(): Promise<string> {
+    // A cancel (`signal`) at any point before the write saves nothing; the guard is released on every path.
+    async login(o: LoginOptions = {}): Promise<string> {
+      const signal = o.signal;
+      if (signal?.aborted) throw new RefusedError(LOGIN_ABORTED);
       if (loggingIn) throw new RefusedError('A Pinterest login window is already open');
       loggingIn = true;
       try {
+        const timeoutMs = opts.loginTimeoutMs ?? LOGIN_TIMEOUT_MS;
         const result = launchLoginBrowser
-          ? await runLoginWindow({ launch: launchLoginBrowser, probe: probeLogin, timeoutMs: opts.loginTimeoutMs })
+          ? await runLoginWindow({ launch: launchLoginBrowser, probe: probeLogin, timeoutMs, ...(signal ? { signal } : {}) })
           : ({ ok: false, reason: 'no-browser', detail: 'no browser launcher' } as const);
+        // confirmed, but the call was cancelled meanwhile: the caller is gone, so nothing is saved
+        if (signal?.aborted || (!result.ok && result.reason === 'aborted')) throw new RefusedError(LOGIN_ABORTED);
         if (!result.ok) {
           if (result.reason === 'cancelled')
             throw new RefusedError('The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.');
           if (result.reason === 'timeout')
-            throw new RefusedError('The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.');
+            throw new RefusedError(
+              `The Pinterest login timed out: no login within ${timeoutText(timeoutMs)}. Nothing was saved. Run \`login pinterest\` again.`
+            );
           if (result.reason === 'unconfirmed')
             throw new RefusedError(
               'botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.'

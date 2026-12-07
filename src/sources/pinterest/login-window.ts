@@ -3,7 +3,7 @@
 // user logs in there and this module waits until a probe confirms the session. The browser is a
 // seam: the subset of playwright's API used here, so unit tests inject a fake and playwright-core
 // loads lazily. No cookie value ever goes into a result's reason or detail.
-import { type BrowserCookie, isPinterestHost } from './cookie-file.js';
+import { type BrowserCookie, isLoginCookieHost } from './cookie-file.js';
 import { launchChromium } from './hunter.js';
 
 /** A browser tab (playwright `Page` subset). */
@@ -45,7 +45,17 @@ export type ProbeAnswer = boolean | 'unknown';
 
 export type LoginWindowResult =
   | { ok: true; cookies: BrowserCookie[] }
-  | { ok: false; reason: 'cancelled' | 'timeout' | 'unconfirmed' | 'no-browser'; detail?: string };
+  | { ok: false; reason: 'cancelled' | 'aborted' | 'timeout' | 'unconfirmed' | 'no-browser'; detail?: string };
+
+/** The timeout as the user reads it: whole minutes when it is a whole number of them, else seconds (at least 1). */
+export function timeoutText(ms: number): string {
+  if (ms >= 60_000 && ms % 60_000 === 0) {
+    const m = ms / 60_000;
+    return `${m} minute${m === 1 ? '' : 's'}`;
+  }
+  const sec = Math.max(1, Math.ceil(ms / 1000));
+  return `${sec} second${sec === 1 ? '' : 's'}`;
+}
 
 const bareDomain = (c: BrowserCookie) => c.domain.replace(/^\./, '').toLowerCase();
 
@@ -68,7 +78,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * Open the login window and wait for a confirmed login. A `_pinterest_sess` alone proves nothing
  * (Pinterest sets it logged out too), so each new value is checked by `probe`: a definite answer is
  * final for that value; one that cannot tell (`'unknown'`, or a throw) asks again after `retryMs`,
- * until the timeout. Never throws; the browser is closed on every path.
+ * until the timeout. Only cookies of `isLoginCookieHost` hosts are kept, probed and returned.
+ *
+ * `signal` is the caller's cancel (the MCP call's abort signal): already aborted, no browser is
+ * launched; aborted later, the browser is closed at once and the answer is `'aborted'` without
+ * waiting for a probe in flight, whose answer is then ignored. Never throws; the browser is closed on
+ * every path.
  */
 export async function runLoginWindow(o: {
   launch: LaunchLoginBrowser;
@@ -76,20 +91,54 @@ export async function runLoginWindow(o: {
   timeoutMs?: number;
   pollMs?: number;
   retryMs?: number;
+  signal?: AbortSignal;
 }): Promise<LoginWindowResult> {
-  const timeoutMs = o.timeoutMs ?? LOGIN_TIMEOUT_MS;
-  const pollMs = o.pollMs ?? POLL_MS;
-  const retryMs = o.retryMs ?? RETRY_MS;
-  const cancelled: LoginWindowResult = { ok: false, reason: 'cancelled' };
+  const aborted: LoginWindowResult = { ok: false, reason: 'aborted' };
+  if (o.signal?.aborted) return aborted;
   let browser: LoginBrowser;
   try {
     browser = await o.launch();
   } catch (err) {
-    return { ok: false, reason: 'no-browser', detail: firstLine(err) };
+    return o.signal?.aborted ? aborted : { ok: false, reason: 'no-browser', detail: firstLine(err) };
   }
+  const state = { stopped: false };
+  let onAbort = () => {};
+  const abortion = new Promise<LoginWindowResult>((resolve) => {
+    onAbort = () => {
+      state.stopped = true;
+      resolve(aborted);
+      // the window goes away now, not when the current step ends
+      browser.close().catch(() => undefined);
+    };
+  });
+  if (o.signal?.aborted) onAbort();
+  else o.signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    // `watch` may still be inside a step when the abort wins; it checks `state.stopped` after each
+    // one and ends, and what it returns then is dropped.
+    return await Promise.race([watch(browser, o, state), abortion]);
+  } finally {
+    o.signal?.removeEventListener('abort', onAbort);
+    await browser.close().catch(() => undefined);
+  }
+}
+
+async function watch(
+  browser: LoginBrowser,
+  o: { probe: (jar: Map<string, string>) => Promise<ProbeAnswer>; timeoutMs?: number; pollMs?: number; retryMs?: number },
+  state: { stopped: boolean }
+): Promise<LoginWindowResult> {
+  const timeoutMs = o.timeoutMs ?? LOGIN_TIMEOUT_MS;
+  const pollMs = o.pollMs ?? POLL_MS;
+  const retryMs = o.retryMs ?? RETRY_MS;
+  const cancelled: LoginWindowResult = { ok: false, reason: 'cancelled' };
+  const aborted: LoginWindowResult = { ok: false, reason: 'aborted' };
   // Nothing from here is a secret yet, but the catch below reports no detail anyway: once cookies
   // exist, an error message could quote one.
   let closed = false;
+  /** Why the wait ends early, or undefined to go on: the call's cancel wins over a closed window. */
+  const ended = (): LoginWindowResult | undefined => (state.stopped ? aborted : closed ? cancelled : undefined);
+  if (state.stopped) return aborted;
   try {
     const deadline = Date.now() + timeoutMs;
     browser.on('disconnected', () => {
@@ -103,7 +152,8 @@ export async function runLoginWindow(o: {
     try {
       await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: GOTO_TIMEOUT_MS });
     } catch {
-      if (closed) return cancelled;
+      const end = ended();
+      if (end) return end;
       // a slow or aborted load: the user may still log in on the page
     }
     /** The last value with a definite answer (logged out): never asked again. */
@@ -111,14 +161,16 @@ export async function runLoginWindow(o: {
     /** The last value the probe could not tell about, and when it may be asked again. */
     let unsure: { session: string; retryAt: number } | undefined;
     while (Date.now() < deadline) {
-      if (closed) return cancelled;
+      let end = ended();
+      if (end) return end;
       let all: BrowserCookie[] = [];
       try {
         all = await context.cookies();
       } catch {
-        if (closed) return cancelled;
+        end = ended();
+        if (end) return end;
       }
-      const kept = all.filter((c) => isPinterestHost(bareDomain(c)));
+      const kept = all.filter((c) => isLoginCookieHost(bareDomain(c)));
       const jar = jarOf(kept);
       const session = jar.get(SESSION_COOKIE);
       const waiting = unsure !== undefined && unsure.session === session && Date.now() < unsure.retryAt;
@@ -130,7 +182,8 @@ export async function runLoginWindow(o: {
           // a network error or the like: no answer about this session (the message is never reported)
           answer = 'unknown';
         }
-        if (closed) return cancelled;
+        end = ended();
+        if (end) return end;
         if (answer === true) return { ok: true, cookies: kept };
         if (answer === false) {
           probed = session;
@@ -141,14 +194,13 @@ export async function runLoginWindow(o: {
       }
       await sleep(Math.max(0, Math.min(pollMs, deadline - Date.now())));
     }
-    if (closed) return cancelled;
+    const end = ended();
+    if (end) return end;
     // The deadline came while the probe could not tell about the current session: that is not a
     // missed login, and saying "timed out" would send the user to log in again for nothing.
     return { ok: false, reason: unsure !== undefined ? 'unconfirmed' : 'timeout' };
   } catch {
     // newContext/newPage failed: the window went away (cancelled) or the browser broke at start.
-    return closed ? cancelled : { ok: false, reason: 'no-browser', detail: 'the browser failed to open a window' };
-  } finally {
-    await browser.close().catch(() => undefined);
+    return ended() ?? { ok: false, reason: 'no-browser', detail: 'the browser failed to open a window' };
   }
 }
