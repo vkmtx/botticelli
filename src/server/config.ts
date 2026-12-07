@@ -32,6 +32,18 @@ export const ConfigSchema = z
 
 export type BotticelliConfig = z.infer<typeof ConfigSchema>;
 
+/**
+ * Who chose the Library folder: `env` is BOTTICELLI_LIBRARY, set by whoever launches the server;
+ * `file` is `library` in botticelli.config.json, which a cloned project can ship; `default` is
+ * `<cwd>/refs`.
+ */
+export type LibrarySource = 'env' | 'file' | 'default';
+
+/** The parsed file plus where its Library came from. `libraryOrigin` is never read from the file. */
+export type LoadedConfig = BotticelliConfig & {
+  libraryOrigin?: { source: LibrarySource; cwd: string };
+};
+
 function fail(detail: string): never {
   throw new Error(`${CONFIG_FILE}: ${detail}`);
 }
@@ -50,15 +62,15 @@ function jsonPosition(text: string, err: unknown): string {
 /**
  * Reads `<cwd>/botticelli.config.json` (missing → all defaults) and resolves the Library root.
  * Errors name the file and the dotted path of the first bad key; values are never echoed.
- */
-/**
- * Reads `botticelli.config.json` from `cwd`. A non-empty `BOTTICELLI_LIBRARY` in `env` wins over the
- * file's `library` and counts as the user's own choice of folder (a symlink there is allowed).
+ *
+ * A non-empty `BOTTICELLI_LIBRARY` in `env` wins over the file's `library` and is the only free
+ * choice of folder (outside the project, or a symlink). A `library` from the file must stay inside
+ * `cwd`; `libraryOrigin` records which one it was, and assertLibraryRoot enforces it before a write.
  */
 export async function loadConfig(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env
-): Promise<{ config: BotticelliConfig; root: string }> {
+): Promise<{ config: LoadedConfig; root: string }> {
   let text: string | undefined;
   try {
     text = await readFile(path.join(cwd, CONFIG_FILE), 'utf8');
@@ -83,6 +95,11 @@ export async function loadConfig(
     fail(`${where}: ${issue?.message ?? 'invalid'}`);
   }
   const envLibrary = env.BOTTICELLI_LIBRARY;
-  const config = envLibrary ? { ...parsed.data, library: envLibrary } : parsed.data;
+  const source: LibrarySource = envLibrary ? 'env' : parsed.data.library !== undefined ? 'file' : 'default';
+  const config: LoadedConfig = {
+    ...parsed.data,
+    ...(envLibrary ? { library: envLibrary } : {}),
+    libraryOrigin: { source, cwd },
+  };
   return { config, root: libraryRoot({ cwd, configured: config.library }) };
 }

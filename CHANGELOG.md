@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Changed
 
+- A `library` in `botticelli.config.json` must now stay inside the working directory: an absolute path elsewhere, a `../` path, or a folder that is a symlink out of it (or sits under one) makes `save` and `moodboard` refuse. To keep the Library elsewhere, set `BOTTICELLI_LIBRARY`, which may still point anywhere. Breaking for configs whose `library` pointed outside the project ([Configuration](https://github.com/vkmtx/botticelli/blob/main/docs/configuration.md#project-config-file-botticelliconfigjson)).
 - [ADR 0006](https://github.com/vkmtx/botticelli/blob/main/docs/adr/0006-interactive-login.md) is accepted.
 - A dropped login lasts until a new login (a changed cookie file, or `logout`) instead of the rest of the process.
 

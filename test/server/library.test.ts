@@ -4,7 +4,8 @@ import path from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Sidecar } from '../../src/library/index.js';
-import type { ServerContext } from '../../src/server/context.js';
+import { assertLibraryRoot, type ServerContext } from '../../src/server/context.js';
+import type { LibrarySource } from '../../src/server/config.js';
 import { cleanup, connect, fakeSource, makeCtx, makeRef, type FakeSource } from './helpers.js';
 
 afterEach(cleanup);
@@ -96,7 +97,7 @@ describe('third-party input', () => {
     expect(source.calls.fetchImage).toEqual([]);
   });
 
-  it('allows a symlinked Library root the user set explicitly in the config', async () => {
+  it('allows a symlinked Library root the user set in BOTTICELLI_LIBRARY', async () => {
     const refs = [makeRef('a')];
     const source = fakeSource(refs);
     const base = await makeCtx();
@@ -104,7 +105,10 @@ describe('third-party input', () => {
     const link = path.join(base.tmp, 'linked-library');
     await mkdir(target, { recursive: true });
     await symlink(target, link);
-    const ctx = await makeCtx({ sources: [source], root: link, config: ConfigSchema.parse({ library: link }) });
+    const project = path.join(base.tmp, 'project');
+    await mkdir(project);
+    const config = { ...ConfigSchema.parse({ library: link }), libraryOrigin: { source: 'env' as const, cwd: project } };
+    const ctx = await makeCtx({ sources: [source], root: link, config });
     ctx.handles.number(refs);
     const client = await connect(ctx);
     const r = await call(client, 'save', { refs: ['#1'], board: 'x' });
@@ -122,6 +126,107 @@ describe('third-party input', () => {
     expect(out.failed.map((f) => f.input)).toEqual(['https://evil.example/a.jpg', '#9']);
     expect(out.failed[1]!.error).toMatch(/not in the last result/);
     expect(await readdir(path.join(ctx.root, 'mix'))).toHaveLength(2);
+  });
+});
+
+describe('assertLibraryRoot — a library from the config file stays inside the project', () => {
+  /** A project folder and a sibling folder outside it, both real temp dirs. */
+  async function dirs(): Promise<{ tmp: string; project: string; outside: string }> {
+    const { tmp } = await makeCtx();
+    const project = path.join(tmp, 'project');
+    const outside = path.join(tmp, 'outside');
+    await mkdir(project);
+    await mkdir(outside);
+    return { tmp, project, outside };
+  }
+
+  /** A ctx whose Library is `library`, resolved against `cwd`, chosen by `source`. */
+  async function ctxFor(source: LibrarySource, cwd: string, library?: string): Promise<ServerContext> {
+    const config = { ...ConfigSchema.parse(library === undefined ? {} : { library }), libraryOrigin: { source, cwd } };
+    return makeCtx({ config, root: path.resolve(cwd, library ?? 'refs') });
+  }
+
+  it('refuses an absolute path outside the project, and save writes nothing there', async () => {
+    const { project, outside } = await dirs();
+    const ctx = await ctxFor('file', project, outside);
+    await expect(assertLibraryRoot(ctx)).rejects.toThrow(/BOTTICELLI_LIBRARY/);
+
+    const refs = [makeRef('a')];
+    const source = fakeSource(refs);
+    const withSource = { ...ctx, sources: [source] };
+    withSource.handles.number(refs);
+    const r = await call(await connect(withSource), 'save', { refs: ['#1'], board: 'x' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/BOTTICELLI_LIBRARY/);
+    expect(await readdir(outside)).toEqual([]);
+    expect(source.calls.fetchImage).toEqual([]);
+  });
+
+  it('refuses a ../ escape', async () => {
+    const { project } = await dirs();
+    await expect(assertLibraryRoot(await ctxFor('file', project, '../x'))).rejects.toThrow(/outside the project/);
+  });
+
+  it('allows a relative folder inside the project, existing or not', async () => {
+    const { project } = await dirs();
+    await expect(assertLibraryRoot(await ctxFor('file', project, 'lib'))).resolves.toBeUndefined();
+    await expect(assertLibraryRoot(await ctxFor('file', project, 'a/b/c'))).resolves.toBeUndefined();
+    await mkdir(path.join(project, 'made'));
+    await expect(assertLibraryRoot(await ctxFor('file', project, 'made'))).resolves.toBeUndefined();
+  });
+
+  it('allows a library inside a project reached through a symlink', async () => {
+    const { tmp, project } = await dirs();
+    const alias = path.join(tmp, 'alias');
+    await symlink(project, alias);
+    await expect(assertLibraryRoot(await ctxFor('file', alias, 'lib'))).resolves.toBeUndefined();
+  });
+
+  it('refuses a folder inside the project that is a symlink to outside it', async () => {
+    const { project, outside } = await dirs();
+    await symlink(outside, path.join(project, 'lib'));
+    await expect(assertLibraryRoot(await ctxFor('file', project, 'lib'))).rejects.toThrow(/outside the project/);
+  });
+
+  it('refuses a folder not made yet under a symlinked parent that leaves the project', async () => {
+    const { project, outside } = await dirs();
+    await symlink(outside, path.join(project, 'linked'));
+    await expect(assertLibraryRoot(await ctxFor('file', project, 'linked/new/lib'))).rejects.toThrow(/outside the project/);
+  });
+
+  it('refuses a library set by hand with no recorded origin when it leaves the working directory', async () => {
+    const { outside } = await dirs();
+    const ctx = await makeCtx({ config: ConfigSchema.parse({ library: outside }), root: outside });
+    await expect(assertLibraryRoot(ctx)).rejects.toThrow(/BOTTICELLI_LIBRARY/);
+  });
+
+  it('allows BOTTICELLI_LIBRARY outside the project, and a symlinked one', async () => {
+    const { tmp, project, outside } = await dirs();
+    await expect(assertLibraryRoot(await ctxFor('env', project, outside))).resolves.toBeUndefined();
+    await expect(assertLibraryRoot(await ctxFor('env', project, '../outside'))).resolves.toBeUndefined();
+    const link = path.join(tmp, 'link');
+    await symlink(outside, link);
+    await expect(assertLibraryRoot(await ctxFor('env', project, link))).resolves.toBeUndefined();
+    await symlink(outside, path.join(project, 'inner-link'));
+    await expect(assertLibraryRoot(await ctxFor('env', project, 'inner-link'))).resolves.toBeUndefined();
+  });
+
+  it('still refuses a default refs folder that is a symlink, even to inside the project', async () => {
+    const { project, outside } = await dirs();
+    await symlink(outside, path.join(project, 'refs'));
+    await expect(assertLibraryRoot(await ctxFor('default', project))).rejects.toThrow(/outside the library.*BOTTICELLI_LIBRARY/);
+
+    const other = (await dirs()).project;
+    await mkdir(path.join(other, 'real'));
+    await symlink(path.join(other, 'real'), path.join(other, 'refs'));
+    await expect(assertLibraryRoot(await ctxFor('default', other))).rejects.toThrow(/symlink/);
+  });
+
+  it('allows the default refs folder, made or not', async () => {
+    const { project } = await dirs();
+    await expect(assertLibraryRoot(await ctxFor('default', project))).resolves.toBeUndefined();
+    await mkdir(path.join(project, 'refs'));
+    await expect(assertLibraryRoot(await ctxFor('default', project))).resolves.toBeUndefined();
   });
 });
 
