@@ -6,7 +6,7 @@
 
 | Version | Supported |
 |---|---|
-| 0.1.x (the latest release, on `main`) | yes |
+| 0.5.x (the latest release, on `main`) | yes |
 | `dev` | yes, as the next release |
 | anything older | no |
 
