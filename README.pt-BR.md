@@ -18,11 +18,11 @@
 
 Motor de referências visuais para agentes de IA, como servidor MCP. Garimpe o Pinterest (mais fontes em breve), descarte o ruído (lojas de templates, miniaturas de baixa resolução, reposts), veja o que sobrou em uma única folha de contato numerada, salve as escolhidas com a origem e a paleta, e monte um moodboard.
 
-> **Status:** em construção. A v0.3.0 está publicada no GitHub; o pacote npm ainda não. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
+> **Status:** em construção. A v0.4.0 está publicada no GitHub; o pacote npm ainda não. Veja os [marcos](https://github.com/vkmtx/botticelli/issues).
 
 ## O que funciona hoje
 
-O servidor MCP funciona. Ele tem onze ferramentas: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `save`, `moodboard`, `palette`, `frames` e `health`. O Pinterest funciona sem login. Quando o Pinterest renomeia um recurso, o [Hunter](./docs/pt-BR/resilience.md#hunter-e-health) acha o novo sozinho. Um [login](./docs/pt-BR/login.md) opcional dá pin ids reais e liga o `visual_search`. Instale a [release v0.3.0](https://github.com/vkmtx/botticelli/releases/tag/v0.3.0) baixando `botticelli-0.3.0.tgz` e rodando `npm install -g ./botticelli-0.3.0.tgz`, depois `claude mcp add -s project botticelli -- botticelli`. Veja [Primeiros passos](./docs/pt-BR/getting-started.md#install-as-an-mcp-server). O pacote npm ainda não foi publicado.
+O servidor MCP funciona. Ele tem treze ferramentas: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `save`, `moodboard`, `palette`, `frames`, `health`, `login` e `logout`. O Pinterest funciona sem login. Quando o Pinterest renomeia um recurso, o [Hunter](./docs/pt-BR/resilience.md#hunter-e-health) acha o novo sozinho. Um [login](./docs/pt-BR/login.md) opcional, pelo `botticelli login pinterest` ou pela ferramenta `login`, dá pin ids reais e liga o `visual_search`. Instale a [release v0.4.0](https://github.com/vkmtx/botticelli/releases/tag/v0.4.0) baixando `botticelli-0.4.0.tgz` e rodando `npm install -g ./botticelli-0.4.0.tgz`, depois `claude mcp add -s project botticelli -- botticelli`. Veja [Primeiros passos](./docs/pt-BR/getting-started.md#install-as-an-mcp-server). O pacote npm ainda não foi publicado.
 
 <p align="center"><a href="./docs/roadmap.md"><img src="./docs/assets/plates/roadmap.jpg" width="820" alt="Roteiro como um mapa estelar. Pronto: M0 fundação, M1 adaptador do Pinterest, M2 pipeline, M3a biblioteca e cache, M3b servidor MCP, M4 caçador e saúde, M5 login. Próximo: M6 Are.na. Planejado: M7 primeira versão. Depois: Cosmos e mais."></a></p>
 

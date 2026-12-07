@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- `login` tool and `botticelli login <source>` command: open a visible Chromium window on the Source's own login page, wait for a login that Pinterest confirms, and write the cookie file at mode 0600 (atomically, `pinterest.com` cookies only). The password goes only into Pinterest's page, and no cookie value appears in a reply, error or log. Closing the window cancels, 5 minutes without a login time out, and a login Pinterest never answers the check for ends as unconfirmed; nothing is saved in any of these cases. The expiry notice now names `login pinterest`. The server now has thirteen tools ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md#log-in)).
+- Pinterest login from a default cookie file: put it at `~/.config/botticelli/pinterest.cookie` (macOS and Linux; `%APPDATA%\botticelli\pinterest.cookie` on Windows) and the next call uses it, with no restart and no environment variable. `BOTTICELLI_PINTEREST_COOKIE_FILE` still overrides the default ([Login](https://github.com/vkmtx/botticelli/blob/main/docs/login.md)).
+- `logout` tool and `botticelli logout <source>` command: delete the default cookie file so the next call is anonymous. A login set through the environment variable is not touched. The tool is marked destructive, so a client that honours annotations asks before it runs.
+- Expiry notice: while Pinterest refuses the login, every tool result carries a `Notice:` line that names the file to replace. Calls keep working anonymously meanwhile.
+- `health` shows the login state: whether it is on, where it comes from, the file path, the session expiry date, and a warning when the session expires in less than 7 days. It never shows the cookie.
+- A changed cookie file is read again without a restart, including one that was refused or missing before.
+
+### Changed
+
+- A `library` in `botticelli.config.json` must now stay inside the working directory: an absolute path elsewhere, a `../` path, or a folder that is a symlink out of it (or sits under one) makes `save` and `moodboard` refuse. To keep the Library elsewhere, set `BOTTICELLI_LIBRARY`, which may still point anywhere. Breaking for configs whose `library` pointed outside the project ([Configuration](https://github.com/vkmtx/botticelli/blob/main/docs/configuration.md#project-config-file-botticelliconfigjson)).
+- [ADR 0006](https://github.com/vkmtx/botticelli/blob/main/docs/adr/0006-interactive-login.md) is accepted.
+- A dropped login lasts until a new login (a changed cookie file, or `logout`) instead of the rest of the process.
+
+### Fixed
+
+- **Security.** A `botticelli.config.json` shipped inside a cloned project could point `library` at any folder (an absolute path, `../`, or a symlink), and `save` and `moodboard` wrote there. A `library` from the file now stays inside the working directory; only `BOTTICELLI_LIBRARY` may point elsewhere ([GHSA-rqqg-cx49-77fv](https://github.com/vkmtx/botticelli/security/advisories/GHSA-rqqg-cx49-77fv)).
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
@@ -77,7 +98,8 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.3.0...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.4.0...dev
+[0.4.0]: https://github.com/vkmtx/botticelli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vkmtx/botticelli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/vkmtx/botticelli/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/vkmtx/botticelli/compare/v0.1.0...v0.1.1

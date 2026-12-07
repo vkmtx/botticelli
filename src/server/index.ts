@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createDiskCache } from '../cache/disk.js';
 import { createPinterestSource } from '../sources/pinterest/index.js';
 import { createFfmpegFrames } from '../video/ffmpeg.js';
+import { runCli } from './cli.js';
 import { loadConfig } from './config.js';
 import { createHandleSession } from './handles.js';
 import { createBotticelliServer } from './server.js';
@@ -12,6 +13,14 @@ function fail(err: unknown): never {
   process.stderr.write(`[botticelli] ${err instanceof Error ? err.message : 'startup failed'}\n`);
   process.exit(1);
 }
+
+// A subcommand (`botticelli login pinterest`, `botticelli logout pinterest`) runs before the config, so it works when the server cannot start.
+const code = await runCli(process.argv.slice(2), {
+  sources: [createPinterestSource()],
+  out: (s) => process.stdout.write(`${s}\n`),
+  err: (s) => process.stderr.write(`[botticelli] ${s}\n`),
+});
+if (code !== undefined) process.exit(code);
 
 let loaded: Awaited<ReturnType<typeof loadConfig>>;
 try {

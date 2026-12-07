@@ -48,7 +48,7 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Onze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
+| server | `src/server/` | Treze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
@@ -72,6 +72,8 @@ export interface Source {
   fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
   fetchVideo?(url: string): Promise<FetchedVideo>;
   health?(): Promise<HealthReport>; // one small real request per Capability
+  notice?(): string | undefined; // a line shown on every tool result, e.g. an expired login
+  logout?(): Promise<string>; // drop the login this Source keeps, so the next call is anonymous
 }
 ```
 
@@ -83,6 +85,7 @@ Regras:
 - `fetchImage` só aceita os hosts de CDN da própria Source. Qualquer outro lança `RefusedError`. Os tamanhos são `thumb`, `medium`, `large` e `original`. O adaptador mapeia cada um para as versões da sua CDN e recua para a mais próxima.
 - `fetchVideo` é opcional. Ele baixa o vídeo de arquivo único de uma Ref (`ref.video.url`: MP4 ou MP4 fragmentado, nunca HLS) para o `frames`. Só os hosts de CDN da própria Source são permitidos e o tamanho é limitado; qualquer outro lança `RefusedError`. Deixe de fora quando a Source não tem vídeo para baixar.
 - `health` é opcional. Ele confere cada Capability com uma pequena requisição de verdade cada e devolve um `HealthReport` (`{ source, checks: CapabilityHealth[] }`, em `src/core/types.ts`). Ele nunca lança erro por uma checagem que falhou: a falha vai no `error` dessa checagem. A ferramenta `health` o chama em cada Source e relata `no health check` para uma Source sem ele.
+- `notice` e `logout` são opcionais. `notice` devolve uma linha (nunca um segredo) que o servidor acrescenta a toda resposta de ferramenta enquanto ela existir, por exemplo um login expirado. `logout` esquece o login que a Source guarda e devolve o que aconteceu; a ferramenta `logout` o chama.
 - `get` e `related` marcam um `RefusedError` como `final` quando a entrada é uma página da própria Source que não é uma Ref (a URL de um board, um link curto que não leva a lugar nenhum). O servidor então informa esse motivo. Uma recusa não final de uma URL http(s) deixa o servidor tentar a entrada como URL de imagem, que o `fetchImage` aceita ou recusa.
 - As páginas trazem um cursor `next` opaco. Quem chama o devolve como `cursor`. Ele nunca é interpretado fora do adaptador.
 

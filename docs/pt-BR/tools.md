@@ -2,18 +2,18 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As onze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard` e `health`. As dez primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). O exemplo de `health` mostra só o formato.
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As treze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login` e `logout`. As dez primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). Os exemplos de `health`, `login` e `logout` mostram só o formato.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente onze ferramentas, em quatro grupos.
+O botticelli dá ao seu agente treze ferramentas, em quatro grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection`, `visual_search` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
 | **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
 | **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
-| **Check** (conferir) | `health` | Confere se cada Capability ainda responde e conserta um endpoint quebrado |
+| **Check** (conferir) | `health`, `login`, `logout` | Confere se cada Capability ainda responde e conserta um endpoint quebrado. Entra no login de uma Source numa janela de navegador, ou sai dele |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
 
@@ -38,6 +38,8 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 | [`health`](#health) | Check | Uma pequena requisição de verdade por Capability; pode acionar o Hunter | Só o arquivo de endpoints aprendidos, quando o Hunter recupera um | nada (o Hunter precisa do Chrome ou do Chromium) |
+| [`login`](#login) | Check | Entra no login de uma Source: abre a página de login dela numa janela de navegador e grava a sessão | **Sim**, grava o arquivo de cookie (0600) | uma Source com login, e um Chrome ou Chromium |
+| [`logout`](#logout) | Check | Sai do login de uma Source: apaga o login que o botticelli guarda para ela no caminho padrão | **Sim**, apaga o arquivo de cookie padrão | uma Source com login |
 
 "Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
 
@@ -459,7 +461,7 @@ Esta é a Sheet dessa requisição: a metade de cima de um resultado de busca po
 
 | Mensagem | Significado |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | Nenhum login definido. Veja [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | Nenhum login definido: sem arquivo no caminho padrão (mostrado como `<path>`) e sem `BOTTICELLI_PINTEREST_COOKIE_FILE`. Coloque um arquivo de cookie no caminho padrão, ou defina a variável. Veja [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão. Crie o arquivo de novo |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | A região sai da imagem |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` ou `y` é menor que 0, ou 1 ou mais |
@@ -758,7 +760,8 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 | Mensagem | Causa |
 |---|---|
 | `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
+| `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do arquivo de config sai do diretório de trabalho, direto ou por um symlink |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
@@ -820,12 +823,13 @@ Resultado (o formato, sem login, com um endpoint de busca que precisou ser recup
   "sources": [
     {
       "source": "pinterest",
+      "login": { "loggedIn": false },
       "checks": [
         { "capability": "search", "ok": true, "endpoint": "NewSearchResource", "hunted": true, "recovered": { "resource": "NewSearchResource" }, "ms": 9120 },
         { "capability": "get", "ok": true, "endpoint": "PinResource", "ms": 410 },
         { "capability": "related", "ok": true, "endpoint": "RelatedModulesResource", "ms": 655 },
         { "capability": "collection", "ok": true, "endpoint": "BoardFeedResource", "ms": 980 },
-        { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
+        { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
       ]
     }
   ]
@@ -845,7 +849,84 @@ As Sources são conferidas uma de cada vez, em ordem. Em cada checagem:
 | `recovered` | O Hunter achou um recurso que funciona, agora o primeiro no Endpoint registry |
 | `ms` | Quanto tempo a checagem levou |
 
+Uma Source que tem login acrescenta um objeto `login` ao lado de `checks`. Ele traz só caminhos e datas, nunca o cookie:
+
+| Campo | Significado |
+|---|---|
+| `loggedIn` | Há uma sessão em uso agora |
+| `from` | `default` (o arquivo de cookie padrão) ou `env` (`BOTTICELLI_PINTEREST_COOKIE_FILE`). Ausente quando nenhum arquivo foi encontrado |
+| `file` | O caminho do arquivo de cookie |
+| `expires` | A expiração do cookie de sessão, `YYYY-MM-DD`, quando o arquivo a traz (um `cookies.txt` Netscape traz; uma linha de cabeçalho `Cookie` não) |
+| `warning` | Por que o login não está funcionando (um arquivo recusado, uma sessão expirada), ou que ele expira em menos de 7 dias |
+
+Um exemplo com login: `"login": { "loggedIn": true, "from": "default", "file": "/Users/voce/.config/botticelli/pinterest.cookie", "expires": "2027-11-30" }`.
+
 Uma Source sem checagem dá `{ "source": "<id>", "status": "no health check" }`. Uma Source cuja checagem lança um erro dá `{ "source": "<id>", "error": "<mensagem>" }`, e a chamada ainda dá certo. Cada caçada pode levar até 30 segundos, então um `health` que caça pode durar mais que um cliente com timeout curto de ferramenta. `BOTTICELLI_HUNTER=off` confere sem caçar. O código está em `src/server/tools/health.ts` e, para o Pinterest, em `health()` de `src/sources/pinterest/pinterest.ts`.
+
+### `login`
+
+Entra no login de uma Source numa janela de navegador de verdade. O botticelli abre um Chromium na página de login da própria Source, com um perfil novo só dele. Você entra ali, e o botticelli grava a sessão sozinho. Nenhuma senha, cookie ou outro segredo passa pelo chat. **Bloqueia** até o login ser confirmado, você fechar a janela, ou passarem 5 minutos; um cliente MCP com timeout de ferramenta menor pode desistir antes. **Grava em disco** de um jeito só: o arquivo de cookie, com modo 0600, trocado de forma atômica (no Pinterest, `~/.config/botticelli/pinterest.cookie`, ou o caminho de `BOTTICELLI_PINTEREST_COOKIE_FILE` quando ela está definida, veja [Login](./login.md#entrar-login)). Só os cookies de `pinterest.com` são guardados. A ferramenta não é somente leitura e não é destrutiva, e alcança o mundo aberto (o site de verdade), então um cliente que respeita as anotações pode perguntar antes de abrir a janela.
+
+| Parâmetro | Tipo | Significado |
+|---|---|---|
+| `source` | string | O id de uma Source, por exemplo `pinterest`. Só um id é aceito; ele nunca vira caminho |
+
+Requisição:
+
+```json
+{ "source": "pinterest" }
+```
+
+Resultado (o formato, não uma execução capturada):
+
+```json
+{ "source": "pinterest", "message": "Logged in to Pinterest. The session is saved at /Users/voce/.config/botticelli/pinterest.cookie (readable only by you) and expires on 2027-11-30." }
+```
+
+Quando o cookie não tem data de expiração, a mensagem termina com `and has no expiry date.` As outras respostas voltam como erro, e nada é gravado:
+
+| Mensagem | Significado |
+|---|---|
+| `The Pinterest login was cancelled: the window was closed before logging in. Nothing was saved.` | Você fechou a janela antes de entrar |
+| ``The Pinterest login timed out: no login within 5 minutes. Nothing was saved. Run `login pinterest` again.`` | Ninguém entrou em 5 minutos |
+| ``botticelli could not confirm the Pinterest login: Pinterest did not answer the check (its visual search endpoint may have changed). Nothing was saved. Run `health` to check the endpoints, then `login pinterest` again.`` | Apareceu uma sessão, mas o Pinterest nunca respondeu à conferência de login antes do prazo |
+| `No browser for the Pinterest login (<motivo>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable. Or make the cookie file by hand (see the Login guide).` | O botticelli não achou um Chrome ou Chromium para abrir |
+| `A Pinterest login window is already open` | Um segundo `login` com uma janela já aberta |
+| `pinterest has no interactive login` | A Source não entra desse jeito |
+
+Um id de Source desconhecido também volta como erro. Um login bem-sucedido vale já na próxima chamada, sem reiniciar.
+
+O mesmo funciona num terminal, e não precisa que o servidor MCP inicie: `botticelli login pinterest`. Ele imprime `A browser window is opening: log in to pinterest there. botticelli waits up to 5 minutes.` no stderr, depois a mensagem, e sai com 0. Um login que falha sai com 1; um id de Source errado sai com 2.
+
+O código está em `src/server/tools/login.ts` e `src/server/cli.ts`.
+
+### `logout`
+
+Sai do login de uma Source: apaga o login que o botticelli guarda para ela no caminho padrão, então a próxima chamada é anônima, sem reiniciar. **Grava em disco** de um jeito só: apaga o arquivo de cookie padrão (no Pinterest, `~/.config/botticelli/pinterest.cookie`, veja [Login](./login.md#ativar)). Mais nada é apagado. Um login definido por `BOTTICELLI_PINTEREST_COOKIE_FILE` não é tocado; a resposta manda tirar a variável da config do MCP.
+
+| Parâmetro | Tipo | Significado |
+|---|---|---|
+| `source` | string | O id de uma Source, por exemplo `pinterest`. Só um id é aceito; ele nunca vira caminho |
+
+Requisição:
+
+```json
+{ "source": "pinterest" }
+```
+
+Resultado (o formato, não uma execução capturada):
+
+```json
+{ "source": "pinterest", "message": "Logged out of Pinterest: deleted /Users/voce/.config/botticelli/pinterest.cookie. The next call is anonymous." }
+```
+
+Quando não há arquivo, a mensagem é `Not logged in to Pinterest: there is no cookie file at <path>.` Com a variável de ambiente definida, é `The Pinterest login comes from BOTTICELLI_PINTEREST_COOKIE_FILE (<path>). botticelli deleted nothing: remove that variable from the MCP config to log out.` Uma Source desconhecida, ou sem login, volta como erro.
+
+A ferramenta é marcada `destructiveHint: true` (e não somente leitura), então um cliente MCP que respeita as anotações de ferramenta pergunta antes de rodá-la. Assim uma chamada vinda de prompt injection não tira seu login em silêncio.
+
+O mesmo funciona num terminal, e não precisa que o servidor MCP inicie: `botticelli logout pinterest`. Ele imprime a mensagem e sai com 0; um id de Source errado sai com 2.
+
+Enquanto o login de uma Source está expirado, todo resultado de ferramenta traz uma linha de texto extra, `Notice: <mensagem>`, depois do conteúdo de sempre ([Login](./login.md#como-funciona)). O código está em `src/server/tools/login.ts` e `src/server/cli.ts`.
 
 ## Filtros do arquivo de configuração
 

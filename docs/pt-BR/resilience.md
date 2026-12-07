@@ -163,7 +163,7 @@ O Hunter tenta nesta ordem e fica com o primeiro que abre. Ele nunca baixa um. O
 3. O Chromium padrão do Playwright (a versão que o `playwright-core` fixa).
 4. A versão mais nova do Chromium que já está no cache do Playwright (`PLAYWRIGHT_BROWSERS_PATH`, senão a pasta `ms-playwright` da plataforma), seja qual for a que o `playwright-core` fixa.
 
-Toda abertura é sem interface, com o sandbox do Chromium ligado, pelo proxy quando há um. Quando nenhum abre, o motivo é `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
+Toda abertura do Hunter é sem interface; a [janela de login](./login.md) usa a mesma ordem, mas abre uma janela visível. O sandbox do Chromium fica ligado nos dois casos, e a abertura passa pelo proxy quando há um. Quando nenhum abre, o motivo é `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Solução de problemas / FAQ
 

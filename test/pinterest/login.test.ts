@@ -311,7 +311,7 @@ describe('visualSearch', () => {
     expect(err).toBeInstanceOf(CapabilityError);
     expect(err!.capability).toBe('visualSearch');
     expect(err!.message).toContain(
-      'the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again'
+      'The Pinterest session expired (Pinterest refused the login), so Pinterest calls run anonymously. To log in again run `login pinterest`'
     );
     expect(err!.message).not.toContain(SESS);
     expect(resources(f.seen)).toHaveLength(1);
@@ -322,7 +322,7 @@ describe('visualSearch', () => {
       (e: unknown) => e as CapabilityError
     );
     expect(again).toBeInstanceOf(CapabilityError);
-    expect(again!.message).toContain('was refused');
+    expect(again!.message).toContain('Pinterest refused the login');
     expect(resources(f.seen)).toHaveLength(1);
   });
 });

@@ -2,7 +2,7 @@
 
 # Decisions
 
-> **Status:** built (M0). Five decisions are recorded, all accepted. A tradeoff written in an ADR is by design.
+> **Status:** built (M0). Six decisions are recorded: six accepted. A tradeoff written in an ADR is by design.
 
 ## In one minute
 
@@ -15,8 +15,9 @@ An ADR (architecture decision record) is a short file in `docs/adr/` that says w
 | 0001 | One adapter per source behind a common `Source` interface | accepted (2026-12-02) | Every source is an adapter in `src/sources/<id>/` that implements `Source` and returns `Ref`s. The pipeline, the Library and the server only see `Ref`s and `Source`s | [0001-source-adapters.md](./adr/0001-source-adapters.md) |
 | 0002 | Pinterest is read through its web endpoints, not the official API | accepted (2026-12-02) | Use the web resources at a modest request rate with ads filtered out, design resilience in from the start, and keep downloads for reference only with their origin in a Sidecar | [0002-scraping-and-terms.md](./adr/0002-scraping-and-terms.md) |
 | 0003 | No native dependencies | accepted (2026-12-02) | Decode and encode images in pure JS (`jpeg-js`, `pngjs`). `playwright-core` is optional, loaded lazily, and never downloads a browser on install | [0003-no-native-deps.md](./adr/0003-no-native-deps.md) |
-| 0004 | Login is optional and opt-in, through a cookie file | accepted (2026-12-02) | Anonymous by default. A session is used only when `BOTTICELLI_PINTEREST_COOKIE_FILE` points to a cookie file that group and others cannot read. The cookie never appears in logs, errors or tool output | [0004-optional-login.md](./adr/0004-optional-login.md) |
+| 0004 | Login is optional and opt-in, through a cookie file | accepted (2026-12-02) | Anonymous by default. A session is used when a cookie file is at the default path or `BOTTICELLI_PINTEREST_COOKIE_FILE` points to one; group and others cannot read it. The cookie never appears in logs, errors or tool output. Amended by 0006 | [0004-optional-login.md](./adr/0004-optional-login.md) |
 | 0005 | ffmpeg, as an optional external binary, shows the frames of a video | accepted (2026-12-04) | `frames` runs the `ffmpeg` found on `PATH` or at `BOTTICELLI_FFMPEG`. It reads only a local temp file that the Source downloaded, and every other tool works without it | [0005-ffmpeg-for-frames.md](./adr/0005-ffmpeg-for-frames.md) |
+| 0006 | Interactive login opens a browser window, and the cookie never passes through the chat | accepted (2026-12-06) | A `login` tool and a `botticelli login` command open a visible Chromium. botticelli writes the cookie file itself at `0600`, at a default path whose presence turns login on. Expiry is announced, never acted on. Slice 1 built (#49); the browser window is built (#50) | [0006-interactive-login.md](./adr/0006-interactive-login.md) |
 
 Where each one shows up:
 
@@ -25,13 +26,14 @@ Where each one shows up:
 - 0003: [Architecture](./architecture.md#the-pipeline) (the pipeline works on thumbnails).
 - 0004: [Login](./login.md). The login is built (M5, #6) and was probed live on 2026-12-05.
 - 0005: [Tools](./tools.md#frames) (the `frames` tool and its ffmpeg requirement).
+- 0006: [Login](./login.md) (default cookie file, `logout`, expiry notice) and [Tools](./tools.md#logout).
 
 ## How to write an ADR
 
 Write one when a decision is hard to reverse, or when others will ask why. A new Source that decides something (how it logs in, what it is allowed to read) is a good case.
 
 1. Take the next number. The file is `docs/adr/NNNN-short-title.md`, numbered in order, with a short lower-case title.
-2. Use this shape. It is the shape of the five ADRs above:
+2. Use this shape. It is the shape of the ADRs above:
 
 ```md
 # NNNN. Title in one line, as a statement

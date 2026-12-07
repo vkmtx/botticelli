@@ -5,7 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RefusedError } from '../../src/core/errors.js';
-import { loadCookieFile, parseCookies } from '../../src/sources/pinterest/cookie-file.js';
+import {
+  defaultCookieFile,
+  loadCookieFile,
+  parseCookies,
+  readCookieFile,
+  removeCookieFile,
+} from '../../src/sources/pinterest/cookie-file.js';
 
 const NOW = Date.UTC(2026, 11, 5) / 1000; // seconds
 const FUTURE = NOW + 86_400 * 30;
@@ -147,5 +153,127 @@ describe('loadCookieFile', () => {
 
   it('refuses an empty file', async () => {
     expect((await refusal(write(''))).message).toContain('_pinterest_sess');
+  });
+});
+
+describe('defaultCookieFile', () => {
+  it('uses XDG_CONFIG_HOME when it is absolute, else ~/.config', () => {
+    expect(defaultCookieFile({ XDG_CONFIG_HOME: '/x' }, 'linux', '/h')).toBe(path.join('/x', 'botticelli', 'pinterest.cookie'));
+    expect(defaultCookieFile({}, 'darwin', '/h')).toBe(path.join('/h', '.config', 'botticelli', 'pinterest.cookie'));
+  });
+
+  it('ignores a relative XDG_CONFIG_HOME', () => {
+    expect(defaultCookieFile({ XDG_CONFIG_HOME: 'rel/dir' }, 'linux', '/h')).toBe(path.join('/h', '.config', 'botticelli', 'pinterest.cookie'));
+  });
+
+  it('on Windows uses APPDATA, else the home Roaming folder', () => {
+    expect(defaultCookieFile({ APPDATA: 'C:\\Users\\u\\AppData\\Roaming' }, 'win32', 'C:\\Users\\u')).toBe(
+      'C:\\Users\\u\\AppData\\Roaming\\botticelli\\pinterest.cookie'
+    );
+    expect(defaultCookieFile({}, 'win32', 'C:\\Users\\u')).toBe('C:\\Users\\u\\AppData\\Roaming\\botticelli\\pinterest.cookie');
+  });
+});
+
+describe('readCookieFile', () => {
+  const missing = path.join(os.tmpdir(), 'botticelli-no-such-cookie-file');
+  const soon = Math.floor(Date.now() / 1000) + 86_400 * 10;
+
+  it('a missing default file is no login, not an error', async () => {
+    expect(await readCookieFile(missing, 'default')).toBeUndefined();
+  });
+
+  it('a missing env file is refused, naming the variable', async () => {
+    await expect(readCookieFile(missing, 'env')).rejects.toThrow('BOTTICELLI_PINTEREST_COOKIE_FILE');
+    await expect(readCookieFile(missing, 'env')).rejects.toBeInstanceOf(RefusedError);
+  });
+
+  it.skipIf(process.platform === 'win32')('refuses a default file others can read, naming the login file and chmod 600', async () => {
+    const file = write(netscape(line('.pinterest.com', '_pinterest_sess', 'SECRET-SESS', soon)), 0o644);
+    const err = await readCookieFile(file, 'default').then(
+      () => undefined,
+      (e: unknown) => e as Error
+    );
+    expect(err).toBeInstanceOf(RefusedError);
+    expect(err!.message).toContain(`The Pinterest login file ${file}`);
+    expect(err!.message).toContain(`chmod 600 ${file}`);
+    expect(err!.message).not.toContain('BOTTICELLI_PINTEREST_COOKIE_FILE');
+    expect(err!.message).not.toContain('SECRET-SESS');
+  });
+
+  it('reports the expiry of _pinterest_sess from a Netscape file', async () => {
+    const file = write(
+      netscape(line('.pinterest.com', '_pinterest_sess', 'S1', soon, true), line('.pinterest.com', 'csrftoken', 'T1', soon + 99))
+    );
+    const read = await readCookieFile(file, 'default');
+    expect(read?.jar.get('_pinterest_sess')).toBe('S1');
+    expect(read?.expires?.getTime()).toBe(soon * 1000);
+  });
+
+  it('follows the kept entry: a www session cookie with expiry 0 has no expiry', async () => {
+    const file = write(netscape(line('br.pinterest.com', '_pinterest_sess', 'R', soon), line('.pinterest.com', '_pinterest_sess', 'W', 0)));
+    const read = await readCookieFile(file, 'default');
+    expect(read?.jar.get('_pinterest_sess')).toBe('W');
+    expect(read?.expires).toBeUndefined();
+  });
+
+  it('a header-line file has no expiry', async () => {
+    const read = await readCookieFile(write('Cookie: _pinterest_sess=S2; csrftoken=T2\n'), 'env');
+    expect(read?.jar.get('_pinterest_sess')).toBe('S2');
+    expect(read?.expires).toBeUndefined();
+  });
+
+  it('the stamp changes when the content changes, and never carries a cookie value', async () => {
+    const file = write('Cookie: _pinterest_sess=SECRET-A\n');
+    const a = await readCookieFile(file, 'default');
+    expect(await readCookieFile(file, 'default')).toMatchObject({ stamp: a!.stamp });
+    fs.writeFileSync(file, 'Cookie: _pinterest_sess=SECRET-B\n');
+    const b = await readCookieFile(file, 'default');
+    expect(b!.stamp).not.toBe(a!.stamp);
+    expect(a!.stamp).not.toContain('SECRET');
+  });
+});
+
+describe('removeCookieFile', () => {
+  const tmp = (): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'botticelli-cookie-'));
+    dirs.push(dir);
+    return dir;
+  };
+
+  it('unlinks exactly the path given; a sibling survives; a second call returns false', async () => {
+    const dir = tmp();
+    const file = path.join(dir, 'pinterest.cookie');
+    const sibling = path.join(dir, 'other.txt');
+    fs.writeFileSync(file, 'x', { mode: 0o600 });
+    fs.writeFileSync(sibling, 'y');
+    expect(await removeCookieFile(file)).toBe(true);
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.existsSync(sibling)).toBe(true);
+    expect(await removeCookieFile(file)).toBe(false);
+  });
+
+  it('a missing file returns false', async () => {
+    expect(await removeCookieFile(path.join(tmp(), 'nothing.cookie'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('removes a symlink, not its target', async () => {
+    const dir = tmp();
+    const target = path.join(dir, 'target.txt');
+    const link = path.join(dir, 'pinterest.cookie');
+    fs.writeFileSync(target, 'keep me');
+    fs.symlinkSync(target, link);
+    expect(await removeCookieFile(link)).toBe(true);
+    expect(fs.existsSync(link)).toBe(false);
+    expect(fs.readFileSync(target, 'utf8')).toBe('keep me');
+  });
+
+  it('refuses a directory and leaves it in place', async () => {
+    const dir = tmp();
+    const sub = path.join(dir, 'pinterest.cookie');
+    fs.mkdirSync(sub);
+    fs.writeFileSync(path.join(sub, 'inside.txt'), 'z');
+    await expect(removeCookieFile(sub)).rejects.toBeInstanceOf(RefusedError);
+    await expect(removeCookieFile(sub)).rejects.toThrow('nothing was deleted');
+    expect(fs.existsSync(path.join(sub, 'inside.txt'))).toBe(true);
   });
 });

@@ -117,7 +117,7 @@ describe('health', () => {
     expect(get).toMatchObject({ ok: true, endpoint: 'PinResource' });
     expect(related).toMatchObject({ ok: true, endpoint: 'RelatedPinFeedResource' });
     expect(collection).toMatchObject({ ok: true, endpoint: 'BoardFeedResource' });
-    expect(visual).toMatchObject({ ok: false, skipped: 'needs a Pinterest login (BOTTICELLI_PINTEREST_COOKIE_FILE)', ms: 0 });
+    expect(visual).toMatchObject({ ok: false, skipped: 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)', ms: 0 });
     for (const c of report.checks) expect(typeof c.ms).toBe('number');
     for (const c of [search, get, related, collection]) {
       expect(c).not.toHaveProperty('hunted');
@@ -193,5 +193,76 @@ describe('health', () => {
       expect(c.ok).toBe(false);
       expect(c.error).toBeTruthy();
     }
+  });
+});
+
+// The login state in the report: where the login comes from and when it expires, never the cookie.
+const DAY = 24 * 60 * 60;
+/** A default cookie file in a fresh dir (Netscape format, `_pinterest_sess` expiring in `days`), or just its path. */
+function defaultFile(days?: number, mode = 0o600): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'botticelli-health-default-'));
+  dirs.push(dir);
+  const file = path.join(dir, 'pinterest.cookie');
+  if (days === undefined) return file;
+  const expiry = Math.floor(Date.now() / 1000) + days * DAY;
+  const line = (name: string, value: string) => ['.pinterest.com', 'TRUE', '/', 'TRUE', String(expiry), name, value].join('\t');
+  fs.writeFileSync(file, ['# Netscape HTTP Cookie File', line('_pinterest_sess', 'SECRET-SESSION-VALUE'), line('csrftoken', 'SECRET-CSRF-VALUE')].join('\n'));
+  fs.chmodSync(file, mode);
+  return file;
+}
+const dayOf = (days: number) => new Date((Math.floor(Date.now() / 1000) + days * DAY) * 1000).toISOString().slice(0, 10);
+const noSecrets = (report: unknown) => {
+  const text = JSON.stringify(report);
+  expect(text).not.toContain('SECRET-SESSION-VALUE');
+  expect(text).not.toContain('SECRET-CSRF-VALUE');
+};
+
+describe('health: the login state', () => {
+  it('no cookie file: logged out, nothing else', async () => {
+    const report = await make(site().transport, { defaultCookieFile: defaultFile() }).health!();
+    expect(report.login).toEqual({ loggedIn: false });
+  });
+
+  it('a default cookie file expiring in 30 days: logged in, from default, its path and expiry, no warning', async () => {
+    const file = defaultFile(30);
+    const report = await make(site().transport, { defaultCookieFile: file }).health!();
+    expect(report.login).toEqual({ loggedIn: true, from: 'default', file, expires: dayOf(30) });
+    noSecrets(report);
+  });
+
+  it('expiring in 3 days: a warning names the date and the file', async () => {
+    const file = defaultFile(3);
+    const report = await make(site().transport, { defaultCookieFile: file }).health!();
+    expect(report.login).toMatchObject({ loggedIn: true, from: 'default', file, expires: dayOf(3) });
+    expect(report.login?.warning).toContain('less than 7 days');
+    expect(report.login?.warning).toContain(dayOf(3));
+    expect(report.login?.warning).toContain(file);
+    noSecrets(report);
+  });
+
+  it('a file from the env var: from env', async () => {
+    const file = cookieFile();
+    vi.stubEnv('BOTTICELLI_PINTEREST_COOKIE_FILE', file);
+    const report = await make(site().transport, { defaultCookieFile: defaultFile() }).health!();
+    expect(report.login).toEqual({ loggedIn: true, from: 'env', file });
+    noSecrets(report);
+  });
+
+  it.skipIf(process.platform === 'win32')('a refused (0644) default file: logged out, the refusal as the warning', async () => {
+    const file = defaultFile(30, 0o644);
+    const report = await make(site().transport, { defaultCookieFile: file }).health!();
+    expect(report.login).toMatchObject({ loggedIn: false, from: 'default', file });
+    expect(report.login?.warning).toContain('chmod 600');
+    noSecrets(report);
+  });
+
+  it('a login the site refused: logged out, the expiry notice as the warning', async () => {
+    const file = defaultFile(30);
+    const refuse = () => json({ resource_response: { error: { message: 'nope', http_status: 401 } } }, 401);
+    const report = await make(site({ BaseSearchResource: refuse }).transport, { defaultCookieFile: file }).health!();
+    expect(report.login).toMatchObject({ loggedIn: false });
+    expect(report.login?.warning).toContain('login pinterest');
+    expect(report.login?.warning).toContain(file);
+    noSecrets(report);
   });
 });

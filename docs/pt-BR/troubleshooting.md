@@ -24,8 +24,8 @@ Uma chamada de ferramenta que falha volta com `isError` definido e uma única me
 O npm 12 se recusa a instalar um tarball direto de uma URL. Baixe o arquivo primeiro e depois instale o arquivo local:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
-npm install -g ./botticelli-0.3.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.4.0/botticelli-0.4.0.tgz
+npm install -g ./botticelli-0.4.0.tgz
 ```
 
 A flag `--allow-remote=all` também funciona, mas um arquivo local é mais seguro e funciona no npm 10, 11 e 12.
@@ -35,8 +35,8 @@ A flag `--allow-remote=all` também funciona, mas um arquivo local é mais segur
 Use o downloader do próprio PowerShell, ou salve o arquivo pela página da release no navegador:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz -OutFile botticelli-0.3.0.tgz
-npm install -g ./botticelli-0.3.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.4.0/botticelli-0.4.0.tgz -OutFile botticelli-0.4.0.tgz
+npm install -g ./botticelli-0.4.0.tgz
 ```
 
 ### Nenhum resultado ou tudo filtrado
@@ -130,7 +130,7 @@ Estas vêm do [login](./login.md) opcional. Um arquivo de cookie que está defin
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` sem login configurado | Crie um arquivo de cookie e defina a variável ([Login](./login.md)) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | `visual_search` sem login configurado | Coloque um arquivo de cookie no caminho padrão, ou defina `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md)) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão | Crie o arquivo de novo e reinicie o agente. Não clique em Sair naquela janela |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | O caminho está errado | Use um caminho absoluto até o arquivo. O `~` não é expandido no JSON |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | O arquivo existe mas a abertura falhou, por exemplo `EACCES` | Corrija as permissões |
@@ -173,7 +173,8 @@ Aparecem quando o `frames` falha. Todas as outras ferramentas funcionam sem o ff
 |---|---|---|
 | `Board name "<name>" leaves nothing usable for a folder name` | O nome não tem letras nem dígitos | Escolha outro nome |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library, por exemplo por um symlink | Use uma pasta dentro da Library |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos | Defina `library` ou `BOTTICELLI_LIBRARY`, ou remova o symlink |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos | Defina `BOTTICELLI_LIBRARY`, ou remova o symlink |
+| `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do `botticelli.config.json` sai do diretório de trabalho, direto ou por um symlink | Aponte o `library` para dentro do projeto, ou defina `BOTTICELLI_LIBRARY` com essa pasta |
 | `Path <path> goes through a broken symlink` | Um symlink quebrado no caminho | Remova-o |
 | `Cannot save "<mime>": not a supported image or video type` | O download não era uma imagem (`jpg`, `png`, `gif`, `webp`, `mp4`) | Confira a URL |
 | `Image is <n> bytes, over the <max> byte limit` | Um arquivo acima de 30 MB | Escolha outra Ref |

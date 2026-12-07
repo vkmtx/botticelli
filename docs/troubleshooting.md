@@ -24,8 +24,8 @@ A failed tool call comes back with `isError` set and one message, with no stack 
 npm 12 refuses to install a tarball straight from a URL. Download the file first, then install the local file:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz
-npm install -g ./botticelli-0.3.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.4.0/botticelli-0.4.0.tgz
+npm install -g ./botticelli-0.4.0.tgz
 ```
 
 The flag `--allow-remote=all` also works, but a local file is safer and works on npm 10, 11 and 12.
@@ -35,8 +35,8 @@ The flag `--allow-remote=all` also works, but a local file is safer and works on
 Use PowerShell's own downloader, or save the file from the release page in your browser:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.3.0/botticelli-0.3.0.tgz -OutFile botticelli-0.3.0.tgz
-npm install -g ./botticelli-0.3.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.4.0/botticelli-0.4.0.tgz -OutFile botticelli-0.4.0.tgz
+npm install -g ./botticelli-0.4.0.tgz
 ```
 
 ### No results or everything filtered
@@ -130,7 +130,7 @@ These come from the optional [login](./login.md). A cookie file that is set but 
 
 | Message | Cause | Fix |
 |---|---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session` | `visual_search` with no login set | Make a cookie file and set the variable ([Login](./login.md#make-the-cookie-file)) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | `visual_search` with no login set | Put a cookie file at the default path, or set `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md#make-the-cookie-file-by-hand-fallback)) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session | Make the file again and restart the agent. Do not click Log out in that window |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | The path is wrong | Use an absolute path to the file. `~` is not expanded in JSON |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | The file exists but the open failed, for example `EACCES` | Fix its permissions |
@@ -173,7 +173,8 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 |---|---|---|
 | `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters or digits | Pick another name |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library, for example through a symlink | Use a folder inside the Library |
-| `Path <root> is outside the library: the default Library folder is a symlink. Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `library` or `BOTTICELLI_LIBRARY`, or remove the symlink |
+| `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `BOTTICELLI_LIBRARY`, or remove the symlink |
+| `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in `botticelli.config.json` leaves the working directory, directly or through a symlink | Point `library` inside the project, or set `BOTTICELLI_LIBRARY` to that folder |
 | `Path <path> goes through a broken symlink` | A dangling symlink on the path | Remove it |
 | `Cannot save "<mime>": not a supported image or video type` | The download was not an image (`jpg`, `png`, `gif`, `webp`, `mp4`) | Check the URL |
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |

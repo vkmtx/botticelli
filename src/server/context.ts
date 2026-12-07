@@ -3,19 +3,22 @@
 // Refs and Sources here, nothing Source-specific.
 import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
 import type { Capability, FetchedImage, ImageSize, Page, PageOptions, Ref } from '../core/types.js';
+import { assertInside } from '../library/paths.js';
 import { decode, dhash, palette, type RawImage } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
 import type { FrameExtractor } from '../video/types.js';
-import type { BotticelliConfig } from './config.js';
+import type { LoadedConfig } from './config.js';
 import type { HandleSession } from './handles.js';
 
 export interface ServerContext {
   sources: Source[];
-  config: BotticelliConfig;
+  /** From loadConfig; `libraryOrigin` tells assertLibraryRoot who chose `root`. */
+  config: LoadedConfig;
   root: string;
   cache: DiskCache;
   handles: HandleSession;
@@ -167,16 +170,32 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
 }
 
 /**
- * Refuses a default Library root (no `library` in the config) that is a symlink: a cloned repo
- * could ship `refs` pointing at, say, `~/.ssh`. A `library` the user wrote is their own choice.
+ * Refuses a Library root a cloned project could have chosen, before save or moodboard writes.
+ * Only BOTTICELLI_LIBRARY (set by whoever launches the server) may point anywhere. A `library` from
+ * botticelli.config.json, like the default `refs`, must stay inside the working directory both
+ * lexically and after resolving symlinks (of the root, or of its nearest existing folder). The
+ * default `refs` may not be a symlink at all. A config with no recorded origin (built by hand) is
+ * treated as from the file, against `process.cwd()`.
  */
 export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
-  if (ctx.config.library !== undefined) return;
-  const stat = await lstat(ctx.root).catch(() => undefined);
-  if (stat?.isSymbolicLink()) {
+  const origin = ctx.config.libraryOrigin;
+  const source = origin?.source ?? (ctx.config.library === undefined ? 'default' : 'file');
+  if (source === 'env') return;
+  const howTo = 'Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose';
+  if (source === 'default') {
+    const stat = await lstat(ctx.root).catch(() => undefined);
+    if (stat?.isSymbolicLink()) {
+      throw new RefusedError(`Path ${ctx.root} is outside the library: the default Library folder is a symlink. ${howTo}`);
+    }
+  }
+  const cwd = origin?.cwd ?? (source === 'default' ? path.dirname(ctx.root) : process.cwd());
+  try {
+    assertInside(cwd, ctx.root);
+  } catch (err) {
+    if (!(err instanceof RefusedError)) throw err;
     throw new RefusedError(
-      `Path ${ctx.root} is outside the library: the default Library folder is a symlink. ` +
-        'Set "library" in botticelli.config.json (or BOTTICELLI_LIBRARY) to use a symlinked folder on purpose'
+      `Path ${ctx.root} is outside the project folder (${cwd}): a "library" in botticelli.config.json ` +
+        `must stay inside the folder the server runs in, symlinks included. ${howTo}`
     );
   }
 }
