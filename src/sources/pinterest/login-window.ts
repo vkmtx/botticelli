@@ -80,7 +80,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * final for that value; one that cannot tell (`'unknown'`, or a throw) asks again after `retryMs`,
  * until the timeout. Only cookies of `isLoginCookieHost` hosts are kept, probed and returned.
  *
- * `signal` is the caller's cancel (the MCP call's, or Ctrl-C): already aborted, no browser is
+ * `signal` is the caller's cancel (the MCP call's abort signal): already aborted, no browser is
  * launched; aborted later, the browser is closed at once and the answer is `'aborted'` without
  * waiting for a probe in flight, whose answer is then ignored. Never throws; the browser is closed on
  * every path.

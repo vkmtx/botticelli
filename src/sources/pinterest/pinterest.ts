@@ -110,7 +110,7 @@ const HEALTH_QUERY = 'poster';
 const HEALTH_PIN = '1128714725389331478';
 const HEALTH_BOARD = 'awsmd_com/app-design';
 const HEALTH_LIMIT = 5;
-/** The login call was cancelled by its caller (an MCP client's cancel or timeout, Ctrl-C). */
+/** The login call was cancelled by its caller (an MCP client's cancel or timeout). */
 const LOGIN_ABORTED = 'The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.';
 const NEEDS_LOGIN = 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)';
 /** `health` warns this long before the session cookie expires. */

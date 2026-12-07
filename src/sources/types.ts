@@ -12,18 +12,18 @@ import type {
   VisualSearchOptions,
 } from '../core/types.js';
 
+/** Options of `Source.login`. */
+export interface LoginOptions {
+  /** The caller's cancel (the MCP call's abort signal: a client cancel, its timeout or a closed transport). Already aborted: no window opens. */
+  signal?: AbortSignal;
+}
+
 /**
  * A place refs come from (Pinterest, Are.na…). Adapters implement only what the source
  * supports and report it through `capabilities()`; optional methods are absent when the
  * adapter has no implementation at all, and throw CapabilityError when the implementation
  * exists but is unavailable right now (for example it needs a login).
  */
-/** Options of `Source.login`. */
-export interface LoginOptions {
-  /** The caller's cancel (the MCP call's abort signal, or Ctrl-C in the CLI). Already aborted: no window opens. */
-  signal?: AbortSignal;
-}
-
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
