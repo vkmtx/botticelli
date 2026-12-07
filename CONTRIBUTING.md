@@ -84,7 +84,7 @@ Scopes:
 
 Pull request titles are linted by the `pr-title` workflow against these types and scopes: a scope is required, and the subject starts in lower case and has no full stop. The merge is a squash and uses the pull request title as the commit message, so the title is the commit.
 
-A new source adapter uses its id as scope (for example `arena`). Add the scope to the table above and to `.github/workflows/pr-title.yml` in a pull request that lands before the adapter's, because `pr-title` runs from the base branch and would reject the adapter's own pull request.
+A new source adapter uses its id as scope (for example `arena`). Add the scope to the table above and to `.github/workflows/pr-title.yml` in the adapter's own pull request: `pr-title` runs on `pull_request`, so it uses the workflow file from the pull request itself. The same holds for any edit to that file, so a change to the title rules is reviewed like code.
 
 Examples:
 

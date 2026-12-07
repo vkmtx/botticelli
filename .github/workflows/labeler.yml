@@ -1,7 +1,7 @@
 name: labeler
 # pull_request, not pull_request_target: GitHub blocks pull_request_target by default in public
-# repos since 2026-12-02 (#59). Tradeoff: on PRs from forks the token is read-only, so those PRs
-# are not labelled automatically; label them by hand.
+# repos since 2026-12-02 (#59). On PRs from forks the token is read-only and labeler would fail,
+# so the job is skipped there: label those PRs by hand.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -10,6 +10,7 @@ permissions:
   pull-requests: write
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
