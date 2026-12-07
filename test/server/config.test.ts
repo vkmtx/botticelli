@@ -18,12 +18,19 @@ afterEach(async () => {
 const writeConfig = (body: string) => writeFile(path.join(cwd, CONFIG_FILE), body);
 
 describe('loadConfig — third-party input', () => {
-  it('resolves a relative library outside cwd to an absolute path (the user owns the file)', async () => {
+  it('resolves a relative library outside cwd to an absolute path and marks it as from the file', async () => {
+    // Loading does not refuse it: assertLibraryRoot does, before anything is written.
     await writeConfig(JSON.stringify({ library: '../elsewhere' }));
     const { config, root } = await loadConfig(cwd);
     expect(config.library).toBe('../elsewhere');
     expect(path.isAbsolute(root)).toBe(true);
     expect(root).toBe(path.resolve(cwd, '../elsewhere'));
+    expect(config.libraryOrigin).toEqual({ source: 'file', cwd });
+  });
+
+  it('refuses libraryOrigin written in the file (only loadConfig sets it)', async () => {
+    await writeConfig(JSON.stringify({ libraryOrigin: { source: 'env', cwd: '/' } }));
+    await expect(loadConfig(cwd)).rejects.toThrow(/^botticelli\.config\.json: .*libraryOrigin/);
   });
 
   it('reports invalid JSON by position only, never quoting the file', async () => {
@@ -84,7 +91,7 @@ describe('loadConfig — third-party input', () => {
 describe('loadConfig — happy', () => {
   it('uses all defaults when the file is missing', async () => {
     const { config, root } = await loadConfig(cwd);
-    expect(config).toEqual({ filters: {}, search: { limit: 24 } });
+    expect(config).toEqual({ filters: {}, search: { limit: 24 }, libraryOrigin: { source: 'default', cwd } });
     expect(root).toBe(path.join(cwd, 'refs'));
   });
 
@@ -120,12 +127,14 @@ describe('loadConfig — BOTTICELLI_LIBRARY', () => {
     const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: abs });
     expect(root).toBe(abs);
     expect(config.library).toBe(abs);
+    expect(config.libraryOrigin).toEqual({ source: 'env', cwd });
   });
 
   it('wins over library in the file', async () => {
     await writeConfig(JSON.stringify({ library: 'from-file' }));
-    const { root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: 'from-env' });
+    const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: 'from-env' });
     expect(root).toBe(path.join(cwd, 'from-env'));
+    expect(config.libraryOrigin).toEqual({ source: 'env', cwd });
   });
 
   it('resolves a relative value against cwd', async () => {
@@ -136,6 +145,7 @@ describe('loadConfig — BOTTICELLI_LIBRARY', () => {
   it('treats an empty value as unset', async () => {
     const { config, root } = await loadConfig(cwd, { BOTTICELLI_LIBRARY: '' });
     expect(config.library).toBeUndefined();
+    expect(config.libraryOrigin?.source).toBe('default');
     expect(root).toBe(path.join(cwd, 'refs'));
   });
 

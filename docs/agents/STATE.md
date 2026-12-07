@@ -24,7 +24,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 ## Things that are easy to get wrong
 
 - **The server stays Source-agnostic** (ADR 0001). A Source marks a refusal `final` (`RefusedError`, `{ final: true }`) when the input is its own page that is not a ref; the server never carries a host list.
-- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; an explicit `library` in the config or `BOTTICELLI_LIBRARY` (which wins) may point anywhere (the user's choice). Saves never overwrite.
+- **Library safety.** The Board folder is confined; a default `refs/` that is a symlink is refused; a `library` in `botticelli.config.json` (a cloned project can ship one) must stay inside the working directory, symlinks included (`assertLibraryRoot`, from `libraryOrigin`); only `BOTTICELLI_LIBRARY` (which wins) may point anywhere. Saves never overwrite.
 - **Logged-out Pinterest results carry no pin id.** `get` and `related` on a search Handle fail with "… is not a pin" unless a login is on (default cookie file or `BOTTICELLI_PINTEREST_COOKIE_FILE`, M5).
 - **The Hunter's browser in tests.** `createPinterestSource` uses the real browser only when neither `transport` nor `launchBrowser` is passed; a unit test with a fake transport gets no Hunter unless it injects a fake `launchBrowser`. A sniffed Candidate is third-party input: `candidateProblem` in `hunter.ts` is the gate, and the page opened is always built from the bundled default, never a learned one.
 - **Install from the release:** download the tarball first. npm 12 refuses `npm install -g <url>` by default (`allow-remote=none`).
