@@ -407,7 +407,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const { source, arg } = await lookupTarget(ctx, ref, 'get');
       requireCapability(source, 'get');
       const full = await source.get!(arg);
-      return toolResult({ stable: ctx.handles.stableFor(full), ...full });
+      return toolResult({ stable: ctx.handles.fromSource(full), ...full });
     })
   );
 

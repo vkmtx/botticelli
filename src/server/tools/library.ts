@@ -111,7 +111,16 @@ const readable = (saved: SavedEntry[]): SavedRef[] =>
     return found ? [{ ...found, file }] : [];
   });
 
-const savedIn = async (root: string, board: string) => readable((await readBoard(root, board))?.saved ?? []);
+/** The Boards that can be opened, with how many Refs each holds. One that cannot be read never hides the rest. */
+async function openBoards(root: string): Promise<{ board: string; refs: number }[]> {
+  const boards = await Promise.all(
+    (await listBoards(root)).map(async ({ slug }) => {
+      const found = await readBoard(root, slug).catch(() => undefined);
+      return found && { board: found.name, refs: readable(found.saved).length };
+    })
+  );
+  return boards.filter((b) => b !== undefined);
+}
 
 /** save, moodboard, library. */
 export function registerLibraryTools(server: McpServer, ctx: ServerContext): void {
@@ -184,13 +193,11 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       try {
         await assertLibraryRoot(ctx);
         if (board === undefined) {
-          const boards = await listBoards(ctx.root);
-          const counted = boards.map(async (b) => ({ board: b.name, refs: (await savedIn(ctx.root, b.slug)).length }));
-          return toolResult({ boards: await Promise.all(counted) });
+          return toolResult({ boards: await openBoards(ctx.root) });
         }
         const found = await readBoard(ctx.root, board);
         if (!found) {
-          const names = (await listBoards(ctx.root)).map((b) => b.name);
+          const names = (await openBoards(ctx.root)).map((b) => b.board);
           throw new RefusedError(
             `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
           );
@@ -202,7 +209,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
           .slice(offset, end)
           .map(({ ref, savedAt, file }) => ({
             // No Handle for a Source that is not installed: nothing could follow it.
-            stable: ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableForSaved(ref) : undefined,
+            stable: ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableFor(ref) : undefined,
             ...summary(ref),
             savedAt,
             path: file,

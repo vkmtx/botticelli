@@ -174,7 +174,7 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
     key: createHash('sha256').update(resolved).digest('hex').slice(0, 16),
     imageUrl: resolved,
   };
-  ctx.handles.stableFor(ref);
+  ctx.handles.fromSource(ref);
   return ref;
 }
 

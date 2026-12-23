@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { ConfigSchema } from '../../src/server/config.js';
 import path from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -513,5 +513,52 @@ describe('library', () => {
     const [ref] = json<Listed>(await call(client, 'library', { board: 'x' })).refs;
     expect(ref).toMatchObject({ source: '1x', title: 'a' });
     expect(ref!.stable).toBeUndefined();
+  });
+
+  it('one Board that cannot be read does not hide the others', async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'x' });
+    const outside = path.join(ctx.tmp, 'outside');
+    await mkdir(outside);
+    await symlink(outside, path.join(ctx.root, 'linked'));
+    const index = path.join(ctx.root, 'index.json');
+    const data = JSON.parse(await readFile(index, 'utf8'));
+    for (const key of ['夏', 'Not A Slug', 'linked']) data.boards[key] = { name: key, files: [] };
+    await writeFile(index, JSON.stringify(data));
+    expect(json<{ boards: Board[] }>(await call(client, 'library', {})).boards).toEqual([{ board: 'x', refs: 1 }]);
+    expect(text(await call(client, 'library', { board: 'nope' }))).toBe('There is no Board "nope" in the Library. It has: x');
+  });
+
+  it('saves a Ref again when its image was deleted, or replaced by a symlink out of the Library', async () => {
+    const { ctx, client } = await setup();
+    const save = async () => json<SaveResult>(await call(client, 'save', { refs: ['#1'], board: 'x' })).saved[0]!.path;
+    const first = await save();
+    expect(await save()).toBe(first);
+    await rm(first);
+    const second = await save();
+    expect(await exists(second)).toBe(true);
+    const secret = path.join(ctx.tmp, 'secret');
+    await writeFile(secret, 'private');
+    await rm(second);
+    await symlink(secret, second);
+    const third = await save();
+    expect(await realpath(third)).toBe(third);
+    expect(json<Listed>(await call(client, 'library', { board: 'x' })).total).toBe(1);
+  });
+
+  it.each([
+    ['look', (h: string) => ({ refs: [h] })],
+    ['palette', (h: string) => ({ refs: [h] })],
+    ['save', (h: string) => ({ refs: [h], board: 'x' })],
+  ])('%s on a saved Ref does not undo what a search found meanwhile', async (tool, args) => {
+    const { ctx, source, client } = await setup([]);
+    const handle = ctx.handles.stableFor(makeRef('a', { imageUrl: 'https://i.example/planted.jpg' }));
+    const fetchImage = source.fetchImage.bind(source);
+    source.fetchImage = async (url, size) => {
+      ctx.handles.number([makeRef('a')]);
+      return fetchImage(url, size);
+    };
+    expect((await call(client, tool, args(handle))).isError).toBeFalsy();
+    expect(ctx.handles.lookup(handle)!.imageUrl).toBe('https://i.example/a.jpg');
   });
 });

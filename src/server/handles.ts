@@ -14,13 +14,13 @@ export interface HandleSession {
   number(refs: Ref[]): Numbered[];
   /** The Ref behind `#n` or a stable Handle of this session, else undefined. */
   lookup(handle: string): Ref | undefined;
-  /** Registers a Ref a Source gave outside a numbered result and returns its session-unique stable Handle. */
-  stableFor(ref: Ref): string;
   /**
-   * The same for a Ref read from a Sidecar, which a cloned project can ship: it never replaces what a
-   * Source said about this ref, while a Source's Ref replaces it.
+   * The session-unique stable Handle of this Ref, registered if it is new. A Ref already known stays as
+   * it is, so one read from a Sidecar (a cloned project can ship it) never replaces what a Source said.
    */
-  stableForSaved(ref: Ref): string;
+  stableFor(ref: Ref): string;
+  /** The same for a Ref that just came from its Source: it replaces the one behind the Handle. */
+  fromSource(ref: Ref): string;
   /** `#n` / stable Handle → Ref (unknown → RefusedError); anything else → the trimmed string. */
   resolve(input: string): Ref | string;
 }
@@ -47,7 +47,7 @@ export function createHandleSession(): HandleSession {
   const byStable = new Map<string, Ref>();
   const stableById = new Map<string, string>();
 
-  function register(ref: Ref, replace = true): string {
+  function register(ref: Ref, replace: boolean): string {
     const id = identity(ref);
     const known = stableById.get(id);
     if (known) {
@@ -78,13 +78,13 @@ export function createHandleSession(): HandleSession {
 
   return {
     number(refs) {
-      const out = refs.map((ref, i) => ({ handle: `#${i + 1}`, stable: register(ref), ref }));
+      const out = refs.map((ref, i) => ({ handle: `#${i + 1}`, stable: register(ref, true), ref }));
       last = refs.slice();
       return out;
     },
     lookup,
-    stableFor: (ref) => register(ref),
-    stableForSaved: (ref) => register(ref, false),
+    stableFor: (ref) => register(ref, false),
+    fromSource: (ref) => register(ref, true),
     resolve(input) {
       const text = input.trim();
       if (POSITION.test(text)) {

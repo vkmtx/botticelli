@@ -204,7 +204,9 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
 
     for (const file of entry.files) {
       const sidecar = await readSidecar(root, boardDir, file);
-      if (sidecar?.ref?.source === ref.source && sidecar.ref.key === ref.key) {
+      if (sidecar?.ref?.source !== ref.source || sidecar.ref.key !== ref.key) continue;
+      // An image that was deleted, or swapped for a symlink out of the Library, is not a saved one: save it again.
+      if (await isLibraryFile(root, path.join(boardDir, file))) {
         return { path: path.join(boardDir, file), sidecarPath: path.join(boardDir, `${file}.json`), bytes: sidecar.bytes };
       }
     }
