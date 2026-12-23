@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Ref } from '../../src/core/types.js';
 import { dedupe, dhash, hamming } from '../../src/pipeline/dedupe.js';
 import { decode, encodeJpeg, type RawImage, resize } from '../../src/pipeline/image.js';
-import { BLUE, checker, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK, wordmark, YELLOW } from './helpers.js';
+import { badge, BLUE, checker, crop, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK, wordmark, YELLOW } from './helpers.js';
 
 const ref = (key: string, hash?: string): Ref => ({
   source: 'pinterest',
@@ -115,6 +115,39 @@ describe('dedupe with pixels', () => {
     const { refs, pixels } = load({ a, copy: decode(encodeJpeg(resize(a, 150, 150), 60), 'image/jpeg') });
     const out = dedupe(refs, { pixels });
     expect(out.reposts).toEqual([{ ref: refs[1], of: 'a' }]);
+  });
+
+  it('drops a cropped re-upload', () => {
+    const a = wordmark(236, 236, '1101011', BLACK, WHITE);
+    for (const copy of [crop(a, 0, 0, 0, 12), crop(a, 7, 7, 7, 7), crop(a, 8, 3, 1, 5)]) {
+      const { refs, pixels } = load({ a, copy });
+      expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
+      expect(dedupe(refs, { pixels }).reposts).toEqual([{ ref: refs[1], of: 'a' }]);
+      expect(dedupe([...refs].reverse(), { pixels }).reposts).toEqual([{ ref: refs[0], of: 'copy' }]);
+    }
+  });
+
+  it('keeps different logos that share a container', () => {
+    const H = '1000110001111111000110001';
+    const O = '0111010001100011000101110';
+    for (const radius of [40, 60]) {
+      const { refs, pixels } = load({ h: badge(radius, H), o: badge(radius, O) });
+      expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
+      expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['h', 'o']);
+    }
+  });
+
+  it('keeps different black logos on a transparent background', () => {
+    const clear = (img: RawImage): RawImage => {
+      const data = img.data.slice();
+      for (let i = 0; i < data.length; i += 4) if (data[i] === 255) data[i + 3] = 0;
+      return { ...img, data };
+    };
+    const { refs, pixels } = load({
+      a: clear(wordmark(236, 236, '1101011', BLACK, WHITE)),
+      b: clear(wordmark(236, 236, '1011101', BLACK, WHITE)),
+    });
+    expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a', 'b']);
   });
 
   it('keeps the same wordmark in another background colour', () => {

@@ -188,7 +188,7 @@ Uma busca sem login por `brutalist poster typography` devolve um objeto de pin. 
 2. `toRef`, em `src/sources/pinterest/extract.ts`, monta uma `Ref`: `source: "pinterest"`, `imageUrl` da maior imagem, `lowRes` se tiver menos de 500 px de largura, `sourceDomain` a partir do `domain` do pin. O id é anônimo (`e1_…`), então `key` é um hash da URL da imagem e `id` fica ausente.
 3. `applyFilters` confere o domínio contra a lista de bloqueio e depois a mídia, a baixa resolução, a largura e a orientação. Um pin cujo `sourceDomain` é `etsy.com` é descartado com o motivo `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` baixa uma versão de 236 px. `decode` transforma isso em pixels.
-5. `dhash` gera um hash de 16 caracteres. `dedupe` compara com as Refs já mantidas. Um hash a até 6 bits é um candidato: as duas miniaturas são então comparadas pixel a pixel em 32×32, porque em fundo liso logos diferentes têm hashes próximos. Se baterem, a Ref é um Repost e é descartada, com uma indicação da Ref que ela copia.
+5. `dhash` gera um hash de 16 caracteres. `dedupe` compara com as Refs já mantidas. Um hash a até 6 bits é um candidato: as duas miniaturas são então comparadas em 32×32, aceitando um pequeno corte em qualquer lado, porque em fundo liso logos diferentes têm hashes próximos. Se baterem, a Ref é um Repost e é descartada, com uma indicação da Ref que ela copia.
 6. `palette` gera até 5 cores. `rank` dá a nota da Ref.
 7. `renderSheet` desenha a miniatura em uma célula numerada.
 

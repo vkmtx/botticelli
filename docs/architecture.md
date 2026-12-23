@@ -188,7 +188,7 @@ A logged-out search for `brutalist poster typography` returns a pin object. Here
 2. `toRef` in `src/sources/pinterest/extract.ts` makes a `Ref`: `source: "pinterest"`, `imageUrl` from the largest image, `lowRes` if it is under 500 px wide, `sourceDomain` from the pin's `domain`. The id is anonymous (`e1_…`), so `key` is a hash of the image URL and `id` is absent.
 3. `applyFilters` checks the domain against the blocked list, then media, low-res, width and orientation. A pin whose `sourceDomain` is `etsy.com` is dropped with the reason `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` downloads a 236 px rendition. `decode` turns it into pixels.
-5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a candidate: the two thumbnails are then compared pixel by pixel at 32×32, because on a plain background different logos have close hashes. If they match, the ref is a Repost and is dropped, with a pointer to the ref it copies.
+5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a candidate: the two thumbnails are then compared at 32×32, allowing for a small crop on any side, because on a plain background different logos have close hashes. If they match, the ref is a Repost and is dropped, with a pointer to the ref it copies.
 6. `palette` gives up to 5 colours. `rank` scores the ref.
 7. `renderSheet` draws the thumbnail in a numbered cell.
 
