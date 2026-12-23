@@ -18,7 +18,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 - Branch from `dev` (`feat/`, `fix/`, `docs/`, `ci/`). PR into `dev`. `main` only takes release PRs from `dev` with a merge commit; a `vX.Y.Z` tag on `main` runs `release.yml`. See [Releasing](../releasing.md).
 - PR titles are linted on `pull_request` (`pull_request_target` is blocked by GitHub since 2026-12-02, #59; `labeler` skips fork PRs) (Conventional Commits with a scope, list in CONTRIBUTING and `.github/workflows/pr-title.yml`). Squash merges use the PR title.
-- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional), `deps`, `docs`, CodeQL.
+- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional), `deps`, `docs`, CodeQL. `deps`, CodeQL and Scorecard are skipped while the repository is private (GitHub code security is not enabled for it), so a PR has no dependency or code scan until it is public again.
 - Before a PR: `npm run lint && npm run typecheck && npm test`. After changing `src/server/**` or the Pinterest adapter, also run `npm run build && node scripts/e2e.mjs` (live Pinterest) and `node scripts/smoke.mjs <bin>`.
 
 ## Things that are easy to get wrong

@@ -92,7 +92,8 @@ jobs:
       - run: npm test -- --testTimeout=30000
 
   deps:
-    if: github.event_name == 'pull_request'
+    # Needs GitHub code security, which is not enabled while this repository is private. Runs again once it is public.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
