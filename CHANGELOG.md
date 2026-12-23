@@ -14,6 +14,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - CI: dependency review, CodeQL and the Scorecard are skipped while the repository is private.
 
+### Security
+
+- `undici` 8.14.1 (the minimum is raised too) and `hono` 4.13.27, for their published advisories.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
