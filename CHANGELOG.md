@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Fixed
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
+- `save` downloads a Ref again when its saved image was deleted, instead of answering with a file that is gone, and `moodboard` leaves such a Ref out.
+- One broken Sidecar no longer stops the whole `moodboard` page.
+
+### Added
+
+- `library` tool: lists the Boards of the Library, or the saved Refs of one, newest first, with Handles that work in `look`, `palette` and `get`. An agent in a later session can now see what is already saved. The server now has fourteen tools ([Tools](https://github.com/vkmtx/botticelli/blob/main/docs/tools.md#library)).
 
 ### Changed
 
@@ -22,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Security
 
 - `undici` 8.14.1 (the minimum is raised too) and `hono` 4.13.27, for their published advisories.
+- `save` and `moodboard` no longer follow a `refs/index.json` that is a symlink out of the Library, and a repeat `save` no longer answers with a file name taken from the Sidecar. A cloned project could ship both.
 
 ## [0.5.0] - 2026-12-07
 

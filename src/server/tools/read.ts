@@ -30,6 +30,7 @@ import {
   type ServerContext,
 } from '../context.js';
 import type { Numbered } from '../handles.js';
+import { summary } from '../summary.js';
 
 const text = z.string().trim();
 const filtersShape = z
@@ -179,27 +180,7 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
 
 const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
-const MAX_TITLE = 120;
-
-/** A ref as the list tools show it: what an agent chooses by. `get` gives every field. */
-function listed({ handle, stable, ref }: Numbered): object {
-  const title = [...(ref.title ?? ref.altText ?? '')]; // code points, so no emoji is cut in two
-  return {
-    handle,
-    stable,
-    source: ref.source,
-    title: (title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).join('')}…` : title.join('')) || undefined,
-    width: ref.width,
-    height: ref.height,
-    lowRes: ref.lowRes || undefined,
-    video: ref.video && { seconds: ref.video.seconds },
-    pageUrl: ref.pageUrl,
-    sourceDomain: ref.sourceDomain,
-    author: ref.author,
-    saves: ref.saves,
-    palette: ref.palette,
-  };
-}
+const listed = ({ handle, stable, ref }: Numbered): object => ({ handle, stable, ...summary(ref) });
 
 /** `{reason, count}` for each distinct reason, in the order they first came up. Widths under one minimum, and thumbnails that failed alike, are one reason. */
 function countReasons(reasons: string[]): { reason: string; count: number }[] {
@@ -426,7 +407,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const { source, arg } = await lookupTarget(ctx, ref, 'get');
       requireCapability(source, 'get');
       const full = await source.get!(arg);
-      return toolResult({ stable: ctx.handles.stableFor(full), ...full });
+      return toolResult({ stable: ctx.handles.fromSource(full), ...full });
     })
   );
 

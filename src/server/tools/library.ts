@@ -1,9 +1,11 @@
-// save and moodboard: the only tools that write, and they write only inside the Library root.
+// save, moodboard and library. The first two are the only tools that write, and only inside the Library root.
 // Images come through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { assertInside, boardSlug, listBoard, saveRef, writeMoodboard } from '../../library/index.js';
+import { RefusedError } from '../../core/errors.js';
+import type { Ref } from '../../core/types.js';
+import { assertInside, boardSlug, listBoards, MAX_BOARD_NAME, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -13,9 +15,9 @@ import {
   toolError,
   toolResult,
 } from '../context.js';
+import { summary } from '../summary.js';
 
 const MAX_REFS = 36;
-const MAX_BOARD = 120;
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
@@ -29,13 +31,11 @@ async function saveOne(ctx: ServerContext, board: string, input: string): Promis
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
   // Already in the Board: answer from the Library, so a repeat save needs no download.
-  const slug = boardSlug(board);
-  const existing = (await listBoard(ctx.root, board)).find(
-    (s) => s.ref?.source === ref.source && s.ref.key === ref.key
+  const existing = (await readBoard(ctx.root, board))?.saved.find(
+    ({ sidecar }) => sidecar.ref?.source === ref.source && sidecar.ref.key === ref.key
   );
   if (existing) {
-    const file = path.join(ctx.root, slug, path.basename(existing.file));
-    return { input, stable, path: file, sidecarPath: `${file}.json`, bytes: existing.bytes };
+    return { input, stable, path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
@@ -45,7 +45,83 @@ async function saveOne(ctx: ServerContext, board: string, input: string): Promis
   return { input, stable, ...saved };
 }
 
-/** save, moodboard. */
+const optionalText = z.string().optional().catch(undefined);
+const optionalNumber = z.number().optional().catch(undefined);
+const HEX = /^#[0-9a-f]{6}$/i;
+const palette = z
+  .array(z.string().regex(HEX))
+  .max(5)
+  .optional()
+  .catch(undefined);
+
+/**
+ * A Sidecar is a file a cloned project can ship, so its Ref is checked before it becomes a Handle:
+ * without a source, key and image URL there is no Ref, and any other field of the wrong type is left out.
+ */
+const SidecarShape = z.object({
+  savedAt: optionalText,
+  palette,
+  dhash: optionalText,
+  ref: z.object({
+    source: z.string().min(1),
+    key: z.string().min(1),
+    imageUrl: z.string().min(1),
+    id: optionalText,
+    pageUrl: optionalText,
+    title: optionalText,
+    description: optionalText,
+    altText: optionalText,
+    width: optionalNumber,
+    height: optionalNumber,
+    lowRes: z.boolean().optional().catch(undefined),
+    dominantColor: optionalText,
+    video: z
+      .object({ url: z.string(), hls: optionalText, width: optionalNumber, height: optionalNumber, seconds: optionalNumber })
+      .optional()
+      .catch(undefined),
+    sourceLink: optionalText,
+    sourceDomain: optionalText,
+    collection: z.object({ name: optionalText, url: z.string() }).optional().catch(undefined),
+    author: optionalText,
+    saves: optionalNumber,
+    createdAt: optionalText,
+    palette,
+    dhash: optionalText,
+  }),
+});
+
+function savedRef(sidecar: Sidecar): { ref: Ref; savedAt?: string } | undefined {
+  const parsed = SidecarShape.safeParse(sidecar);
+  if (!parsed.success) return undefined;
+  const { ref, savedAt, palette: colours = ref.palette, dhash = ref.dhash } = parsed.data;
+  return { ref: { ...ref, palette: colours, dhash }, savedAt };
+}
+
+interface SavedRef {
+  ref: Ref;
+  savedAt?: string;
+  file: string;
+}
+
+/** The entries whose Sidecar holds a usable Ref. */
+const readable = (saved: SavedEntry[]): SavedRef[] =>
+  saved.flatMap(({ path: file, sidecar }) => {
+    const found = savedRef(sidecar);
+    return found ? [{ ...found, file }] : [];
+  });
+
+/** The Boards that can be opened, with how many Refs each holds. One that cannot be read never hides the rest. */
+async function openBoards(root: string): Promise<{ board: string; refs: number }[]> {
+  const boards = await Promise.all(
+    (await listBoards(root)).map(async ({ slug }) => {
+      const found = await readBoard(root, slug).catch(() => undefined);
+      return found && { board: found.name, refs: readable(found.saved).length };
+    })
+  );
+  return boards.filter((b) => b !== undefined);
+}
+
+/** save, moodboard, library. */
 export function registerLibraryTools(server: McpServer, ctx: ServerContext): void {
   server.registerTool(
     'save',
@@ -56,7 +132,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         'not stop the rest. Returns {board, saved, failed}.',
       inputSchema: {
         refs: z.array(z.string().trim().min(1)).min(1).max(MAX_REFS),
-        board: z.string().trim().min(1).max(MAX_BOARD),
+        board: z.string().trim().min(1).max(MAX_BOARD_NAME),
       },
     },
     async ({ refs, board }) => {
@@ -86,12 +162,58 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       description:
         "Write <library>/<board>/moodboard.html from the Board's saved Refs: masonry of the images, " +
         'consolidated palette and credits. Returns {path, refs, palette}.',
-      inputSchema: { board: z.string().trim().min(1).max(MAX_BOARD) },
+      inputSchema: { board: z.string().trim().min(1).max(MAX_BOARD_NAME) },
     },
     async ({ board }) => {
       try {
         await assertLibraryRoot(ctx);
         return toolResult(await writeMoodboard(ctx.root, board));
+      } catch (err) {
+        return toolError(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'library',
+    {
+      description:
+        'What is already saved in the Library. Without `board`: the Boards and how many refs each holds. With `board`: ' +
+        'its saved refs, newest first, each with a stable Handle that works in look, palette and get, and the path of the ' +
+        'image. Check it before searching for something the project may already have. Does not renumber. Reads only.',
+      inputSchema: {
+        board: z.string().trim().min(1).max(MAX_BOARD_NAME).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+        offset: z.number().int().min(0).optional(),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ board, limit, offset = 0 }) => {
+      try {
+        await assertLibraryRoot(ctx);
+        if (board === undefined) {
+          return toolResult({ boards: await openBoards(ctx.root) });
+        }
+        const found = await readBoard(ctx.root, board);
+        if (!found) {
+          const names = (await openBoards(ctx.root)).map((b) => b.board);
+          throw new RefusedError(
+            `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
+          );
+        }
+        const all = readable(found.saved);
+        const end = offset + (limit ?? ctx.config.search.limit);
+        const refs = all
+          .reverse()
+          .slice(offset, end)
+          .map(({ ref, savedAt, file }) => ({
+            // No Handle for a Source that is not installed: nothing could follow it.
+            stable: ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableFor(ref) : undefined,
+            ...summary(ref),
+            savedAt,
+            path: file,
+          }));
+        return toolResult({ board: found.name, total: all.length, refs, ...(end < all.length ? { next: end } : {}) });
       } catch (err) {
         return toolError(err);
       }

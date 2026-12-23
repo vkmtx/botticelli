@@ -34,7 +34,7 @@ Naming rules:
 - The extension comes from the MIME type: `jpg`, `png`, `gif`, `webp` or `mp4`. Any other type is refused.
 - The Sidecar is the file name plus `.json`.
 
-Saving a Ref that is already in the Board (same `source` and `key`) writes nothing and returns the existing file.
+Saving a Ref that is already in the Board (same `source` and `key`) writes nothing and returns the existing file. If you deleted that image, it is downloaded and saved again.
 
 ## Sidecar fields
 
@@ -96,21 +96,23 @@ A real Sidecar, written by `save` on 2026-12-02 for a pin that was saved by its 
 }
 ```
 
-The key is the slug. `name` is the name you typed. `files` is the order of saving. It is plain data: you may edit it. The code does not trust it. A listed file name must be a bare name (no path), and its sidecar must resolve inside the Library, or it is skipped.
+The key is the slug. `name` is the name you typed. `files` is the order of saving. It is plain data: you may edit it. The code does not trust it. A listed file name must be a bare name (no path), and its image and sidecar must exist inside the Library, or it is skipped. If you change `name` to something that gives another slug, the tools show the slug instead, so that what you see always opens the Board.
 
-Reading functions: `listBoards(root)` returns every Board in the index. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
+An agent reads the Library with the [`library`](./tools.md#library) tool. Reading functions: `listBoards(root)` returns every Board in the index. `readBoard(root, board)` returns a Board's name and saved Refs with their paths, or `undefined` when there is none. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
 
 An `index.json` that is not valid JSON, or has an unexpected shape, stops the save with an error that tells you to fix or delete it. It is never silently replaced.
 
 ## Path confinement and safety
 
-Saving writes files, so it is built defensively. These rules are tested in `test/library/`.
+Saving writes files, and a cloned project can ship a Library, so both ways are built defensively. These rules are tested in `test/library/` and `test/server/library.test.ts`.
 
 | Rule | How |
 |---|---|
 | Nothing outside the Library | `assertInside` refuses a path that leaves the root, by `..` or an absolute path, and again after resolving symlinks of the nearest existing parent |
-| A config-file Library stays in the project | A `library` from `botticelli.config.json` must stay inside the working directory, lexically and after resolving symlinks of the root or its nearest existing parent; otherwise the MCP server's `save` and `moodboard` refuse (`outside the project folder`). Only `BOTTICELLI_LIBRARY` may point outside, a symlink included |
-| A symlinked default root is refused | When neither `library` in the config nor `BOTTICELLI_LIBRARY` is set, `save` and `moodboard` refuse (`outside the library`) if `refs/` itself is a symlink |
+| A config-file Library stays in the project | A `library` from `botticelli.config.json` must stay inside the working directory, lexically and after resolving symlinks of the root or its nearest existing parent; otherwise the MCP server's `save`, `moodboard` and `library` refuse (`outside the project folder`). Only `BOTTICELLI_LIBRARY` may point outside, a symlink included |
+| A symlinked default root is refused | When neither `library` in the config nor `BOTTICELLI_LIBRARY` is set, `save`, `moodboard` and `library` refuse (`outside the library`) if `refs/` itself is a symlink |
+| Nothing read from outside | An `index.json`, an image or a Sidecar that is a symlink out of the Library is refused or skipped, and the `library` tool never returns its path |
+| A Source beats a Sidecar | A Ref read from a Sidecar never replaces, behind a Handle, what the Source itself said about that Ref |
 | No broken symlinks | A dangling symlink on the path is refused: the code never trusts where it points |
 | No overwriting | A save first checks the name with `lstat`, so anything on it, a dangling symlink included, counts as taken. Then the file is created with exclusive create (`O_EXCL`). If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |
@@ -149,7 +151,7 @@ A Moodboard is a static HTML page for one Board: the saved Refs, the consolidate
 
 ![A Moodboard page for the poster typography Board: the combined palette, the numbered Refs with their credits](assets/examples/moodboard.jpg)
 
-- The Refs and credits come from the Board's Sidecars. A Board with no saved Refs is an error (`Board "<name>" has no saved refs`).
+- The Refs and credits come from the Board's Sidecars. A Ref whose image is missing is left out. A Board with no saved Refs is an error (`Board "<name>" has no saved refs`).
 - The consolidated palette (headed *Palettæ*) comes from `mergePalettes`. It uses the palette in each Sidecar.
 - The look follows the identity in [Visual identity](./brand.md): Charta paper, Sepia ink, one red rule under the title.
 - The Refs sit in columns: 4 on a wide screen, 2 under 700 px and 1 under 400 px. Each has a number (`Tab. 01`), its title, its author, a link to its source site and its own swatches.
