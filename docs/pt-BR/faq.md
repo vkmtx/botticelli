@@ -32,9 +32,9 @@ Encontre a sua pergunta em Instalação, Uso, Library, Pinterest e termos ou Pri
 
 **Eu preciso citar as ferramentas no prompt?** Não. Descreva o trabalho e o agente escolhe as ferramentas.
 
-**Por que `search` devolve menos Refs do que o meu `limit`?** Os filtros e a remoção de Reposts rodam depois que o Pinterest responde, e às vezes o Pinterest encerra um feed mais cedo. Passe `next` como `cursor` para ver mais ([Tools](./tools.md#search)).
+**Por que `search` devolve menos Refs do que o meu `limit`?** A Source lê até 12 páginas para completar o `limit`, mas filtros muito rígidos ainda podem deixar menos, e o Pinterest encerra alguns feeds mais cedo. Passe `next` como `cursor` para ver mais ([Tools](./tools.md#search)).
 
-**Por que não consigo chamar `related` ou `get` em um resultado de busca?** Só sem login: o Pinterest então não dá pin id aos resultados de busca, então não há o que consultar. Cole um link de pin, ou configure o [login](./login.md) opcional, que dá ids reais aos resultados de busca. ([Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related)).
+**Por que não consigo chamar `related` em um resultado de busca?** Só sem login: o Pinterest então não dá pin id aos resultados de busca, então não há o que consultar. Cole um link de pin, ou configure o [login](./login.md) opcional, que dá ids reais aos resultados de busca. ([Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related)).
 
 **Qual é a diferença entre `#3` e `p:3f9a`?** `#3` é uma posição no último resultado e muda a cada nova busca. `p:3f9a` é estável durante a sessão inteira. Nenhum dos dois sobrevive a uma nova sessão ([Tools](./tools.md#handles)).
 

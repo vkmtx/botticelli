@@ -118,10 +118,7 @@ Você achou um pin de que gostou e quer mais parecidos.
     "…"
   ],
   "dropped": [
-    {
-      "key": "4b0ec42974b1124d",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjo4fQ"
 }
@@ -129,7 +126,7 @@ Você achou um pin de que gostou e quer mais parecidos.
 
 3. Você escolhe, e o agente chama `save` ou `look`.
 
-Dois limites para saber. Primeiro, `related` precisa de um pin de verdade, então você parte de um link de pin copiado no navegador. Sem login, Refs vindas de `search` ou `collection` não têm pin id, então `related` as recusa. Segundo, as Refs que `related` devolve também não têm pin id, então você não consegue encadear: é um salto só. Com o [login](./login.md) opcional, os resultados de busca têm ids reais e o `related` encadeia. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-get-ou-related).
+Dois limites para saber. Primeiro, `related` precisa de um pin de verdade, então você parte de um link de pin copiado no navegador. Sem login, Refs vindas de `search` ou `collection` não têm pin id, então `related` as recusa. Segundo, as Refs que `related` devolve também não têm pin id, então você não consegue encadear: é um salto só. Com o [login](./login.md) opcional, os resultados de busca têm ids reais e o `related` encadeia. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related).
 
 ## Importar um board do Pinterest para a Library
 
@@ -254,17 +251,15 @@ Reinicie o servidor depois de editar o arquivo. Ele é lido uma vez, na partida.
     "…"
   ],
   "dropped": [
-    {
-      "key": "617382b5359d822e",
-      "reason": "min-width: 810 < 1000"
-    },
-    "…"
+    { "reason": "min-width: under 1000", "count": 18 },
+    { "reason": "blocked domain: payhip.com", "count": 1 },
+    { "reason": "low-res", "count": 4 }
   ],
-  "next": "eyJza2lwIjo2fQ"
+  "next": "…"
 }
 ```
 
-Cinco das seis Refs eram mais estreitas que 1000 px, então sobrou uma. Um filtro apertado com um `limit` pequeno devolve poucas Refs. Aumente o `limit` ou peça ao agente a próxima página.
+A Source leu 29 Refs para achar seis que passam (capturado em 2026-12-23). Um filtro muito apertado ainda pode deixar menos Refs que o `limit`. Afrouxe o filtro ou peça ao agente a próxima página.
 
 Para ignorar o arquivo em uma busca, diga isso no prompt: "busque de novo sem largura mínima". O agente passa `filters: {"minWidth": 1}` (o valor precisa ser um número inteiro maior que zero). Todas as chaves estão em [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson).
 

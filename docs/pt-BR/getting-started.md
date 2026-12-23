@@ -188,4 +188,4 @@ As listas completas estão em [Solução de problemas](./troubleshooting.md) e n
 
 **O `npm ci` falha com um erro de engine.** O seu Node é mais antigo que 22.19.0. Confira com `node --version`.
 
-**O `search` devolveu menos Refs que o meu `limit`.** Os filtros e a remoção de Reposts rodam depois que o Pinterest responde. Passe o `next` como `cursor` para receber mais.
+**O `search` devolveu menos Refs que o meu `limit`.** A Source lê até 12 páginas para completá-lo, mas filtros muito rígidos ainda podem deixar menos. Passe o `next` como `cursor` para receber mais.

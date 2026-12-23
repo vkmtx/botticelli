@@ -64,7 +64,7 @@ interface Capabilities {
 | `get` | `get(ref)` | A page URL or id | One `Ref` |
 | `visualSearch` | `visualSearch(ref, opts)` | A pin of this Source (a page URL, short link or the Source's own id), plus an optional crop | `Page` |
 
-`PageOptions` has `limit`, `cursor` and `media` (`any`, `image` or `video`). `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+`PageOptions` has `limit`, `cursor`, `media` (`any`, `image` or `video`) and `accepts`, a test the server passes with its filters: only refs that pass it count towards `limit`, and you return the others you read on the way too, in place, so the server can say why each was dropped. An adapter may ignore `accepts`, as the skeleton below does: its results are then shorter when filters drop refs. `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
 
 `prepare()` is optional. Implement it when `capabilities()` depends on something you read lazily, such as a login file. The server awaits it before it uses `capabilities()` to key the search cache, and a throw there fails the call.
 
@@ -94,7 +94,7 @@ Do not return an empty page to mean "cannot". An empty page means "no results".
 
 ### 4. Cursors are opaque
 
-`Page.next` is a string the caller passes back as `cursor`. Nothing outside your adapter parses it. Encode what you need (a page number, a bookmark, how many refs of a page were already returned) and validate it on the way back in. A cursor that does not decode throws `RefusedError`. Pinterest does this in `decodeCursor` in `src/sources/pinterest/pinterest.ts`.
+`Page.next` is a string the caller passes back as `cursor`. Nothing outside your adapter parses it. `limit` can change between a page and its `next` (the server asks for only the refs it is missing), so a bare page number is not enough: it would skip or repeat refs. Encode what you need (an offset, a bookmark plus how many refs of that page were already returned) and validate it on the way back in. A cursor that does not decode throws `RefusedError`. Pinterest does this in `decodeCursor` in `src/sources/pinterest/pinterest.ts`.
 
 ### 5. Mark your own non-ref pages as `final`
 
@@ -157,14 +157,14 @@ interface ApiItem {
   title?: string;
 }
 
-/** The cursor is ours: base64url of `{ page }`. Callers pass it back and never read it. */
-const encodeCursor = (page: number): string => Buffer.from(JSON.stringify({ page })).toString('base64url');
+/** The cursor is ours: base64url of `{ offset }`. Callers pass it back and never read it. */
+const encodeCursor = (offset: number): string => Buffer.from(JSON.stringify({ offset })).toString('base64url');
 
 function decodeCursor(raw: string): number {
   try {
     const value: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    const page = (value as { page?: unknown } | null)?.page;
-    if (typeof page === 'number' && Number.isInteger(page) && page >= 1) return page;
+    const offset = (value as { offset?: unknown } | null)?.offset;
+    if (typeof offset === 'number' && Number.isInteger(offset) && offset >= 0) return offset;
   } catch {
     // fall through to the refusal
   }
@@ -213,12 +213,12 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
     async search(query: string, pageOpts: PageOptions = {}): Promise<Page> {
       const q = query.trim();
       if (!q) throw new RefusedError('A search needs a query');
-      const page = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 1;
+      const offset = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 0;
       const limit = pageOpts.limit ?? DEFAULT_LIMIT;
-      const res = await send(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&per_page=${limit}`);
+      const res = await send(`${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`);
       const body = (await res.json()) as { items?: ApiItem[]; has_more?: boolean };
       const refs = (body.items ?? []).map(toRef);
-      return { refs, ...(body.has_more ? { next: encodeCursor(page + 1) } : {}) };
+      return { refs, ...(body.has_more ? { next: encodeCursor(offset + refs.length) } : {}) };
     },
 
     async fetchImage(url: string, _size: ImageSize): Promise<FetchedImage> {
@@ -298,14 +298,14 @@ function fake(reply: (url: string) => Response | Promise<Response>) {
 
 describe('search', () => {
   it('returns Refs and an opaque next cursor, and the cursor fetches page 2', async () => {
-    const t = fake((url) => json({ items: [item(url.includes('page=2') ? 'b' : 'a')], has_more: !url.includes('page=2') }));
+    const t = fake((url) => json({ items: [item(url.includes('offset=1') ? 'b' : 'a')], has_more: !url.includes('offset=1') }));
     const first = await t.src.search('poster', { limit: 1 });
     expect(first.refs.map((r) => r.key)).toEqual(['a']);
     expect(first.next).toBeTypeOf('string');
     const second = await t.src.search('poster', { limit: 1, cursor: first.next });
     expect(second.refs.map((r) => r.key)).toEqual(['b']);
     expect(second.next).toBeUndefined();
-    expect(t.asked[1]).toContain('page=2');
+    expect(t.asked[1]).toContain('offset=1');
   });
 
   it('refuses a cursor that is not ours', async () => {

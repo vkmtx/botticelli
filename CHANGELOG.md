@@ -12,6 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Changed
 
+- `search`, `related`, `collection` and `visual_search` fill their `limit`: the Source reads on (12 pages at most, as before) until that many Refs pass the filters, and Reposts and broken thumbnails are replaced. `PageOptions` has a new optional `accepts` for this.
+- Their results are shorter: each Ref shows the fields an agent chooses by (Handles, title, size, source site, author, saves, palette, page link), and `get` gives the rest. `dropped` is now a list of `{reason, count}` instead of one entry per Ref, a Repost names the Ref it copies by its Handle, and every tool answers with JSON on one line. A live search for 20 Refs went from 15 to 24 thousand characters to about 8 thousand.
+- `get` on a Handle with no pin id (a logged-out result) answers with what the search found, instead of failing with "is not a pin".
 - CI: dependency review, CodeQL and the Scorecard are skipped while the repository is private.
 
 ## [0.5.0] - 2026-12-07

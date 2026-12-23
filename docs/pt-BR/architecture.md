@@ -121,13 +121,15 @@ sequenceDiagram
   participant E as extractRefs (built)
   participant P as Pipeline (built)
   A->>T: search(query, filters, sheet)
-  T->>S: search(query, limit, cursor)
-  S->>R: candidates("search")
-  R-->>S: ordered Candidates
-  S->>X: GET /resource/BaseSearchResource/get/
-  X-->>S: JSON (or an error)
-  S->>E: extractRefs(body)
-  E-->>S: Refs and raw item count
+  T->>S: search(query, limit, cursor, accepts)
+  loop até Refs suficientes passarem nos filtros, no máximo 12 páginas
+    S->>R: candidates("search")
+    R-->>S: ordered Candidates
+    S->>X: GET /resource/BaseSearchResource/get/
+    X-->>S: JSON (or an error)
+    S->>E: extractRefs(body)
+    E-->>S: Refs and raw item count
+  end
   S-->>T: Page of Refs, next cursor
   T->>P: thumbnails, dhash, filters, dedupe, palette, rank
   P-->>T: kept Refs, dropped with reasons

@@ -766,6 +766,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     const wanted = (r: Ref) => media === 'any' || (media === 'video') === Boolean(r.video);
     const out: Ref[] = [];
+    /** How many of `out` count towards the limit: all of them unless the caller passed `accepts`. */
+    let accepted = 0;
     const seen = new Set<string>();
     /** Keys of every distinct, non-promoted pin the walk has read, before the media filter. */
     const distinct = new Set<string>();
@@ -805,7 +807,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           !reply.next &&
           w.expected !== undefined &&
           distinct.size < EARLY_END_SHARE * w.expected &&
-          out.length + fresh < limit;
+          accepted + fresh < limit;
         if (!(replay || early) || round >= REREAD_WAITS.length) return best;
       }
     }
@@ -817,11 +819,12 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const page = await readPage(bm, skip);
 
       let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
-      for (; i < page.refs.length && out.length < limit; i++) {
+      for (; i < page.refs.length && accepted < limit; i++) {
         const ref = page.refs[i]!;
         if (!seen.has(ref.key)) {
           seen.add(ref.key);
           out.push(ref);
+          if (!w.opts.accepts || w.opts.accepts(ref)) accepted++;
         }
       }
       skip = 0;
@@ -830,7 +833,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         next = { bm, skip: i }; // the limit landed inside this page
         break;
       }
-      if (out.length >= limit) {
+      if (accepted >= limit) {
         if (page.next) next = { bm: page.next, skip: 0 };
         break;
       }

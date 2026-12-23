@@ -71,7 +71,7 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 
 How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
-Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save` and `palette`. It does not work in `get` or `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. It does not work in `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
 ## Find
 
@@ -83,7 +83,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 |---|---|---|---|
 | `query` | string, or a list of 1 to 3 strings | required | Each trimmed, at least 1 character. Several queries are searched together and numbered as one result |
 | `sources` | string[] | every Source with `search` | Today only `pinterest`. An unknown id is refused |
-| `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs to ask the Source for, and the most to return |
+| `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs you want, and the most you get |
 | `cursor` | string | none | The `next` of an earlier result of the same query |
 | `filters.minWidth` | integer above 0 | none | Drop Refs with a known width below this |
 | `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Square is a width/height ratio within 10% of 1 |
@@ -94,7 +94,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next, so you can get fewer than `limit` back. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped), removes Reposts, ranks the rest and keeps the first `limit`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` fill their `limit` the same way. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
@@ -114,7 +114,7 @@ Request (this one produced the Sheet above):
 }
 ```
 
-Result, trimmed to two Refs (`…` marks what was cut):
+Result, trimmed to two Refs (`…` marks what was cut). The server sends it on one line; it is indented here to be read:
 
 ```json
 {
@@ -123,61 +123,36 @@ Result, trimmed to two Refs (`…` marks what was cut):
       "handle": "#1",
       "stable": "p:9dc1",
       "source": "pinterest",
-      "key": "954b3b786d8ea51f",
-      "imageUrl": "https://i.pinimg.com/originals/ce/4a/0a/ce4a0a8ac16fff21e670b82efec370ad.png",
       "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Habitat 67 Brutalism, Habitat 67 Brutalism Moshe Safdie, Habitat 67 Brutalist, Ha…",
-      "altText": "an advertisement for habitat 67 with the text in black and white",
       "width": 2000,
       "height": 3000,
-      "dominantColor": "#666666",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
-      "createdAt": "2026-11-13",
-      "dhash": "e86270b08da16773",
       "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
     },
     {
       "handle": "#2",
       "stable": "p:e37c",
       "source": "pinterest",
-      "key": "e296c264771c9e22",
-      "imageUrl": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
       "title": "Brick by Brick",
-      "description": "This experimental poster blends brutalist textures and modern typography to promote a creative symposium on resilience in design. Featuring rugged stone blocks…",
-      "altText": "a black and white photo of stone wall with text that reads shattered, cracked & still standing",
       "width": 2897,
       "height": 4096,
-      "dominantColor": "#63645e",
-      "sourceLink": "https://www.behance.net/gallery/229732641/Poster-Expo-Vol-I",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "Typography",
-        "url": "https://www.pinterest.com/moonsight_agency/typography/"
-      },
       "author": "moonsight_agency",
-      "createdAt": "2025-07-23",
-      "dhash": "6e6fc6363633e6e9",
       "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
     },
     "…"
   ],
   "dropped": [
-    {
-      "key": "f0030eae04ce7425",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjoxMn0"
 }
 ```
 
-`dropped` says why each Ref left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: <w> < <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of <key>`. The Sheet follows the text as an image.
+Each Ref shows what you choose by: `title` (the alt text when there is no title, 120 characters at most), size, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` when it has one, `lowRes: true` for a low-res one and `video` for a video. [`get`](#get) with its Handle gives every field: description, image URL, source link, collection.
+
+`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of #<n>` (just `repost` when the Ref it copies is not in the result). The Sheet follows the text as an image.
 
 A search whose filters remove every Ref returns `"refs": []` and the reasons in `dropped`. That is not an error. See [Troubleshooting](./troubleshooting.md#no-results-or-everything-filtered).
 
@@ -220,53 +195,29 @@ Result, trimmed:
       "handle": "#1",
       "stable": "p:55dd",
       "source": "pinterest",
-      "key": "6c7a89e977537c41",
-      "imageUrl": "https://i.pinimg.com/originals/2c/6a/41/2c6a418a270b1c575163e82f2f8cb446.jpg",
       "title": "Ui ux for the time management app",
-      "description": "It's an app to help people time manage + deep focus with pomodormo and different timer types, I am not sharing full flow yet, because I am testing it on real p…",
-      "altText": "two screens showing the same messages on their phones, one with an emoticive expression",
       "width": 571,
       "height": 793,
-      "dominantColor": "#cbd9f4",
-      "sourceLink": "https://www.behance.net/gallery/251596381/Screens-That-Feel-Effortless/?ui-ux-for-the-time-management-app",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "UI Layout Design Mobile App",
-        "url": "https://www.pinterest.com/interfacehub/ui-layout-design-mobile-app/"
-      },
       "author": "interfacehub",
       "saves": 1371,
-      "createdAt": "2026-06-30",
-      "dhash": "61541454552151b3",
       "palette": ["#f2f6f8", "#508beb", "#97abce", "#3d71e3", "#0a1225"]
     },
     {
       "handle": "#2",
       "stable": "p:0a3b",
       "source": "pinterest",
-      "key": "5d0cd160d0e56122",
-      "imageUrl": "https://i.pinimg.com/originals/2e/73/36/2e7336d7c39412f45182401a0307917c.png",
-      "altText": "two mobile phones with cartoon characters on the screen and an app for children's books",
+      "title": "two mobile phones with cartoon characters on the screen and an app for children's books",
       "width": 1600,
       "height": 1200,
-      "dominantColor": "#d9ac73",
-      "collection": {
-        "name": "手机UI",
-        "url": "https://www.pinterest.com/luke463450038/%E6%89%8B%E6%9C%BAui/"
-      },
       "author": "luke463450038",
       "saves": 2792,
-      "createdAt": "2025-11-17",
-      "dhash": "76747cdc79337131",
       "palette": ["#bc8e67", "#f7f7f4", "#5d8290", "#60b26d", "#eb9b31"]
     },
     "…"
   ],
   "dropped": [
-    {
-      "key": "4b0ec42974b1124d",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjo4fQ"
 }
@@ -306,46 +257,24 @@ Result, trimmed. It is the same shape as `related`, plus a `collection` object:
       "handle": "#1",
       "stable": "p:4b90",
       "source": "pinterest",
-      "key": "db588f9a73c418d0",
-      "imageUrl": "https://i.pinimg.com/originals/24/c0/67/24c067d1281d9d2fc3cba603b9dea348.png",
       "title": "Minimal Gothic Fonts for Elegant Poster Designs and Branding🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Stylish Fonts For Titles, Best Lettering Fonts, Clean Sans Serif Typography, Font…",
-      "altText": "some type of font and numbers that are in different colors, sizes, and shapes",
       "width": 1143,
       "height": 2048,
-      "dominantColor": "#f0f1eb",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
       "saves": 1,
-      "dhash": "e8d0c8ac8ccccccc",
       "palette": ["#f1f1ec", "#080806", "#4a4a47", "#9c9c98"]
     },
     {
       "handle": "#2",
       "stable": "p:cceb",
       "source": "pinterest",
-      "key": "2cd81cc327734db2",
-      "imageUrl": "https://i.pinimg.com/originals/43/0b/aa/430baa23a363897346f89da5c749aef2.png",
       "title": "Minimal Business Logo Ideas: Create Modern, Geometric Lines Fonts for Impact🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Gray Logo Aesthetic, Simplest Logos, Minimalist Saas Logo Design, Social Platform…",
-      "altText": "the logos for different brands are shown in black and white, including one that says less is more minimalist logo design",
       "width": 1000,
       "height": 1500,
-      "dominantColor": "#f9f9f9",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
       "saves": 1,
-      "dhash": "44dc70b60e92aaba",
       "palette": ["#f9f9f8", "#c7c7c7", "#191818", "#7c7b79"]
     },
     "…"
@@ -402,46 +331,22 @@ Result, trimmed. It is the same shape as `related`:
       "handle": "#1",
       "stable": "p:42d5",
       "source": "pinterest",
-      "key": "477100154289696324",
-      "imageUrl": "https://i.pinimg.com/originals/91/f4/90/91f490b2adc261b45be187363bb22db5.png",
-      "id": "477100154289696324",
-      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
       "title": "Lolapalooza Music Projects :: Photos, videos, logos, illustrations and branding",
-      "description": "Sons da Rua 2022 no Behance",
       "width": 1200,
       "height": 675,
-      "dominantColor": "#df5e27",
-      "sourceLink": "https://www.behance.net/search/projects?search=lolapalooza+music",
+      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "Cantarock",
-        "url": "https://www.pinterest.com/gabrielnm/cantarock/"
-      },
-      "createdAt": "2023-10-06",
-      "dhash": "69293bb99b962d94",
       "palette": ["#e35b25", "#d4d1d0", "#2d2522", "#7f7975", "#b85e3d"]
     },
     {
       "handle": "#2",
       "stable": "p:47f1",
       "source": "pinterest",
-      "key": "1092052609683570466",
-      "imageUrl": "https://i.pinimg.com/originals/11/49/f0/1149f04e61728c5df2473f2e454977ea.jpg",
-      "id": "1092052609683570466",
-      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
       "title": "Colorful Vintage Poster with Diverse Pictures for Social Media Inspiration",
-      "description": "A vibrant orange and white poster features an array of diverse images on its side, serving as a rich source of inspiration for vintage design in social media c…",
       "width": 1080,
       "height": 1920,
-      "dominantColor": "#d86234",
-      "sourceLink": "https://app.notion.com/p/Colecci-n-de-Plantillas-de-Redes-Sociales-para-Profesionales-1396d3366dff820d8f0981a8e8ff3941?source=copy_link/?colorful-vintage-poster-with-diverse-pictures-for-social-media-inspiration",
+      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
       "sourceDomain": "app.notion.com",
-      "collection": {
-        "name": "Vintage Social Media Templates 🕰️🎨",
-        "url": "https://www.pinterest.com/chassidyfailey038g/vintage-social-media-templates/"
-      },
-      "createdAt": "2026-11-08",
-      "dhash": "4db1b0157ada55a0",
       "palette": ["#ede5e0", "#d9551a", "#a45631", "#1a0e0c", "#6e6b69"]
     },
     "…"
@@ -541,7 +446,9 @@ A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.
 
 ### `get`
 
-Full details of one pin. It does not renumber. **Read-only.**
+Every known field of one Ref. It does not renumber. **Read-only.**
+
+For a Handle with no pin id (any logged-out search, board or related result) it answers with what that call found, `palette` and `dhash` included, and asks Pinterest nothing.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -949,46 +856,25 @@ Then `search` with only a query (`{"query": "editorial photography warm light"}`
       "handle": "#1",
       "stable": "p:42c0",
       "source": "pinterest",
-      "key": "8e64248501c7412c",
-      "imageUrl": "https://i.pinimg.com/originals/32/d4/6f/32d46fc3fc0a27e255777fcd8bdb1f40.png",
       "title": "The Scent of Light 03",
-      "description": "High resolution interior cinematic editorial photography of a minimalist sanctuary. Soft amber gold sunset light filtering through a large window, creating a w…",
-      "altText": "a woman sitting in a leather chair with her eyes closed, looking off to the side",
       "width": 1792,
       "height": 2688,
-      "dominantColor": "#583b28",
-      "sourceLink": "https://www.instagram.com/fromunilog_",
       "sourceDomain": "instagram.com",
-      "collection": {
-        "name": "프롬프트",
-        "url": "https://www.pinterest.com/fromunilog/%ED%94%84%EB%A1%AC%ED%94%84%ED%8A%B8/"
-      },
       "author": "fromunilog",
-      "createdAt": "2026-04-20",
-      "dhash": "2f6fefaf6f6f9a0e",
       "palette": ["#322a20", "#52321f", "#d7ba86", "#c07937", "#854924"]
-    }
-  ],
-  "dropped": [
-    {
-      "key": "617382b5359d822e",
-      "reason": "min-width: 810 < 1000"
-    },
-    {
-      "key": "783fa290cd8d4f11",
-      "reason": "min-width: 612 < 1000"
-    },
-    {
-      "key": "6faa7f96a5679834",
-      "reason": "min-width: 928 < 1000"
     },
     "…"
   ],
-  "next": "eyJza2lwIjo2fQ"
+  "dropped": [
+    { "reason": "min-width: under 1000", "count": 18 },
+    { "reason": "blocked domain: payhip.com", "count": 1 },
+    { "reason": "low-res", "count": 4 }
+  ],
+  "next": "…"
 }
 ```
 
-Five of the six Refs the Source gave were narrower than 1000 px, so one is left. Pass `next` as `cursor` for the next six. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
+The Source read 29 Refs to find six that pass (captured on 2026-12-23). Pass `next` as `cursor` to go on from there. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
 
 ## Troubleshooting / FAQ
 
@@ -1002,4 +888,4 @@ More answers: [FAQ](./faq.md) and [Troubleshooting](./troubleshooting.md).
 
 **What does `crop` do in `visual_search`?** It limits the search to a region of the pin's image, so you can ask for "more like this part". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` is the top half. Leave it out to use the whole image. The numbers are fractions of the image from its top-left corner.
 
-**Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers. Pinterest also ends some feeds early. Pass `next` as `cursor` to get more.
+**Why does `search` return fewer Refs than my `limit`?** The Source reads up to 12 pages to fill `limit`, but very strict filters can still leave fewer, and Pinterest ends some feeds early. Pass `next` as `cursor` to get more.

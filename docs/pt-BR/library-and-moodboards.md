@@ -139,7 +139,7 @@ O cache serve para páginas e miniaturas que você provavelmente vai buscar de n
 | Entradas ruins | Uma entrada expirada, truncada ou malformada é apagada e tratada como um miss |
 | Erros de escrita | Registrados no stderr como `[botticelli] cache: …`. Eles nunca fazem a chamada falhar |
 
-Os TTLs não estão no código do cache. Quem escolhe é o servidor: 24 horas para páginas de busca (namespace `search`) e 7 dias para miniaturas (namespaces `thumb-thumb`, `thumb-medium` e `thumb-large`, um por tamanho). Uma página de busca é identificada pela Source, a consulta, o limit, o cursor e o filtro de media. A Source Pinterest não usa o cache sozinha. Só o servidor usa.
+Os TTLs não estão no código do cache. Quem escolhe é o servidor: 24 horas para páginas de busca (namespace `search`) e 7 dias para miniaturas (namespaces `thumb-thumb`, `thumb-medium` e `thumb-large`, um por tamanho). Uma página de busca é identificada pela Source, a consulta, o limit, o cursor e os filtros. A Source Pinterest não usa o cache sozinha. Só o servidor usa.
 
 ## Moodboards
 

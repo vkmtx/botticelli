@@ -80,9 +80,14 @@ export interface CollectionPage extends Page {
 export interface PageOptions {
   /** How many refs to return. Sources may return fewer at the end of a feed. */
   limit?: number;
-  /** `next` from a previous page of the same call. */
+  /** `next` from a previous page of the same call. `limit` may differ from that page's. */
   cursor?: string;
   media?: MediaFilter;
+  /**
+   * Only refs that pass count towards `limit`. The others read on the way are returned too, in place,
+   * so the caller can say why each was dropped. A source that ignores it just returns fewer that pass.
+   */
+  accepts?: (ref: Ref) => boolean;
 }
 
 /** A region of an image, as fractions of its size, measured from the top-left corner. */
