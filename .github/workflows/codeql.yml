@@ -11,7 +11,7 @@ concurrency:
 jobs:
   analyze:
     name: analyze (javascript-typescript)
-    # Needs GitHub code security, which is not enabled while this repository is private. Runs again once it is public.
+    # Fails on this private repository (no GitHub code security). Runs again on the first event after it goes public.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

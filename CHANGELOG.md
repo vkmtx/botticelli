@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
 
+### Changed
+
+- CI: dependency review, CodeQL and the Scorecard are skipped while the repository is private.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

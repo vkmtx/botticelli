@@ -35,7 +35,7 @@ CI runs on every pull request and every push to `dev` and `main`:
 - `deps` (pull requests): dependency review fails on a moderate or worse advisory and on GPL-2.0, GPL-3.0 or AGPL-3.0 licenses.
 - `docs`: an offline link check over every Markdown file, actionlint over the workflows, and a dry run of the wiki sync.
 
-CodeQL scans the code on the same events. The OpenSSF Scorecard runs on every push to `dev` (and by hand) and publishes its result to the badge in the README. While the repository is private, `deps`, CodeQL and the Scorecard are skipped: they need GitHub code security, which is not enabled for it. They run again as soon as it is public. Every action in `.github/workflows/` is pinned to a full commit SHA with a version comment; Dependabot keeps them current.
+CodeQL scans the code on the same events. The OpenSSF Scorecard runs on every push to `dev` (and by hand) and publishes its result to the badge in the README. While the repository is private, `deps`, CodeQL and the Scorecard are skipped: they fail without GitHub code security. They run again on the first push or pull request after it goes public, so push to `dev` then to scan what was merged meanwhile. Every action in `.github/workflows/` is pinned to a full commit SHA with a version comment; Dependabot keeps them current.
 
 ## Branch model
 
