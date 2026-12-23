@@ -180,6 +180,7 @@ Aparecem quando o `frames` falha. Todas as outras ferramentas funcionam sem o ff
 | `Image is <n> bytes, over the <max> byte limit` | Um arquivo acima de 30 MB | Escolha outra Ref |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O índice foi editado e ficou quebrado | Corrija, ou apague. Apagar faz esquecer a lista de Boards, não os arquivos |
 | `<root>/index.json has an unexpected shape; fix or delete it before saving more refs` | O índice é JSON, mas não é um índice | O mesmo |
+| `There is no Board "<name>" in the Library. It has: …` | `library` em um Board desconhecido | Use um dos nomes que ele lista |
 | `Board "<name>" has no saved refs` | `moodboard` em um Board desconhecido ou vazio | Use o nome que você deu ao `save` |
 | `<path> is a directory` | Uma pasta está onde `moodboard.html` deveria ficar | Renomeie a pasta |
 

@@ -2,7 +2,7 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As quatorze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` e `logout`. As onze primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). Os exemplos de `health`, `login` e `logout` mostram só o formato.
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As quatorze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` e `logout`. As onze primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04), `visual_search` (2026-12-05, com login) e `library` (2026-12-23). Os exemplos de `health`, `login` e `logout` mostram só o formato.
 
 ## Em um minuto
 
@@ -755,7 +755,7 @@ Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, 
 }
 ```
 
-Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um Sidecar ausente ou quebrado é pulado.
+Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`.
 
 **Erros**
 

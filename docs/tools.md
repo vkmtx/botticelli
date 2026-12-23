@@ -2,7 +2,7 @@
 
 # Tools
 
-> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fourteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` and `logout`. The first eleven are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in). The `health`, `login` and `logout` examples show the shape only.
+> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fourteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` and `logout`. The first eleven are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04), `visual_search` (2026-12-05, logged in) and `library` (2026-12-23). The `health`, `login` and `logout` examples show the shape only.
 
 ## In one minute
 
@@ -755,7 +755,7 @@ With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, ca
 }
 ```
 
-Each Ref shows the same fields as in `search`, plus `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. A Sidecar that is missing or broken is skipped.
+Each Ref shows the same fields as in `search`, plus `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`.
 
 **Errors**
 

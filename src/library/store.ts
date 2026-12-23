@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
@@ -77,7 +77,9 @@ function safeKey(key: string): string {
 
 const indexPath = (root: string) => path.join(root, 'index.json');
 
+/** Refuses an index.json that is a symlink out of the Library: a cloned project can ship one. */
 async function readIndex(root: string): Promise<LibraryIndex> {
+  assertInside(root, indexPath(root));
   let text: string;
   try {
     text = await readFile(indexPath(root), 'utf8');
@@ -262,13 +264,25 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
   });
 }
 
-/** One saved ref: the image's path, built from the vetted index entry (never from the Sidecar), and its Sidecar. */
+/** True for a file whose real place, symlinks followed, is inside the Library. */
+async function isLibraryFile(root: string, file: string): Promise<boolean> {
+  try {
+    return (await stat(assertInside(root, file))).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** One saved ref: its image, which exists inside the Library, and its Sidecar. */
 export interface SavedEntry {
   path: string;
   sidecar: Sidecar;
 }
 
-/** A board's name and saved refs, in index order; undefined when there is no such board. */
+/**
+ * A board's saved refs, in index order; undefined when there is no such board. An entry whose image or
+ * Sidecar is missing, broken or outside the Library is left out.
+ */
 export async function readBoard(root: string, board: string): Promise<{ name: string; saved: SavedEntry[] } | undefined> {
   const slug = boardSlug(board);
   const boardDir = path.join(root, slug);
@@ -278,9 +292,10 @@ export async function readBoard(root: string, board: string): Promise<{ name: st
   const saved: SavedEntry[] = [];
   for (const file of entry.files) {
     const sidecar = await readSidecar(root, boardDir, file);
-    if (sidecar) saved.push({ path: path.join(boardDir, file), sidecar });
+    const image = path.join(boardDir, file);
+    if (sidecar && (await isLibraryFile(root, image))) saved.push({ path: image, sidecar });
   }
-  return { name: entry.name, saved };
+  return { name: usableName(slug, entry.name), saved };
 }
 
 /** Sidecars of a board, in index order. A missing board is empty. */
@@ -288,8 +303,17 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
   return ((await readBoard(root, board))?.saved ?? []).map((s) => s.sidecar);
 }
 
+/** The board's name, or its slug when a hand-edited name would no longer lead back to this board. */
+function usableName(slug: string, name: string): string {
+  try {
+    return boardSlug(name) === slug ? name : slug;
+  } catch {
+    return slug;
+  }
+}
+
 /** Every board in the library, as recorded in index.json. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
   const { boards } = await readIndex(root);
-  return Object.entries(boards).map(([slug, { name, files }]) => ({ slug, name, files: [...files] }));
+  return Object.entries(boards).map(([slug, { name, files }]) => ({ slug, name: usableName(slug, name), files: [...files] }));
 }

@@ -180,6 +180,7 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index was edited into something broken | Fix it, or delete it. Deleting forgets the Board list, not the files |
 | `<root>/index.json has an unexpected shape; fix or delete it before saving more refs` | The index is JSON but not an index | Same |
+| `There is no Board "<name>" in the Library. It has: …` | `library` on an unknown Board | Use one of the names it lists |
 | `Board "<name>" has no saved refs` | `moodboard` on an unknown or empty Board | Use the name you gave `save` |
 | `<path> is a directory` | A folder sits where `moodboard.html` goes | Rename the folder |
 

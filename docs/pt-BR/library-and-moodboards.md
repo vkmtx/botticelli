@@ -96,7 +96,7 @@ Um Sidecar de verdade, escrito pelo `save` em 2026-12-02 para um pin salvo pela 
 }
 ```
 
-A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que foram salvos. São dados simples: você pode editar. O código não confia neles. O nome de um arquivo listado precisa ser só o nome (sem caminho), e o sidecar dele precisa resolver dentro da Library, senão é pulado.
+A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que foram salvos. São dados simples: você pode editar. O código não confia neles. O nome de um arquivo listado precisa ser só o nome (sem caminho), e a imagem e o sidecar dele precisam existir dentro da Library, senão é pulado. Se você mudar o `name` para algo que gera outro slug, as ferramentas mostram o slug, para que o que você vê sempre abra o Board.
 
 Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funções de leitura: `listBoards(root)` devolve todos os Boards do índice. `readBoard(root, board)` devolve o nome de um Board e as Refs salvas com os caminhos, ou `undefined` quando ele não existe. `listBoard(root, board)` devolve os Sidecars de um Board na ordem do índice, e uma lista vazia para um Board desconhecido.
 
@@ -104,13 +104,15 @@ Um `index.json` que não é JSON válido, ou que tem um formato inesperado, inte
 
 ## Confinamento de caminho e segurança
 
-Salvar escreve arquivos, então tudo é feito de forma defensiva. Estas regras são testadas em `test/library/`.
+Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os dois lados são defensivos. Estas regras são testadas em `test/library/` e `test/server/library.test.ts`.
 
 | Regra | Como |
 |---|---|
 | Nada fora da Library | `assertInside` recusa um caminho que sai da raiz, por `..` ou por caminho absoluto, e confere de novo depois de resolver os symlinks do pai existente mais próximo |
-| Uma Library do arquivo de config fica no projeto | Um `library` do `botticelli.config.json` precisa ficar dentro do diretório de trabalho, lexicamente e depois de resolver os symlinks da raiz ou do pai existente mais próximo; senão o `save` e o `moodboard` do servidor MCP recusam (`outside the project folder`). Só `BOTTICELLI_LIBRARY` pode apontar para fora, symlink incluído |
-| Uma raiz padrão que é symlink é recusada | Quando nem `library` na config nem `BOTTICELLI_LIBRARY` estão definidos, o `save` e o `moodboard` recusam (`outside the library`) se o próprio `refs/` for um symlink |
+| Uma Library do arquivo de config fica no projeto | Um `library` do `botticelli.config.json` precisa ficar dentro do diretório de trabalho, lexicamente e depois de resolver os symlinks da raiz ou do pai existente mais próximo; senão o `save`, o `moodboard` e o `library` do servidor MCP recusam (`outside the project folder`). Só `BOTTICELLI_LIBRARY` pode apontar para fora, symlink incluído |
+| Uma raiz padrão que é symlink é recusada | Quando nem `library` na config nem `BOTTICELLI_LIBRARY` estão definidos, o `save`, o `moodboard` e o `library` recusam (`outside the library`) se o próprio `refs/` for um symlink |
+| Nada lido de fora | Um `index.json`, uma imagem ou um Sidecar que é um symlink para fora da Library é recusado ou pulado, e a ferramenta `library` nunca devolve o caminho dele |
+| A Source vence o Sidecar | Uma Ref lida de um Sidecar nunca substitui, por trás de um Handle, o que a própria Source disse sobre aquela Ref |
 | Sem symlinks quebrados | Um symlink quebrado no caminho é recusado: o código nunca confia para onde ele aponta |
 | Sem sobrescrever | Um save primeiro confere o nome com `lstat`, então qualquer coisa que já esteja nele, até um symlink quebrado, conta como nome em uso. Depois o arquivo é criado com criação exclusiva (`O_EXCL`). Se o nome está em uso, um sufixo é acrescentado (`-2`, `-3`, ...) |
 | Sem saves pela metade | A imagem e o sidecar são criados juntos. Se o sidecar ou a atualização do índice falhar, os arquivos são removidos |

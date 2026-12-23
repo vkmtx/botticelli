@@ -5,7 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { assertInside, boardSlug, listBoard, listBoards, readBoard, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import { assertInside, boardSlug, listBoard, listBoards, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -98,6 +98,21 @@ function savedRef(sidecar: Sidecar): { ref: Ref; savedAt?: string } | undefined 
   return { ref: { ...ref, ...extra }, savedAt };
 }
 
+interface SavedRef {
+  ref: Ref;
+  savedAt?: string;
+  file: string;
+}
+
+/** The entries whose Sidecar holds a usable Ref. */
+const readable = (saved: SavedEntry[]): SavedRef[] =>
+  saved.flatMap(({ path: file, sidecar }) => {
+    const found = savedRef(sidecar);
+    return found ? [{ ...found, file }] : [];
+  });
+
+const savedIn = async (root: string, board: string) => readable((await readBoard(root, board))?.saved ?? []);
+
 /** save, moodboard, library. */
 export function registerLibraryTools(server: McpServer, ctx: ServerContext): void {
   server.registerTool(
@@ -170,7 +185,8 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         await assertLibraryRoot(ctx);
         if (board === undefined) {
           const boards = await listBoards(ctx.root);
-          return toolResult({ boards: boards.map((b) => ({ board: b.name, refs: b.files.length })) });
+          const counted = boards.map(async (b) => ({ board: b.name, refs: (await savedIn(ctx.root, b.slug)).length }));
+          return toolResult({ boards: await Promise.all(counted) });
         }
         const found = await readBoard(ctx.root, board);
         if (!found) {
@@ -179,15 +195,18 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
             `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
           );
         }
-        const all = found.saved.flatMap(({ path: file, sidecar }) => {
-          const saved = savedRef(sidecar);
-          return saved ? [{ ...saved, file }] : [];
-        });
+        const all = readable(found.saved);
         const end = offset + (limit ?? ctx.config.search.limit);
         const refs = all
           .reverse()
           .slice(offset, end)
-          .map(({ ref, savedAt, file }) => ({ stable: ctx.handles.stableFor(ref), ...summary(ref), savedAt, path: file }));
+          .map(({ ref, savedAt, file }) => ({
+            // No Handle for a Source that is not installed: nothing could follow it.
+            stable: ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableForSaved(ref) : undefined,
+            ...summary(ref),
+            savedAt,
+            path: file,
+          }));
         return toolResult({ board: found.name, total: all.length, refs, ...(end < all.length ? { next: end } : {}) });
       } catch (err) {
         return toolError(err);

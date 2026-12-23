@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Security
 
 - `undici` 8.14.1 (the minimum is raised too) and `hono` 4.13.27, for their published advisories.
+- `save` and `moodboard` no longer follow a `refs/index.json` that is a symlink out of the Library, and a repeat `save` no longer answers with a file name taken from the Sidecar. A cloned project could ship both.
 
 ## [0.5.0] - 2026-12-07
 
