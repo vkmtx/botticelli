@@ -135,6 +135,7 @@ async function writeIndexAtomic(root: string, index: LibraryIndex): Promise<void
  */
 async function readSidecar(root: string, boardDir: string, file: string): Promise<Sidecar | undefined> {
   if (!file || file === '.' || file === '..' || file !== path.basename(file) || file.includes('\\')) return undefined;
+  if (/\p{Surrogate}/u.test(file)) return undefined; // half a character: no URL can hold it
   try {
     const sidecarPath = assertInside(root, path.join(boardDir, `${file}.json`));
     return JSON.parse(await readFile(sidecarPath, 'utf8')) as Sidecar;

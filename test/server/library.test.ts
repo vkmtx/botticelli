@@ -586,6 +586,15 @@ describe('library', () => {
     }
   );
 
+  it('leaves out an index entry whose name is half a character', async () => {
+    const { ctx, client } = await setup();
+    const { saved } = json<SaveResult>(await call(client, 'save', { refs: ['#1'], board: 'x' }));
+    for (const end of ['', '.json']) await writeFile(path.join(ctx.root, 'x', `\ufffd.jpg${end}`), await readFile(saved[0]!.path + end));
+    const index = path.join(ctx.root, 'index.json');
+    await writeFile(index, (await readFile(index, 'utf8')).replace('"files": [', '"files": ["\\ud800.jpg",'));
+    expect(json<{ refs: number }>(await call(client, 'moodboard', { board: 'x' })).refs).toBe(1);
+  });
+
   it('a search does not trade a looked-up Ref for its shorter listing', async () => {
     const { client, source } = await setup([]);
     source.get = async () => makeRef('a', { description: 'long '.repeat(100) });
