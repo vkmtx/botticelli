@@ -67,7 +67,7 @@ async function processRefs(
   const prepared = await prepare(ctx, kept);
   for (const f of prepared.failed) out.push({ key: f.ref.key, reason: f.reason });
 
-  const { kept: unique, reposts } = dedupe(prepared.refs);
+  const { kept: unique, reposts } = dedupe(prepared.refs, { pixels: prepared.pixels });
   for (const r of reposts) out.push({ key: r.ref.key, reason: `repost of ${r.of}` });
 
   const ordered = opts.rank ? rank(unique) : unique;

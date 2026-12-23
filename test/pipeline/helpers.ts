@@ -53,6 +53,14 @@ export const vGradient = (w: number, h: number, a: Rgb, b: Rgb): RawImage =>
 export const checker = (w: number, h: number, cell: number, a: Rgb, b: Rgb): RawImage =>
   make(w, h, (x, y) => ((Math.floor(x / cell) + Math.floor(y / cell)) % 2 === 0 ? a : b));
 
+/** A small centred "wordmark" on a flat background: one vertical bar per `1` in `bars`. */
+export const wordmark = (w: number, h: number, bars: string, ink: Rgb, paper: Rgb): RawImage =>
+  make(w, h, (x, y) => {
+    if (y < h * 0.44 || y >= h * 0.56) return paper;
+    const bar = Math.floor(((x / w - 0.25) / 0.5) * bars.length);
+    return bars[bar] === '1' ? ink : paper;
+  });
+
 export function pixel(img: RawImage, x: number, y: number): [number, number, number, number] {
   const i = (y * img.width + x) * 4;
   return [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!, img.data[i + 3]!];

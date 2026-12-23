@@ -170,7 +170,7 @@ for (const ref of kept) {
   prepared.push({ ...ref, dhash: dhash(raw), palette: palette(raw) });
 }
 
-const { kept: unique, reposts } = dedupe(prepared);
+const { kept: unique, reposts } = dedupe(prepared, { pixels });
 console.log(`${reposts.length} reposts removed`);
 
 const top = rank(unique).slice(0, 36);
