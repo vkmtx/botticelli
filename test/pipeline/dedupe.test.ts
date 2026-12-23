@@ -127,25 +127,32 @@ describe('dedupe with pixels', () => {
     }
   });
 
-  it('keeps different logos that share a container', () => {
-    const H = '1000110001111111000110001';
-    const O = '0111010001100011000101110';
-    for (const radius of [40, 60]) {
-      const { refs, pixels } = load({ h: badge(radius, H), o: badge(radius, O) });
+  it('keeps different logos that share a container, down to small and similar glyphs', () => {
+    const glyphs = {
+      H: '1000110001111111000110001',
+      N: '1000111001101011001110001',
+      O: '0111010001100011000101110',
+      D: '1111010001100011000111110',
+    };
+    for (const radius of [20, 40, 60]) {
+      const { refs, pixels } = load(Object.fromEntries(Object.entries(glyphs).map(([k, g]) => [k, badge(radius, g)])));
       expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
-      expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['h', 'o']);
+      expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['H', 'N', 'O', 'D']);
     }
   });
 
-  it('keeps different black logos on a transparent background', () => {
+  it.each([
+    ['black', BLACK, WHITE],
+    ['white', WHITE, BLACK],
+  ])('keeps different %s logos on a transparent background', (_name, ink, paper) => {
     const clear = (img: RawImage): RawImage => {
       const data = img.data.slice();
-      for (let i = 0; i < data.length; i += 4) if (data[i] === 255) data[i + 3] = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] === paper[0]) data[i + 3] = 0;
       return { ...img, data };
     };
     const { refs, pixels } = load({
-      a: clear(wordmark(236, 236, '1101011', BLACK, WHITE)),
-      b: clear(wordmark(236, 236, '1011101', BLACK, WHITE)),
+      a: clear(wordmark(236, 236, '1101011', ink, paper)),
+      b: clear(wordmark(236, 236, '1011101', ink, paper)),
     });
     expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a', 'b']);
   });
