@@ -292,9 +292,11 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const media = filters?.media ?? ctx.config.filters.media;
       const queries = typeof query === 'string' ? [query] : query;
       if (queries.length > 1 && cursor) throw new RefusedError('`cursor` works with one query only');
-      const feeds = chosen.flatMap((s) =>
-        queries.map(
-          (q): Feed => ({
+      if (chosen.length > 1 && cursor) throw new RefusedError('`cursor` works with one Source only: name it in `sources`');
+      // Query by query, so that Sources alternate even when `limit` cuts the list short.
+      const feeds = queries.flatMap((q) =>
+        chosen.map(
+          (s): Feed => ({
             source: s.id,
             query: q,
             read: (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }, { ...ctx.config.filters, ...filters }),

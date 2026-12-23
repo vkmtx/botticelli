@@ -28,6 +28,7 @@ The interface is in `src/sources/types.ts`. The shared types it uses are in `src
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
@@ -65,6 +66,8 @@ interface Capabilities {
 | `visualSearch` | `visualSearch(ref, opts)` | A pin of this Source (a page URL, short link or the Source's own id), plus an optional crop | `Page` |
 
 `PageOptions` has `limit`, `cursor`, `media` (`any`, `image` or `video`) and `accepts`, a test the server passes with its filters: only refs that pass it count towards `limit`, and you return the others you read on the way too, in place, so the server can say why each was dropped. An adapter may ignore `accepts`, as the skeleton below does: its results are then shorter when filters drop refs. `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+
+`owns(url)` tells the server which URLs are yours ([Register the Source](#register-the-source)).
 
 `prepare()` is optional. Implement it when `capabilities()` depends on something you read lazily, such as a login file. The server awaits it before it uses `capabilities()` to key the search cache, and a throw there fails the call.
 
@@ -208,6 +211,15 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
     // Report only what works right now. The optional methods below are left out on purpose.
     capabilities(): Capabilities {
       return { search: true, related: false, collection: false, get: false, visualSearch: false };
+    },
+
+    // The server sends a URL here when it is on one of our own hosts. The whole host name, never a suffix.
+    owns(input: string): boolean {
+      try {
+        return ['example.test', CDN_HOST].includes(new URL(input).hostname);
+      } catch {
+        return false;
+      }
     },
 
     async search(query: string, pageOpts: PageOptions = {}): Promise<Page> {
@@ -411,6 +423,7 @@ A built feature says `built (Mx)`. Planned work says `planned`. Describe as work
 - [ ] A test failed first. `npm run typecheck`, `npm run lint` and `npm test` pass.
 - [ ] `capabilities()` matches the methods that exist.
 - [ ] `fetchImage` refuses every host that is not the Source's own, before a request.
+- [ ] `owns` is true for your own hosts only, matching the whole host name.
 - [ ] Cursors are opaque and validated.
 - [ ] Your own non-ref pages are refused with `{ final: true }`.
 - [ ] No secret in a message, a log, a fixture or the diff.

@@ -62,6 +62,7 @@ Uma Source é um lugar de onde vêm Refs. Cada adaptador fica em `src/sources/<i
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
@@ -81,6 +82,7 @@ Regras:
 
 - `search` e `fetchImage` são obrigatórios. O resto é opcional.
 - `capabilities()` diz o que a Source consegue fazer agora. Isso pode mudar com o login.
+- `owns(url)` diz se uma URL está em um dos hosts da própria Source, sem rede. O servidor manda a URL para essa Source em todas as ferramentas. Uma URL sem dona, ou um id solto, vai para a primeira Source que tem a Capability. É opcional, mas com mais de uma Source cada uma deveria ter.
 - Um método opcional fica de fora quando o adaptador não tem implementação. Ele lança `CapabilityError` quando a implementação existe mas não está disponível agora (por exemplo, a busca visual sem login). `visualSearch` é o único método que sempre existe no objeto do Pinterest: ele lança `CapabilityError` até um login ser configurado.
 - `fetchImage` só aceita os hosts de CDN da própria Source. Qualquer outro lança `RefusedError`. Os tamanhos são `thumb`, `medium`, `large` e `original`. O adaptador mapeia cada um para as versões da sua CDN e recua para a mais próxima.
 - `fetchVideo` é opcional. Ele baixa o vídeo de arquivo único de uma Ref (`ref.video.url`: MP4 ou MP4 fragmentado, nunca HLS) para o `frames`. Só os hosts de CDN da própria Source são permitidos e o tamanho é limitado; qualquer outro lança `RefusedError`. Deixe de fora quando a Source não tem vídeo para baixar.

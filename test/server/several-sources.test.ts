@@ -29,8 +29,10 @@ describe('a URL goes to the Source that owns it', () => {
     ['get', { ref: 'https://www.are.na/block/a1' }, 'get'],
     ['related', { ref: 'https://www.are.na/block/a1' }, 'related'],
     ['collection', { url: 'https://www.are.na/someone/channel' }, 'collection'],
+    ['visual_search', { ref: 'https://www.are.na/block/a1' }, 'visualSearch'],
   ] as const)('%s', async (tool, args, method) => {
-    const { pinterest, arena, client } = await two();
+    const login = { capabilities: { visualSearch: true } };
+    const { pinterest, arena, client } = await two(login, login);
     expect((await call(client, tool, args)).isError).toBe(false);
     expect(arena.calls[method]).toHaveLength(1);
     expect(pinterest.calls[method]).toHaveLength(0);
@@ -43,6 +45,13 @@ describe('a URL goes to the Source that owns it', () => {
     expect((await call(client, 'palette', { refs: [ref] })).isError).toBe(false);
     expect((await call(client, 'save', { refs: [ref], board: 'b' })).body.saved).toHaveLength(1);
     expect(pinterest.calls.get).toEqual([]);
+  });
+
+  it('frames resolves it there too', async () => {
+    const { pinterest, arena, client } = await two();
+    const res = await call(client, 'frames', { ref: 'https://www.are.na/block/a1' });
+    expect(res.text).toContain('is not a video');
+    expect([arena.calls.get.length, pinterest.calls.get.length]).toEqual([1, 0]);
   });
 
   it('an owner without the Capability is named, and no other Source is asked', async () => {
@@ -76,6 +85,37 @@ describe('search over several Sources', () => {
     const { body } = await call(client, 'search', { query: 'x' });
     expect(body.refs.map((r: Body) => r.title)).toEqual(['p1', 'a1', 'p2', 'a2']);
     expect(body.failed).toBeUndefined();
+  });
+
+  it('with several queries too, Sources take turns within each query', async () => {
+    const byQuery = (id: string) => ({
+      byQuery: Object.fromEntries(['a', 'b'].map((q) => [q, [0, 1].map((i) => makeRef(`${id}-${q}${i}`, { source: id }))])),
+    });
+    const { client } = await two(byQuery('pinterest'), byQuery('arena'));
+    const { body } = await call(client, 'search', { query: ['a', 'b'], limit: 4 });
+    expect(body.refs.map((r: Body) => r.title)).toEqual(['pinterest-a0', 'arena-a0', 'pinterest-b0', 'arena-b0']);
+  });
+
+  it('one query failing on the only Source leaves the other query, and says so', async () => {
+    const source = fakeSource([makeRef('a1')]);
+    const search = source.search.bind(source);
+    source.search = async (q, o) => {
+      if (q === 'b') throw new Error('boom');
+      return search(q, o);
+    };
+    const { isError, body } = await call(await connect(await makeCtx({ sources: [source] })), 'search', { query: ['a', 'b'] });
+    expect(isError).toBe(false);
+    expect(body.refs.map((r: Body) => r.title)).toEqual(['a1']);
+    expect(body.failed).toEqual([{ source: 'pinterest', query: 'b', error: 'boom' }]);
+  });
+
+  it('refuses a cursor with several Sources, and takes it when one is named', async () => {
+    const { client } = await two();
+    const refused = await call(client, 'search', { query: 'x', cursor: '1' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('one Source');
+    const { body } = await call(client, 'search', { query: 'x', cursor: '1', sources: ['pinterest'] });
+    expect(body.refs.map((r: Body) => r.title)).toEqual(['p2']);
   });
 
   it('one Source down leaves the others, and says so', async () => {
