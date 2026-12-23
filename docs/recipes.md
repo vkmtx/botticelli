@@ -251,15 +251,15 @@ Restart the server after you edit the file. It is read once, at start.
     "…"
   ],
   "dropped": [
-    { "reason": "min-width: under 1000", "count": 11 },
+    { "reason": "min-width: under 1000", "count": 18 },
     { "reason": "blocked domain: payhip.com", "count": 1 },
-    { "reason": "low-res", "count": 3 }
+    { "reason": "low-res", "count": 4 }
   ],
   "next": "…"
 }
 ```
 
-The server read four pages and three Refs passed (captured on 2026-12-23). A tight filter can leave fewer Refs than `limit`. Loosen it or ask the agent for the next page.
+The Source read 29 Refs to find six that pass (captured on 2026-12-23). A very tight filter can still leave fewer Refs than `limit`. Loosen it or ask the agent for the next page.
 
 To override the file for one search, say so in the prompt: "search again with no minimum width". The agent passes `filters: {"minWidth": 1}` (the value must be a whole number above zero). Every key is in [Configuration](./configuration.md#project-config-file-botticelliconfigjson).
 

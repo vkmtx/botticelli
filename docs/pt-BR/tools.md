@@ -94,7 +94,7 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você passa vence, chave por chave, a mesma chave no arquivo de configuração.
 
-O que acontece, em ordem: a Source devolve uma página com até `limit` Refs. Os filtros rodam em seguida. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Se sobrarem menos que `limit`, ele pede à Source as que faltam, até 3 vezes mais. Então ranqueia. Você ainda pode receber menos que `limit` quando os filtros são rígidos ou o feed acaba. `related`, `collection` e `visual_search` completam o `limit` do mesmo jeito. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e `media` não vai ao Pinterest de novo.
+O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ranqueia o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` completam o `limit` do mesmo jeito. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
 
 A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
 
@@ -114,7 +114,7 @@ Requisição (esta produziu a Sheet acima):
 }
 ```
 
-Resultado, cortado para duas Refs (`…` marca o que foi cortado):
+Resultado, cortado para duas Refs (`…` marca o que foi cortado). O servidor manda tudo em uma linha só; aqui está indentado para leitura:
 
 ```json
 {
@@ -866,15 +866,15 @@ Aí o `search` só com uma query (`{"query": "editorial photography warm light"}
     "…"
   ],
   "dropped": [
-    { "reason": "min-width: under 1000", "count": 11 },
+    { "reason": "min-width: under 1000", "count": 18 },
     { "reason": "blocked domain: payhip.com", "count": 1 },
-    { "reason": "low-res", "count": 3 }
+    { "reason": "low-res", "count": 4 }
   ],
   "next": "…"
 }
 ```
 
-O servidor leu quatro páginas e três Refs passaram (capturado em 2026-12-23). Passe o `next` como `cursor` para continuar dali. Veja [Receitas](./recipes.md#presets-de-filtro-no-arquivo-de-config).
+A Source leu 29 Refs para achar seis que passam (capturado em 2026-12-23). Passe o `next` como `cursor` para continuar dali. Veja [Receitas](./recipes.md#presets-de-filtro-no-arquivo-de-config).
 
 ## Solução de problemas / FAQ
 
@@ -888,4 +888,4 @@ Mais respostas: [FAQ](./faq.md) e [Solução de problemas](./troubleshooting.md)
 
 **O que o `crop` faz no `visual_search`?** Ele limita a busca a uma região da imagem do pin, para você pedir "mais como esta parte". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` é a metade de cima. Deixe de fora para usar a imagem inteira. Os números são frações da imagem a partir do canto superior esquerdo.
 
-**Por que o `search` devolve menos Refs que o meu `limit`?** O servidor lê até 3 páginas a mais para repor as Refs que os filtros e a remoção de Reposts tiraram. Filtros rígidos ainda podem deixar menos, e o Pinterest encerra alguns feeds mais cedo. Passe o `next` como `cursor` para receber mais.
+**Por que o `search` devolve menos Refs que o meu `limit`?** A Source lê até 12 páginas para completar o `limit`, mas filtros muito rígidos ainda podem deixar menos, e o Pinterest encerra alguns feeds mais cedo. Passe o `next` como `cursor` para receber mais.

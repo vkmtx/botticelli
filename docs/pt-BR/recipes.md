@@ -251,15 +251,15 @@ Reinicie o servidor depois de editar o arquivo. Ele é lido uma vez, na partida.
     "…"
   ],
   "dropped": [
-    { "reason": "min-width: under 1000", "count": 11 },
+    { "reason": "min-width: under 1000", "count": 18 },
     { "reason": "blocked domain: payhip.com", "count": 1 },
-    { "reason": "low-res", "count": 3 }
+    { "reason": "low-res", "count": 4 }
   ],
   "next": "…"
 }
 ```
 
-O servidor leu quatro páginas e três Refs passaram (capturado em 2026-12-23). Um filtro apertado pode deixar menos Refs que o `limit`. Afrouxe o filtro ou peça ao agente a próxima página.
+A Source leu 29 Refs para achar seis que passam (capturado em 2026-12-23). Um filtro muito apertado ainda pode deixar menos Refs que o `limit`. Afrouxe o filtro ou peça ao agente a próxima página.
 
 Para ignorar o arquivo em uma busca, diga isso no prompt: "busque de novo sem largura mínima". O agente passa `filters: {"minWidth": 1}` (o valor precisa ser um número inteiro maior que zero). Todas as chaves estão em [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson).
 

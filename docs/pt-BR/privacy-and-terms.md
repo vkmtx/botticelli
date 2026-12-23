@@ -27,7 +27,7 @@ Sem vínculo: o botticelli é um projeto open source independente. Não tem a ma
 ## Taxa de requisições
 
 - Não existe crawler em segundo plano. As requisições acontecem quando você ou o seu agente chama uma ferramenta ou uma função.
-- Um pedido a uma Source lê no máximo 12 páginas de resultado. Uma chamada de ferramenta faz um, e até 3 pedidos menores a mais quando os filtros deixam poucas refs. As ferramentas MCP pedem 24 Refs, a menos que a chamada ou o `search.limit` diga outra coisa ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O adapter do Pinterest, chamado pelo código, pede 20 (25 para um board).
+- Um pedido a uma Source lê no máximo 12 páginas de resultado. Uma chamada de ferramenta faz um por busca, e até 2 a mais por busca para repor Reposts e miniaturas quebradas; ela para assim que um pedido volta com menos do que foi pedido. As ferramentas MCP pedem 24 Refs, a menos que a chamada ou o `search.limit` diga outra coisa ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O adapter do Pinterest, chamado pelo código, pede 20 (25 para um board).
 - Respostas 429 e 5xx são repetidas duas vezes, com espera de 1 s e de 2 s.
 - Hoje não há limitador global de taxa no código. Uma medição em 2026-12-02 fez 30 buscas seguidas sem login e 10 em paralelo, sem bloqueio. Isso não é garantia. Mantenha um ritmo modesto.
 

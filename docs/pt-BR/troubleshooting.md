@@ -41,7 +41,7 @@ npm install -g ./botticelli-0.5.0.tgz
 
 ### Nenhum resultado ou tudo filtrado
 
-Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado: cada entrada tem um `reason`.
+Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado: cada entrada tem um `reason` e um `count`.
 
 | `reason` | Como resolver |
 |---|---|
@@ -53,7 +53,7 @@ Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
 | `repost of #<n>` | A mesma imagem já aparece no resultado |
 
-O servidor lê até 3 páginas a mais para completar o `limit`, mas um filtro apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ### Uma Ref de search não funciona em related
 

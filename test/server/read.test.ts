@@ -3,7 +3,9 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CapabilityError } from '../../src/core/errors.js';
 import type { Ref } from '../../src/core/types.js';
 import { dhash, hamming } from '../../src/pipeline/dedupe.js';
-import { BLACK, WHITE, wordmark } from '../pipeline/helpers.js';
+import { createPinterestSource } from '../../src/sources/pinterest/index.js';
+import { img, json as jsonAnswer, rr, sentOptions, tmpFile } from '../pinterest/helpers.js';
+import { BLACK, pngBytes, WHITE, wordmark } from '../pipeline/helpers.js';
 import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage } from './helpers.js';
 
 afterEach(cleanup);
@@ -282,6 +284,20 @@ describe('lean list results', () => {
     expect(body.dropped).toEqual([{ reason: 'min-width: under 1000', count: 2 }]);
   });
 
+  it('counts failed thumbnails with one cause as one reason, without their URLs', async () => {
+    const source = fakeSource([makeRef('a'), makeRef('b')]);
+    source.fetchImage = async (url) => {
+      throw new Error(`${url} answered HTTP 403`);
+    };
+    const client = await connect(await makeCtx({ sources: [source] }));
+    expect(json(await call(client, 'search', { query: 'x' })).dropped).toEqual([{ reason: 'thumbnail: the image answered HTTP 403', count: 2 }]);
+  });
+
+  it('never cuts a title inside an emoji', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a', { title: `${'x'.repeat(118)}🎨 poster` })])] }));
+    expect(json(await call(client, 'search', { query: 'x' })).refs[0].title).toBe(`${'x'.repeat(118)}🎨…`);
+  });
+
   it('get answers from the session for a Handle the Source cannot look up again', async () => {
     const anonymous = makeRef('e1', { id: undefined, pageUrl: undefined, description: 'only here' });
     const source = fakeSource([anonymous]);
@@ -298,15 +314,52 @@ describe('lean list results', () => {
 describe('filling the limit', () => {
   const shop = (key: string) => makeRef(key, { sourceDomain: 'etsy.com' });
   const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
+  const PIN_PAGE = 25;
 
-  it('asks for more pages when filters leave fewer refs than the limit, and loses none in between', async () => {
-    const refs = [shop('s1'), makeRef('a'), shop('s2'), makeRef('b'), makeRef('c'), makeRef('d'), makeRef('e')];
-    const source = fakeSource(refs);
+  /** The real Pinterest adapter over an endless fake feed of 25-pin pages; `hits` lists the pages read. */
+  function endlessPinterest(pinAt: (i: number) => object) {
+    const hits: number[] = [];
+    const source = createPinterestSource({
+      registryFile: tmpFile(),
+      defaultCookieFile: tmpFile('none.cookie'),
+      transport: async (url) => {
+        if (url.includes('i.pinimg.com')) {
+          return new Response(new Uint8Array(pngBytes(seededImage(url.split('/').pop()!))), { headers: { 'content-type': 'image/png' } });
+        }
+        if (!url.includes('/resource/')) return new Response('');
+        const page = Number((sentOptions(url).bookmarks?.[0] ?? 'p0').slice(1));
+        hits.push(page);
+        const results = Array.from({ length: PIN_PAGE }, (_, k) => {
+          const n = page * PIN_PAGE + k;
+          return { id: String(1000 + n), type: 'pin', title: `t${n}`, images: { orig: img(String(n + 1).padStart(32, '0')) }, ...pinAt(n) };
+        });
+        return jsonAnswer(rr({ results }, `p${page + 1}`));
+      },
+    });
+    return { source, hits };
+  }
+
+  it('Pinterest reads on past filtered pins, each page once, and next skips none', async () => {
+    const { source, hits } = endlessPinterest((n) => ({ domain: n % 6 ? 'etsy.com' : 'ok.com' }));
     const client = await connect(await makeCtx({ sources: [source] }));
-    const one = json(await call(client, 'search', { query: 'x', limit: 4 }));
-    expect(titles(one)).toEqual(['a', 'b', 'c', 'd']);
-    expect(source.calls.search.map((c) => c.opts)).toEqual([{ limit: 4 }, { limit: 2, cursor: '4' }]);
-    expect(titles(json(await call(client, 'search', { query: 'x', limit: 4, cursor: one.next })))).toEqual(['e']);
+    const one = json(await call(client, 'search', { query: 'x', limit: 6 }));
+    expect(titles(one).sort()).toEqual(['t0', 't12', 't18', 't24', 't30', 't6']);
+    expect(hits).toEqual([0, 1]);
+    expect(one.dropped).toEqual([{ reason: 'blocked domain: etsy.com', count: 25 }]);
+    const two = json(await call(client, 'search', { query: 'x', limit: 6, cursor: one.next }));
+    expect(titles(two).sort()).toEqual(['t36', 't42', 't48', 't54', 't60', 't66']);
+  });
+
+  it.each([
+    ['no pin passes the filters', {}, { domain: 'etsy.com' }],
+    ['the media filter finds nothing', { filters: { media: 'video' } }, {}],
+  ])('reads at most the 12 pages of one request when %s', async (_why, args, pin) => {
+    const { source, hits } = endlessPinterest(() => pin);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: 'x', limit: 6, ...args }));
+    expect(body.refs).toEqual([]);
+    expect(hits).toHaveLength(12);
+    expect(body.next).toBeDefined();
   });
 
   it.each([
@@ -321,17 +374,36 @@ describe('filling the limit', () => {
     expect(body.next).toBe('3');
   });
 
-  it('stops after three more pages', async () => {
-    const source = fakeSource(Array.from({ length: 50 }, (_, i) => shop(`s${i}`)));
+  it('the cache keeps a search apart per filter, and answers dropped the same', async () => {
+    const source = fakeSource([shop('s1'), makeRef('a'), makeRef('b')]);
     const client = await connect(await makeCtx({ sources: [source] }));
-    const body = json(await call(client, 'search', { query: 'x', limit: 2 }));
-    expect(body.refs).toEqual([]);
-    expect(body.next).toBe('8');
-    expect(source.calls.search).toHaveLength(4);
+    const args = { query: 'x', limit: 1 };
+    const first = json(await call(client, 'search', args));
+    expect(first.dropped).toEqual([{ reason: 'blocked domain: etsy.com', count: 1 }]);
+    expect(json(await call(client, 'search', args))).toEqual(first);
+    expect(source.calls.search).toHaveLength(1);
+    expect(titles(json(await call(client, 'search', { ...args, filters: { blockDomains: [] } })))).toEqual(['s1']);
   });
 
-  it('keeps what it has when a later page fails, and next points at that page', async () => {
-    const source = fakeSource([shop('s1'), makeRef('a'), makeRef('b')]);
+  /** a, copy, copy, … : every ref after the first is a Repost of it. */
+  const copies = (n: number) => {
+    const refs = Array.from({ length: n }, (_, i) => makeRef(`c${i}`));
+    return { refs, images: Object.fromEntries(refs.map((r) => [r.imageUrl, seededImage('same')])) };
+  };
+
+  it('replaces Reposts, asking only for what is missing, twice at most', async () => {
+    const { refs, images } = copies(20);
+    const source = fakeSource(refs, { images });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: 'x', limit: 3 }));
+    expect(titles(body)).toEqual(['c0']);
+    expect(source.calls.search.map((c) => c.opts)).toEqual([{ limit: 3 }, { limit: 2, cursor: '3' }, { limit: 2, cursor: '5' }]);
+    expect(body.next).toBe('7');
+  });
+
+  it('keeps what it has when a refill fails, and next points at the page that failed', async () => {
+    const { refs, images } = copies(4);
+    const source = fakeSource(refs, { images });
     const search = source.search.bind(source);
     source.search = async (q, o) => {
       if (o?.cursor) throw new Error('page 2 is down');
@@ -340,7 +412,7 @@ describe('filling the limit', () => {
     const client = await connect(await makeCtx({ sources: [source] }));
     const res = await call(client, 'search', { query: 'x', limit: 2 });
     expect(res.isError).toBeFalsy();
-    expect(titles(json(res))).toEqual(['a']);
+    expect(titles(json(res))).toEqual(['c0']);
     expect(json(res).next).toBe('2');
   });
 
@@ -349,10 +421,8 @@ describe('filling the limit', () => {
       byQuery: { pt: [shop('s1'), makeRef('pt1'), makeRef('pt2')], en: [shop('s2'), makeRef('en1'), makeRef('en2')] },
     });
     const client = await connect(await makeCtx({ sources: [source] }));
-    const body = json(await call(client, 'search', { query: ['pt', 'en'], limit: 2 }));
-    expect(titles(body)).toEqual(['pt1', 'en1']);
-    const more = json(await call(client, 'search', { query: ['pt', 'en'], limit: 4 }));
-    expect(titles(more)).toEqual(['pt1', 'en1', 'pt2', 'en2']);
+    expect(titles(json(await call(client, 'search', { query: ['pt', 'en'], limit: 2 })))).toEqual(['pt1', 'en1']);
+    expect(titles(json(await call(client, 'search', { query: ['pt', 'en'], limit: 4 })))).toEqual(['pt1', 'en1', 'pt2', 'en2']);
   });
 });
 

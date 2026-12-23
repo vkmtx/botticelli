@@ -53,7 +53,7 @@ A search that gets no Refs back is not an error. Read `dropped` in the result: e
 | `thumbnail: <error>` | The image could not be fetched or decoded. See the Images table |
 | `repost of #<n>` | The same image already appears in the result |
 
-The server reads up to 3 more pages to fill `limit`, but a tight filter can still leave few Refs. Pass `next` as `cursor`, or loosen the filters. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
+The Source reads up to 12 pages to fill `limit`, but a very tight filter can still leave few Refs. Pass `next` as `cursor`, or loosen the filters. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
 
 ### A ref from search does not work in related
 

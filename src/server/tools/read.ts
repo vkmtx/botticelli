@@ -72,17 +72,21 @@ interface Listing {
   next?: string;
 }
 
-/** Pages read after the first one of each feed when too few refs are left. */
-const MAX_REFILLS = 3;
+/** Extra requests per feed to replace Reposts and refs whose thumbnail failed. */
+const MAX_REFILLS = 2;
 
 const refId = (ref: Ref) => `${ref.source}\0${ref.key}`;
 
 /**
- * What the list tools share. Reads a page of each feed, then filters → thumbnails → Reposts. While fewer
- * than `limit` refs are left it reads the next pages, asking only for what is missing: a refill never
- * brings more than fits, so `next` never skips a ref. Then order → limit → Handles → Sheet.
+ * What the list tools share. Asks each feed for `limit` refs that pass the filters (the Source reads on
+ * past the others), then filters → thumbnails → Reposts. Reposts and failed thumbnails are replaced by
+ * asking for only as many as are missing: a refill never brings more than fits, so `next` never skips a
+ * ref. A feed that came back short has ended or used up its pages, so it is not asked again. Then
+ * order → limit → Handles → Sheet.
  */
 async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): Promise<Listing> {
+  const filters: FilterOptions = { ...ctx.config.filters, ...opts.filters };
+  const accepts = (ref: Ref) => applyFilters([ref], filters).kept.length > 0;
   const states = feeds.map((feed) => ({ feed, refs: [] as Ref[], next: opts.cursor, open: true }));
   const pixels = new Map<string, RawImage>();
   const dropped: string[] = [];
@@ -98,9 +102,9 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
     const pages = await Promise.all(
       reading.map(async (state) => {
         try {
-          const page = await state.feed({ limit: ask, ...(state.next ? { cursor: state.next } : {}) });
+          const page = await state.feed({ limit: ask, accepts, ...(state.next ? { cursor: state.next } : {}) });
           state.next = page.next;
-          state.open = page.next !== undefined;
+          state.open = page.next !== undefined && page.refs.filter(accepts).length >= ask;
           return page.refs;
         } catch (err) {
           if (round === 0) throw err;
@@ -112,7 +116,7 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
 
     const fresh = new Map<string, Ref>();
     for (const ref of pages.flat()) if (!judged.has(refId(ref))) fresh.set(refId(ref), ref);
-    const filtered = applyFilters([...fresh.values()], { ...ctx.config.filters, ...opts.filters });
+    const filtered = applyFilters([...fresh.values()], filters);
     const prepared = await prepare(ctx, filtered.kept);
     for (const d of [...filtered.dropped, ...prepared.failed]) {
       judged.set(refId(d.ref), null);
@@ -148,12 +152,12 @@ const MAX_TITLE = 120;
 
 /** A ref as the list tools show it: what an agent chooses by. `get` gives every field. */
 function listed({ handle, stable, ref }: Numbered): object {
-  const title = ref.title ?? ref.altText;
+  const title = [...(ref.title ?? ref.altText ?? '')]; // code points, so no emoji is cut in two
   return {
     handle,
     stable,
     source: ref.source,
-    title: title && title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title,
+    title: (title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).join('')}…` : title.join('')) || undefined,
     width: ref.width,
     height: ref.height,
     lowRes: ref.lowRes || undefined,
@@ -166,11 +170,11 @@ function listed({ handle, stable, ref }: Numbered): object {
   };
 }
 
-/** `{reason, count}` for each distinct reason, in the order they first came up. Widths under one minimum are one reason. */
+/** `{reason, count}` for each distinct reason, in the order they first came up. Widths under one minimum, and thumbnails that failed alike, are one reason. */
 function countReasons(reasons: string[]): { reason: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const raw of reasons) {
-    const reason = raw.replace(/^min-width: \d+ < (\d+)$/, 'min-width: under $1');
+    const reason = raw.replace(/^min-width: \d+ < (\d+)$/, 'min-width: under $1').replace(/^(thumbnail: .*?)https?:\/\/\S+/, '$1the image');
     counts.set(reason, (counts.get(reason) ?? 0) + 1);
   }
   return [...counts].map(([reason, count]) => ({ reason, count }));
@@ -238,7 +242,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'search',
     {
       description:
-        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n, reading more pages when too few are left; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
+        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n, reading on until `limit` refs pass; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
         query: z.union([text.min(1), z.array(text.min(1)).min(1).max(3)]),
         sources: z.array(text.min(1)).min(1).optional(),
@@ -258,7 +262,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const queries = typeof query === 'string' ? [query] : query;
       if (queries.length > 1 && cursor) throw new RefusedError('`cursor` works with one query only');
       const feeds = chosen.flatMap((s) =>
-        queries.map((q): Feed => (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }))
+        queries.map((q): Feed => (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }, { ...ctx.config.filters, ...filters }))
       );
       const order = queries.length > 1 ? 'turns' : 'rank';
       return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order }));

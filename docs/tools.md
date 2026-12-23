@@ -94,7 +94,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. If fewer than `limit` Refs are left, it asks the Source for the missing ones, up to 3 more times. Then it ranks them. You can still get fewer than `limit` when the filters are strict or the feed ends. `related`, `collection` and `visual_search` fill their `limit` the same way. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` fill their `limit` the same way. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
@@ -866,15 +866,15 @@ Then `search` with only a query (`{"query": "editorial photography warm light"}`
     "…"
   ],
   "dropped": [
-    { "reason": "min-width: under 1000", "count": 11 },
+    { "reason": "min-width: under 1000", "count": 18 },
     { "reason": "blocked domain: payhip.com", "count": 1 },
-    { "reason": "low-res", "count": 3 }
+    { "reason": "low-res", "count": 4 }
   ],
   "next": "…"
 }
 ```
 
-The server read four pages and three Refs passed (captured on 2026-12-23). Pass `next` as `cursor` to go on from there. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
+The Source read 29 Refs to find six that pass (captured on 2026-12-23). Pass `next` as `cursor` to go on from there. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
 
 ## Troubleshooting / FAQ
 
@@ -888,4 +888,4 @@ More answers: [FAQ](./faq.md) and [Troubleshooting](./troubleshooting.md).
 
 **What does `crop` do in `visual_search`?** It limits the search to a region of the pin's image, so you can ask for "more like this part". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` is the top half. Leave it out to use the whole image. The numbers are fractions of the image from its top-left corner.
 
-**Why does `search` return fewer Refs than my `limit`?** The server reads up to 3 more pages to make up for Refs that filters and Repost removal took out. Strict filters can still leave fewer, and Pinterest ends some feeds early. Pass `next` as `cursor` to get more.
+**Why does `search` return fewer Refs than my `limit`?** The Source reads up to 12 pages to fill `limit`, but very strict filters can still leave fewer, and Pinterest ends some feeds early. Pass `next` as `cursor` to get more.
