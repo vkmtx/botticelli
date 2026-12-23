@@ -15,7 +15,7 @@ botticelli lets an AI agent dig through visual references on several sources, dr
 | **Sheet** | One image with numbered thumbnails in a grid, so the agent and the human compare side by side | A **Moodboard** |
 | **Moodboard** | A static HTML page for a Board: the Refs, the consolidated palette and the credits | A **Sheet** |
 | **Pipeline** | Source-agnostic processing of Refs: filters, dedupe, palette, ranking, sheet (`src/pipeline/`) | — |
-| **Repost** | The same image under different URLs. Detected by dhash Hamming distance ≤ 6 | — |
+| **Repost** | The same image under different URLs. Detected by dhash Hamming distance ≤ 6, then confirmed by comparing the thumbnails' pixels | — |
 | **Endpoint registry** | Per Pinterest capability, an ordered list of **Candidates**. The one that worked after a failure is promoted and persisted | — |
 | **Candidate** | One way to call a Pinterest capability: resource name, handler, source URL template, options template with `{placeholders}` | — |
 | **Hunter** | Opens the real site in a headless browser when every Candidate fails, sniffs which resource the site now uses, validates it without the browser and promotes it | — |

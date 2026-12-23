@@ -53,6 +53,33 @@ export const vGradient = (w: number, h: number, a: Rgb, b: Rgb): RawImage =>
 export const checker = (w: number, h: number, cell: number, a: Rgb, b: Rgb): RawImage =>
   make(w, h, (x, y) => ((Math.floor(x / cell) + Math.floor(y / cell)) % 2 === 0 ? a : b));
 
+/** A small centred "wordmark" on a flat background: one vertical bar per `1` in `bars`. */
+export const wordmark = (w: number, h: number, bars: string, ink: Rgb, paper: Rgb): RawImage =>
+  make(w, h, (x, y) => {
+    if (y < h * 0.44 || y >= h * 0.56) return paper;
+    const bar = Math.floor(((x / w - 0.25) / 0.5) * bars.length);
+    return bars[bar] === '1' ? ink : paper;
+  });
+
+/** A 236×236 white image with a centred black disc and a white 5×5 glyph (`1` = ink, row by row) in it. */
+export const badge = (radius: number, glyph: string): RawImage => {
+  const unit = radius / 5;
+  const start = 118 - 2.5 * unit;
+  return make(236, 236, (x, y) => {
+    if (Math.hypot(x - 118, y - 118) >= radius) return WHITE;
+    const col = Math.floor((x - start) / unit);
+    const row = Math.floor((y - start) / unit);
+    return col >= 0 && col < 5 && row >= 0 && row < 5 && glyph[row * 5 + col] === '1' ? WHITE : BLACK;
+  });
+};
+
+/** `img` without that many pixels on each side. */
+export const crop = (img: RawImage, left: number, top: number, right: number, bottom: number): RawImage =>
+  make(img.width - left - right, img.height - top - bottom, (x, y) => {
+    const [r, g, b] = pixel(img, x + left, y + top);
+    return [r, g, b];
+  });
+
 export function pixel(img: RawImage, x: number, y: number): [number, number, number, number] {
   const i = (y * img.width + x) * 4;
   return [img.data[i]!, img.data[i + 1]!, img.data[i + 2]!, img.data[i + 3]!];

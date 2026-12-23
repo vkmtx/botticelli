@@ -1,5 +1,6 @@
 import type { Ref } from '../core/types.js';
 import { areaReduce, type RawImage } from './image.js';
+import { type Print, printOf, samePicture } from './same-picture.js';
 
 /**
  * 64-bit difference hash: 9×8 grayscale (area-averaged), one bit per horizontal neighbour pair,
@@ -52,19 +53,35 @@ export function hamming(a: string, b: string): number {
 
 /**
  * Keeps the first occurrence of each look-alike. A ref is a repost when its dhash is within
- * `threshold` bits of one already kept (default 6, inclusive). Refs without a dhash are always kept
- * and never matched.
+ * `threshold` bits of one already kept (default 6, inclusive) and, when `pixels` holds both images,
+ * their pixels agree too. The hash alone is not enough: on a flat background most of its bits are 0,
+ * so any two centred logos look alike to it. Pass `pixels` (by `ref.key`) whenever they are at hand.
+ * Refs without a dhash are always kept and never matched.
  */
 export function dedupe(
   refs: Ref[],
-  opts: { threshold?: number } = {}
+  opts: { threshold?: number; pixels?: ReadonlyMap<string, RawImage> } = {}
 ): { kept: Ref[]; reposts: { ref: Ref; of: string }[] } {
-  const threshold = opts.threshold ?? 6;
+  const { threshold = 6, pixels } = opts;
+  const prints = new Map<string, Print | undefined>();
+  const print = (ref: Ref): Print | undefined => {
+    if (!prints.has(ref.key)) {
+      const img = pixels?.get(ref.key);
+      prints.set(ref.key, img && printOf(img));
+    }
+    return prints.get(ref.key);
+  };
+  const isRepost = (ref: Ref, of: Ref): boolean => {
+    if (!ref.dhash || !of.dhash || hamming(ref.dhash, of.dhash) > threshold) return false;
+    const a = print(ref);
+    const b = print(of);
+    return !a || !b || samePicture(a, b);
+  };
+
   const kept: Ref[] = [];
   const reposts: { ref: Ref; of: string }[] = [];
   for (const ref of refs) {
-    const hash = ref.dhash;
-    const original = hash ? kept.find((k) => k.dhash && hamming(k.dhash, hash) <= threshold) : undefined;
+    const original = kept.find((k) => isRepost(ref, k));
     if (original) reposts.push({ ref, of: original.key });
     else kept.push(ref);
   }

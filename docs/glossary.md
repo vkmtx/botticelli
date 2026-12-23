@@ -78,7 +78,7 @@ Example: `applyFilters`, then `dedupe`, then `rank`.
 
 ### Repost (built)
 
-The same image under different URLs. Detected by dhash Hamming distance of 6 bits or less.
+The same image under different URLs. Detected by dhash Hamming distance of 6 bits or less, then confirmed by comparing the pixels of the two thumbnails. The hash alone would also match two different logos centred on a plain background.
 
 Example: a 236 px copy and a cropped re-upload of one photo have hashes 2 bits apart. The second is dropped.
 

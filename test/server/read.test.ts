@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { CapabilityError } from '../../src/core/errors.js';
 import type { Ref } from '../../src/core/types.js';
+import { dhash, hamming } from '../../src/pipeline/dedupe.js';
+import { BLACK, WHITE, wordmark } from '../pipeline/helpers.js';
 import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage } from './helpers.js';
 
 afterEach(cleanup);
@@ -72,6 +74,19 @@ describe('risk: capability and third-party input', () => {
 });
 
 describe('search → look → get → palette', () => {
+  it('returns different logos on a plain background instead of calling them reposts', async () => {
+    const a = wordmark(236, 236, '1101011', BLACK, WHITE);
+    const b = wordmark(236, 236, '1011101', BLACK, WHITE);
+    expect(hamming(dhash(a), dhash(b))).toBeLessThanOrEqual(6);
+    const refs = [makeRef('a'), makeRef('b')];
+    const source = fakeSource(refs, { images: { [refs[0]!.imageUrl]: a, [refs[1]!.imageUrl]: b } });
+    const client = await connect(await makeCtx({ sources: [source] }));
+
+    const body = json(await call(client, 'search', { query: 'logo' }));
+    expect(body.refs.map((r: { key: string }) => r.key)).toEqual(['a', 'b']);
+    expect(body.dropped).toEqual([]);
+  });
+
   it('filters, drops reposts, numbers, renders a Sheet and caches the search', async () => {
     const { refs, images } = fixture();
     const source = fakeSource(refs, { images });

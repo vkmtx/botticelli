@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Ref } from '../../src/core/types.js';
 import { dedupe, dhash, hamming } from '../../src/pipeline/dedupe.js';
-import { decode, encodeJpeg, resize } from '../../src/pipeline/image.js';
-import { BLUE, checker, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK } from './helpers.js';
+import { decode, encodeJpeg, type RawImage, resize } from '../../src/pipeline/image.js';
+import { badge, BLUE, checker, crop, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK, wordmark, YELLOW } from './helpers.js';
 
 const ref = (key: string, hash?: string): Ref => ({
   source: 'pinterest',
@@ -90,5 +90,94 @@ describe('dedupe', () => {
     const out = dedupe([noHash1, a, noHash2, b]);
     expect(out.kept).toEqual([noHash1, a, noHash2]);
     expect(out.reposts).toEqual([{ ref: b, of: 'a' }]);
+  });
+});
+
+describe('dedupe with pixels', () => {
+  /** Refs hashed from their images, and the pixel map the server passes. */
+  const load = (images: Record<string, RawImage>) => {
+    const pixels = new Map(Object.entries(images));
+    return { pixels, refs: [...pixels].map(([key, img]) => ref(key, dhash(img))) };
+  };
+  const keys = (refs: Ref[]) => refs.map((r) => r.key);
+
+  it('keeps different wordmarks centred on a flat background, though their hashes are close', () => {
+    const { refs, pixels } = load({
+      a: wordmark(236, 236, '1101011', BLACK, WHITE),
+      b: wordmark(236, 236, '1011101', BLACK, WHITE),
+    });
+    expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
+    expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a', 'b']);
+  });
+
+  it('still drops a resized, re-encoded copy of a wordmark', () => {
+    const a = wordmark(236, 236, '1101011', BLACK, WHITE);
+    const { refs, pixels } = load({ a, copy: decode(encodeJpeg(resize(a, 150, 150), 60), 'image/jpeg') });
+    const out = dedupe(refs, { pixels });
+    expect(out.reposts).toEqual([{ ref: refs[1], of: 'a' }]);
+  });
+
+  it('drops a cropped re-upload', () => {
+    const a = wordmark(236, 236, '1101011', BLACK, WHITE);
+    for (const copy of [crop(a, 0, 0, 0, 12), crop(a, 7, 7, 7, 7), crop(a, 8, 3, 1, 5)]) {
+      const { refs, pixels } = load({ a, copy });
+      expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
+      expect(dedupe(refs, { pixels }).reposts).toEqual([{ ref: refs[1], of: 'a' }]);
+      expect(dedupe([...refs].reverse(), { pixels }).reposts).toEqual([{ ref: refs[0], of: 'copy' }]);
+    }
+  });
+
+  it('keeps different logos that share a container, down to small and similar glyphs', () => {
+    const glyphs = {
+      H: '1000110001111111000110001',
+      N: '1000111001101011001110001',
+      O: '0111010001100011000101110',
+      D: '1111010001100011000111110',
+    };
+    for (const radius of [20, 40, 60]) {
+      const { refs, pixels } = load(Object.fromEntries(Object.entries(glyphs).map(([k, g]) => [k, badge(radius, g)])));
+      expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
+      expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['H', 'N', 'O', 'D']);
+    }
+  });
+
+  it.each([
+    ['black', BLACK, WHITE],
+    ['white', WHITE, BLACK],
+  ])('keeps different %s logos on a transparent background', (_name, ink, paper) => {
+    const clear = (img: RawImage): RawImage => {
+      const data = img.data.slice();
+      for (let i = 0; i < data.length; i += 4) if (data[i] === paper[0]) data[i + 3] = 0;
+      return { ...img, data };
+    };
+    const { refs, pixels } = load({
+      a: clear(wordmark(236, 236, '1101011', ink, paper)),
+      b: clear(wordmark(236, 236, '1011101', ink, paper)),
+    });
+    expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a', 'b']);
+  });
+
+  it('keeps the same wordmark in another background colour', () => {
+    const { refs, pixels } = load({
+      a: wordmark(236, 236, '1101011', BLACK, WHITE),
+      b: wordmark(236, 236, '1101011', BLACK, YELLOW),
+    });
+    expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a', 'b']);
+  });
+
+  it('flat images are reposts only when the colour matches', () => {
+    const { refs, pixels } = load({ red: solid(60, 60, RED), red2: solid(90, 90, RED), blue: solid(60, 60, BLUE) });
+    const out = dedupe(refs, { pixels });
+    expect(keys(out.kept)).toEqual(['red', 'blue']);
+    expect(out.reposts).toEqual([{ ref: refs[1], of: 'red' }]);
+  });
+
+  it('falls back to the hash alone when either image has no pixels', () => {
+    const { refs, pixels } = load({
+      a: wordmark(236, 236, '1101011', BLACK, WHITE),
+      b: wordmark(236, 236, '1011101', BLACK, WHITE),
+    });
+    pixels.delete('b');
+    expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a']);
   });
 });
