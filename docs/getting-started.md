@@ -151,7 +151,7 @@ This script does by hand what the `search` tool does. Save it in the repo root a
 import { writeFile } from 'node:fs/promises';
 import { createPinterestSource } from './src/sources/pinterest/index.js';
 import { applyFilters, decode, dedupe, dhash, palette, rank, renderSheet, type RawImage } from './src/pipeline/index.js';
-import type { Ref } from './src/core/types.js';
+import { type Ref, refId } from './src/core/types.js';
 
 const pinterest = createPinterestSource();
 const { refs } = await pinterest.search('brutalist poster typography', { limit: 24 });
@@ -164,7 +164,7 @@ const prepared: Ref[] = [];
 for (const ref of kept) {
   const thumb = await pinterest.fetchImage(ref.imageUrl, 'thumb');
   const raw = decode(thumb.bytes, thumb.mimeType);
-  pixels.set(ref.key, raw);
+  pixels.set(refId(ref), raw);
   prepared.push({ ...ref, dhash: dhash(raw), palette: palette(raw) });
 }
 
@@ -172,7 +172,7 @@ const { kept: unique, reposts } = dedupe(prepared, { pixels });
 console.log(`${reposts.length} reposts removed`);
 
 const top = rank(unique).slice(0, 36);
-const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, label: `#${i + 1}` })));
+const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(refId(ref))!, label: `#${i + 1}` })));
 await writeFile('sheet.jpg', sheet);
 ```
 

@@ -98,7 +98,7 @@ What happens, in order: the Source reads its feed until `limit` Refs pass the fi
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
-**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query only.
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
 
 Request (this one produced the Sheet above):
 
@@ -153,6 +153,8 @@ Result, trimmed to two Refs (`…` marks what was cut). The server sends it on o
 Each Ref shows what you choose by: `title` (the alt text when there is no title, 120 characters at most), size, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` when it has one, `lowRes: true` for a low-res one and `video` for a video. [`get`](#get) with its Handle gives every field: description, image URL, source link, collection.
 
 `dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of #<n>` (just `repost` when the Ref it copies is not in the result). The Sheet follows the text as an image.
+
+When several queries or Sources are searched and one fails, the others still answer, and `failed` lists it: `{ "source": "pinterest", "query": "…", "error": "…" }`. The call is an error only when all of them fail. Several Sources take turns in the result, like several queries.
 
 A search whose filters remove every Ref returns `"refs": []` and the reasons in `dropped`. That is not an error. See [Troubleshooting](./troubleshooting.md#no-results-or-everything-filtered).
 

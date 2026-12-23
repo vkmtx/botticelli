@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type Ref } from '../../core/types.js';
+import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type Ref, refId } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -19,6 +19,7 @@ import {
 import type { Source } from '../../sources/types.js';
 import {
   cachedSearch,
+  ownerOf,
   prepare,
   requireCapability,
   resolveRef,
@@ -51,7 +52,20 @@ const CELL: Record<'thumb' | 'medium' | 'large', { cellWidth: number; cellHeight
 const HANDLE_INPUT = /^(#\d+|[a-z]:[0-9a-f]{4,16})$/;
 
 /** One feed of a list tool: a query on a Source, a collection, the related refs of a pin. */
-type Feed = (opts: PageOptions) => Promise<Page>;
+interface Feed {
+  source: string;
+  query?: string;
+  read: (opts: PageOptions) => Promise<Page>;
+}
+
+interface FeedState {
+  feed: Feed;
+  refs: Ref[];
+  next?: string;
+  open: boolean;
+  /** Set when its first page failed. */
+  failure?: { err: unknown };
+}
 
 interface ListOptions {
   filters?: FilterOptions;
@@ -65,8 +79,15 @@ interface ListOptions {
   order: 'source' | 'rank' | 'turns';
 }
 
+/** A feed that gave nothing while another one answered. */
+interface Failure {
+  source: string;
+  query?: string;
+  error: string;
+}
+
 interface Listing {
-  body: { refs: object[]; dropped: { reason: string; count: number }[] };
+  body: { refs: object[]; dropped: { reason: string; count: number }[]; failed?: Failure[] };
   sheet?: Uint8Array;
   /** The cursor of the next page; only with a single feed. */
   next?: string;
@@ -75,25 +96,24 @@ interface Listing {
 /** Extra requests per feed to replace Reposts and refs whose thumbnail failed. */
 const MAX_REFILLS = 2;
 
-const refId = (ref: Ref) => `${ref.source}\0${ref.key}`;
-
 /**
  * What the list tools share. Asks each feed for `limit` refs that pass the filters (the Source reads on
  * past the others), then filters → thumbnails → Reposts. Reposts and failed thumbnails are replaced by
  * asking for only as many as are missing: a refill never brings more than fits, so `next` never skips a
- * ref. A feed that came back short has ended or used up its pages, so it is not asked again. Then
+ * ref. One feed that fails does not take the others with it: it is reported in `failed`, and the call
+ * fails only when every feed did. A feed that came back short has ended or used up its pages, so it is not asked again. Then
  * order → limit → Handles → Sheet.
  */
 async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): Promise<Listing> {
   const filters: FilterOptions = { ...ctx.config.filters, ...opts.filters };
   const accepts = (ref: Ref) => applyFilters([ref], filters).kept.length > 0;
-  const states = feeds.map((feed) => ({ feed, refs: [] as Ref[], next: opts.cursor, open: true }));
+  const states = feeds.map((feed): FeedState => ({ feed, refs: [], next: opts.cursor, open: true }));
   const pixels = new Map<string, RawImage>();
   const dropped: string[] = [];
   /** Every ref read so far, by id: the prepared ref, or null when it was dropped. */
   const judged = new Map<string, Ref | null>();
   let kept: Ref[] = [];
-  let reposts: { ref: Ref; of: string }[] = [];
+  let reposts: { ref: Ref; of: Ref }[] = [];
 
   for (let round = 0; round <= MAX_REFILLS; round++) {
     const ask = opts.limit - kept.length;
@@ -102,17 +122,19 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
     const pages = await Promise.all(
       reading.map(async (state) => {
         try {
-          const page = await state.feed({ limit: ask, accepts, ...(state.next ? { cursor: state.next } : {}) });
+          const page = await state.feed.read({ limit: ask, accepts, ...(state.next ? { cursor: state.next } : {}) });
           state.next = page.next;
           state.open = page.next !== undefined && page.refs.filter(accepts).length >= ask;
           return page.refs;
         } catch (err) {
-          if (round === 0) throw err;
           state.open = false; // keep what is already here; `next` still points at the page that failed
+          if (round === 0) state.failure = { err };
           return [];
         }
       })
     );
+
+    if (states.every((s) => s.failure)) throw states[0]!.failure!.err;
 
     const fresh = new Map<string, Ref>();
     for (const ref of pages.flat()) if (!judged.has(refId(ref))) fresh.set(refId(ref), ref);
@@ -137,16 +159,25 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
 
   const ordered = opts.order === 'rank' ? rank(kept) : kept;
   const numbered = ctx.handles.number(ordered.slice(0, opts.limit));
-  const handleOf = new Map(numbered.map((n) => [n.ref.key, n.handle]));
-  for (const { of } of reposts) dropped.push(handleOf.has(of) ? `repost of ${handleOf.get(of)}` : 'repost');
+  const handleOf = new Map(numbered.map((n) => [refId(n.ref), n.handle]));
+  for (const { of } of reposts) {
+    const handle = handleOf.get(refId(of));
+    dropped.push(handle ? `repost of ${handle}` : 'repost');
+  }
 
   let sheet: Uint8Array | undefined;
   if (opts.sheet && numbered.length > 0) {
-    sheet = renderSheet(numbered.slice(0, MAX_TILES).map((n) => ({ image: pixels.get(n.ref.key)!, label: n.handle })));
+    sheet = renderSheet(numbered.slice(0, MAX_TILES).map((n) => ({ image: pixels.get(refId(n.ref))!, label: n.handle })));
   }
   const next = states.length === 1 ? states[0]!.next : undefined;
-  return { body: { refs: numbered.map(listed), dropped: countReasons(dropped) }, sheet, next };
+  const failed = states.flatMap(({ feed: { source, query }, failure }) =>
+    failure ? [{ source, ...(query ? { query } : {}), error: messageOf(failure.err) }] : []
+  );
+  const body = { refs: numbered.map(listed), dropped: countReasons(dropped), ...(failed.length > 0 ? { failed } : {}) };
+  return { body, sheet, next };
 }
+
+const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
 const MAX_TITLE = 120;
 
@@ -180,7 +211,7 @@ function countReasons(reasons: string[]): { reason: string; count: number }[] {
   return [...counts].map(([reason, count]) => ({ reason, count }));
 }
 
-/** The Source and the string it should look up: a Handle → its Ref's own Source, else the first capable one. */
+/** The Source and the string it should look up: a Handle → its Ref's own Source, a URL → the Source that owns it, else the first capable one. */
 async function lookupTarget(
   ctx: ServerContext,
   input: string,
@@ -190,7 +221,7 @@ async function lookupTarget(
   if (typeof resolved !== 'string') {
     return { source: sourceFor(ctx, resolved.source), arg: resolved.pageUrl ?? resolved.id ?? resolved.key };
   }
-  return { source: firstWith(ctx, cap), arg: resolved };
+  return { source: ownerOf(ctx, resolved) ?? firstWith(ctx, cap), arg: resolved };
 }
 
 /** First Source with the Capability; none → the first Source, so requireCapability names it. */
@@ -261,10 +292,19 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const media = filters?.media ?? ctx.config.filters.media;
       const queries = typeof query === 'string' ? [query] : query;
       if (queries.length > 1 && cursor) throw new RefusedError('`cursor` works with one query only');
-      const feeds = chosen.flatMap((s) =>
-        queries.map((q): Feed => (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }, { ...ctx.config.filters, ...filters }))
+      if (chosen.length > 1 && cursor) throw new RefusedError('`cursor` works with one Source only: name it in `sources`');
+      // Query by query, so that Sources alternate even when `limit` cuts the list short.
+      const feeds = queries.flatMap((q) =>
+        chosen.map(
+          (s): Feed => ({
+            source: s.id,
+            query: q,
+            read: (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }, { ...ctx.config.filters, ...filters }),
+          })
+        )
       );
-      const order = queries.length > 1 ? 'turns' : 'rank';
+      // Scores do not compare across Sources (only some count saves), so those take turns too.
+      const order = feeds.length > 1 ? 'turns' : 'rank';
       return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order }));
     })
   );
@@ -309,7 +349,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
-      const feed: Feed = (page) => source.related!(arg, page);
+      const feed: Feed = { source: source.id, read: (page) => source.related!(arg, page) };
       return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
@@ -341,7 +381,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       await source.prepare?.();
       requireCapability(source, 'visualSearch');
       const n = limit ?? ctx.config.search.limit;
-      const feed: Feed = (page) => source.visualSearch!(arg, { ...page, ...(crop ? { crop } : {}) });
+      const feed: Feed = { source: source.id, read: (page) => source.visualSearch!(arg, { ...page, ...(crop ? { crop } : {}) }) };
       return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
@@ -353,14 +393,17 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       inputSchema: { url: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
     },
     guard(async ({ url, limit, cursor, sheet }) => {
-      const source = firstWith(ctx, 'collection');
+      const source = ownerOf(ctx, url) ?? firstWith(ctx, 'collection');
       requireCapability(source, 'collection');
       const n = limit ?? ctx.config.search.limit;
       let info: CollectionInfo | undefined;
-      const feed: Feed = async (page) => {
-        const read = await source.collection!(url, page);
-        info ??= read.collection;
-        return read;
+      const feed: Feed = {
+        source: source.id,
+        read: async (page) => {
+          const answer = await source.collection!(url, page);
+          info ??= answer.collection;
+          return answer;
+        },
       };
       const listing = await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' });
       return listResult(listing, { collection: info });

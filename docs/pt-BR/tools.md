@@ -98,7 +98,7 @@ O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos fil
 
 A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
 
-**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca.
+**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
 
 Requisição (esta produziu a Sheet acima):
 
@@ -153,6 +153,8 @@ Resultado, cortado para duas Refs (`…` marca o que foi cortado). O servidor ma
 Cada Ref mostra o que serve para escolher: `title` (o texto alternativo quando não há título, com no máximo 120 caracteres), tamanho, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` quando existe, `lowRes: true` se for de baixa resolução e `video` se for vídeo. O [`get`](#get) com o Handle dá todos os campos: descrição, URL da imagem, link de origem, coleção.
 
 O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` e `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado). A Sheet vem depois do texto, como imagem.
+
+Quando várias buscas ou Sources são consultadas e uma falha, as outras ainda respondem, e `failed` lista a que falhou: `{ "source": "pinterest", "query": "…", "error": "…" }`. A chamada só é um erro quando todas falham. Várias Sources se revezam no resultado, como várias buscas.
 
 Uma busca cujos filtros removem todas as Refs devolve `"refs": []` e os motivos em `dropped`. Isso não é um erro. Veja [Solução de problemas](./troubleshooting.md#nenhum-resultado-ou-tudo-filtrado).
 

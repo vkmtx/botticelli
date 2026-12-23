@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
-import type { Capability, FetchedImage, ImageSize, Page, PageOptions, Ref } from '../core/types.js';
+import { type Capability, type FetchedImage, type ImageSize, type Page, type PageOptions, type Ref, refId } from '../core/types.js';
 import { assertInside } from '../library/paths.js';
 import { decode, dhash, type FilterOptions, palette, type RawImage } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
@@ -35,6 +35,11 @@ export function sourceFor(ctx: ServerContext, id: string): Source {
   const source = ctx.sources.find((s) => s.id === id);
   if (!source) throw new RefusedError(`Unknown source ${JSON.stringify(id)}`);
   return source;
+}
+
+/** The Source whose own hosts this URL is on, if any. */
+export function ownerOf(ctx: ServerContext, input: string): Source | undefined {
+  return ctx.sources.find((s) => s.owns?.(input));
 }
 
 /** Throws CapabilityError when the Source reports the Capability off or has no method for it. */
@@ -94,7 +99,7 @@ export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): 
 export interface Prepared {
   /** Refs whose thumbnail decoded, in input order, with `dhash` and `palette` filled. */
   refs: Ref[];
-  /** Decoded thumbnails keyed by `ref.key`. */
+  /** Decoded thumbnails keyed by `refId`. */
   pixels: Map<string, RawImage>;
   failed: { ref: Ref; reason: string }[];
 }
@@ -122,7 +127,7 @@ export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared
   for (const r of results) {
     if ('raw' in r) {
       out.refs.push(r.ref);
-      out.pixels.set(r.ref.key, r.raw);
+      out.pixels.set(refId(r.ref), r.raw);
     } else {
       out.failed.push(r);
     }
@@ -142,7 +147,7 @@ function isHttpUrl(input: string): boolean {
 
 /**
  * Agent input → Ref. A Handle comes from the session (unknown → RefusedError). Any other string
- * goes to `get` of the first Source with the `get` Capability. When that Source refuses it and the
+ * goes to `get` of the Source that owns the URL, else of the first Source with the `get` Capability. When that Source refuses it and the
  * string is an http(s) URL, it becomes an image Ref of that Source, so its `fetchImage` decides later
  * whether the host is allowed. A refusal the Source marks `final` (a board URL passed to `get`) and a
  * refusal of a non-URL are rethrown with their own reason. The Ref is registered in the session, so
@@ -152,14 +157,14 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
   const resolved = ctx.handles.resolve(input);
   if (typeof resolved !== 'string') return resolved;
 
-  const getter = ctx.sources.find((s) => s.capabilities().get && typeof s.get === 'function');
-  const owner = getter ?? ctx.sources[0];
+  const canGet = (s: Source) => s.capabilities().get && typeof s.get === 'function';
+  const owner = ownerOf(ctx, resolved) ?? ctx.sources.find(canGet) ?? ctx.sources[0];
   if (!owner) throw new RefusedError('No source is configured');
 
   let ref: Ref | undefined;
-  if (getter) {
+  if (canGet(owner)) {
     try {
-      ref = await getter.get!(resolved);
+      ref = await owner.get!(resolved);
     } catch (err) {
       if (!(err instanceof RefusedError) || err.final || !isHttpUrl(resolved)) throw err;
     }

@@ -28,6 +28,7 @@ A interface está em `src/sources/types.ts`. Os tipos compartilhados que ela usa
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
@@ -65,6 +66,8 @@ interface Capabilities {
 | `visualSearch` | `visualSearch(ref, opts)` | Um pin desta Source (a URL de uma página, um link curto ou o id da própria Source), mais um crop opcional | `Page` |
 
 `PageOptions` tem `limit`, `cursor`, `media` (`any`, `image` ou `video`) e `accepts`, um teste que o servidor passa com os filtros dele: só as Refs que passam contam para o `limit`, e você devolve também as outras que leu no caminho, no lugar delas, para o servidor poder dizer por que cada uma saiu. Um adaptador pode ignorar o `accepts`, como o esqueleto abaixo: os resultados dele só ficam menores quando os filtros descartam Refs. `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+
+O `owns(url)` diz ao servidor quais URLs são suas ([Registre a Source](#registre-a-source)).
 
 O `prepare()` é opcional. Implemente quando `capabilities()` depender de algo que você lê sob demanda, como um arquivo de login. O servidor espera por ele antes de usar `capabilities()` na chave do cache de busca, e um erro ali faz a chamada falhar.
 
@@ -208,6 +211,15 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
     // Report only what works right now. The optional methods below are left out on purpose.
     capabilities(): Capabilities {
       return { search: true, related: false, collection: false, get: false, visualSearch: false };
+    },
+
+    // The server sends a URL here when it is on one of our own hosts. The whole host name, never a suffix.
+    owns(input: string): boolean {
+      try {
+        return ['example.test', CDN_HOST].includes(new URL(input).hostname);
+      } catch {
+        return false;
+      }
     },
 
     async search(query: string, pageOpts: PageOptions = {}): Promise<Page> {
@@ -380,9 +392,11 @@ const server = createBotticelliServer({
 Nada mais em `src/server/` nomeia uma Source. Ele só enxerga `Source`s ([ADR 0001](../adr/0001-source-adapters.md)). A ordem do array importa em dois lugares:
 
 - `search` vai para toda Source cuja Capability `search` é `true`, a menos que a chamada liste `sources`.
-- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Com qualquer outra entrada (uma URL ou um id), vão para a **primeira** Source do array que tem a Capability. `collection` sempre vai para a primeira Source que a tem, e `look`, `save` e `palette` resolvem uma URL ou um id pela primeira Source que tem `get`.
+- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Em todas as ferramentas, uma URL vai para a Source cujo `owns(url)` diz que ela está em um dos seus hosts. Qualquer outra coisa (um id solto, uma URL sem dona) vai para a **primeira** Source do array que tem a Capability.
 
-Se a nova Source precisar aceitar entradas que a primeira também aceita, discuta o roteamento na issue antes de programar.
+Então implemente `owns`: verdadeiro para uma URL nos seus próprios hosts (páginas, links curtos, CDN), sem rede, comparando o nome do host inteiro. Ele só é opcional para que uma instalação com uma Source funcione sem ele.
+
+Com mais de uma Source, o `search` ranqueia cada uma sozinha e elas se revezam, porque as notas não se comparam entre Sources (só algumas contam saves). Uma Source que falha aparece em `failed`, e as outras ainda respondem.
 
 ## Documentação para atualizar
 
@@ -409,6 +423,7 @@ Uma funcionalidade pronta diz `built (Mx)`. O trabalho planejado diz `planned`. 
 - [ ] Um teste falhou primeiro. `npm run typecheck`, `npm run lint` e `npm test` passam.
 - [ ] `capabilities()` bate com os métodos que existem.
 - [ ] `fetchImage` recusa todo host que não é da própria Source, antes de uma requisição.
+- [ ] `owns` só é verdadeiro para os seus próprios hosts, comparando o nome inteiro.
 - [ ] Os cursores são opacos e validados.
 - [ ] As suas próprias páginas que não são Refs são recusadas com `{ final: true }`.
 - [ ] Nenhum segredo em uma mensagem, um log, uma fixture ou no diff.

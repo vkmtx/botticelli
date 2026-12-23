@@ -28,6 +28,7 @@ The interface is in `src/sources/types.ts`. The shared types it uses are in `src
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
@@ -65,6 +66,8 @@ interface Capabilities {
 | `visualSearch` | `visualSearch(ref, opts)` | A pin of this Source (a page URL, short link or the Source's own id), plus an optional crop | `Page` |
 
 `PageOptions` has `limit`, `cursor`, `media` (`any`, `image` or `video`) and `accepts`, a test the server passes with its filters: only refs that pass it count towards `limit`, and you return the others you read on the way too, in place, so the server can say why each was dropped. An adapter may ignore `accepts`, as the skeleton below does: its results are then shorter when filters drop refs. `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+
+`owns(url)` tells the server which URLs are yours ([Register the Source](#register-the-source)).
 
 `prepare()` is optional. Implement it when `capabilities()` depends on something you read lazily, such as a login file. The server awaits it before it uses `capabilities()` to key the search cache, and a throw there fails the call.
 
@@ -208,6 +211,15 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
     // Report only what works right now. The optional methods below are left out on purpose.
     capabilities(): Capabilities {
       return { search: true, related: false, collection: false, get: false, visualSearch: false };
+    },
+
+    // The server sends a URL here when it is on one of our own hosts. The whole host name, never a suffix.
+    owns(input: string): boolean {
+      try {
+        return ['example.test', CDN_HOST].includes(new URL(input).hostname);
+      } catch {
+        return false;
+      }
     },
 
     async search(query: string, pageOpts: PageOptions = {}): Promise<Page> {
@@ -380,9 +392,11 @@ const server = createBotticelliServer({
 Nothing else in `src/server/` names a Source. It only sees `Source`s ([ADR 0001](./adr/0001-source-adapters.md)). The order of the array matters in two places:
 
 - `search` goes to every Source whose `search` Capability is `true`, unless the call lists `sources`.
-- `related` and `get` given a Handle go to the Source of that Ref. Given any other input (a URL or an id), they go to the **first** Source in the array that has the Capability. `collection` always goes to the first Source that has it, and `look`, `save` and `palette` resolve a URL or id through the first Source that has `get`.
+- `related` and `get` given a Handle go to the Source of that Ref. A URL goes to the Source whose `owns(url)` says it is on one of its hosts, in every tool. Anything else (a bare id, a URL nobody owns) goes to the **first** Source in the array that has the Capability.
 
-If the new Source must take inputs the first one also accepts, discuss the routing in the issue before you code it.
+So implement `owns`: true for a URL on your own hosts (pages, short links, CDN), with no network, matching the whole host name. It is optional only so that a single-Source setup works without it.
+
+With more than one Source, `search` ranks each one on its own and lets them take turns, because scores do not compare across Sources (only some count saves). A Source that fails is listed in `failed`, and the others still answer.
 
 ## Documentation to update
 
@@ -409,6 +423,7 @@ A built feature says `built (Mx)`. Planned work says `planned`. Describe as work
 - [ ] A test failed first. `npm run typecheck`, `npm run lint` and `npm test` pass.
 - [ ] `capabilities()` matches the methods that exist.
 - [ ] `fetchImage` refuses every host that is not the Source's own, before a request.
+- [ ] `owns` is true for your own hosts only, matching the whole host name.
 - [ ] Cursors are opaque and validated.
 - [ ] Your own non-ref pages are refused with `{ final: true }`.
 - [ ] No secret in a message, a log, a fixture or the diff.

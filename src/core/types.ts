@@ -77,6 +77,9 @@ export interface CollectionPage extends Page {
   collection: CollectionInfo;
 }
 
+/** The identity of a ref across sources: two sources may use the same `key`. */
+export const refId = (ref: Pick<Ref, 'source' | 'key'>): string => `${ref.source}\0${ref.key}`;
+
 export interface PageOptions {
   /** How many refs to return. Sources may return fewer at the end of a feed. */
   limit?: number;
