@@ -5,7 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { assertInside, boardSlug, listBoard, listBoards, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import { assertInside, boardSlug, listBoards, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -32,13 +32,11 @@ async function saveOne(ctx: ServerContext, board: string, input: string): Promis
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
   // Already in the Board: answer from the Library, so a repeat save needs no download.
-  const slug = boardSlug(board);
-  const existing = (await listBoard(ctx.root, board)).find(
-    (s) => s.ref?.source === ref.source && s.ref.key === ref.key
+  const existing = (await readBoard(ctx.root, board))?.saved.find(
+    ({ sidecar }) => sidecar.ref?.source === ref.source && sidecar.ref.key === ref.key
   );
   if (existing) {
-    const file = path.join(ctx.root, slug, path.basename(existing.file));
-    return { input, stable, path: file, sidecarPath: `${file}.json`, bytes: existing.bytes };
+    return { input, stable, path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
@@ -115,6 +113,7 @@ const readable = (saved: SavedEntry[]): SavedRef[] =>
 async function openBoards(root: string): Promise<{ board: string; refs: number }[]> {
   const boards = await Promise.all(
     (await listBoards(root)).map(async ({ slug }) => {
+      if (!/^[a-z0-9_-]+$/.test(slug)) return undefined; // a hand-made key that is not a slug opens another Board, or none
       const found = await readBoard(root, slug).catch(() => undefined);
       return found && { board: found.name, refs: readable(found.saved).length };
     })

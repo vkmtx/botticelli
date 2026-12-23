@@ -504,6 +504,16 @@ describe('library', () => {
     expect(json<Listed>(await call(client, 'library', { board: 'x' }))).toMatchObject({ total: 1, refs: [{ title: 'b' }] });
   });
 
+  it('a repeat save answers with the file it checked, not with the name in the Sidecar', async () => {
+    const { ctx, client } = await setup();
+    const save = async () => json<SaveResult>(await call(client, 'save', { refs: ['#1'], board: 'x' })).saved[0]!.path;
+    const first = await save();
+    await tamper(ctx.root, 'x', (sc) => {
+      sc.file = 'evil.jpg';
+    });
+    expect(await save()).toBe(first);
+  });
+
   it('gives no Handle to a Ref whose Source is not installed', async () => {
     const { ctx, client } = await setup();
     await call(client, 'save', { refs: ['#1'], board: 'x' });
@@ -523,7 +533,7 @@ describe('library', () => {
     await symlink(outside, path.join(ctx.root, 'linked'));
     const index = path.join(ctx.root, 'index.json');
     const data = JSON.parse(await readFile(index, 'utf8'));
-    for (const key of ['夏', 'Not A Slug', 'linked']) data.boards[key] = { name: key, files: [] };
+    for (const key of ['夏', 'Not A Slug', 'X', 'linked']) data.boards[key] = { name: key, files: [] };
     await writeFile(index, JSON.stringify(data));
     expect(json<{ boards: Board[] }>(await call(client, 'library', {})).boards).toEqual([{ board: 'x', refs: 1 }]);
     expect(text(await call(client, 'library', { board: 'nope' }))).toBe('There is no Board "nope" in the Library. It has: x');
