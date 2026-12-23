@@ -2,17 +2,17 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As treze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login` e `logout`. As dez primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). Os exemplos de `health`, `login` e `logout` mostram só o formato.
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As quatorze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` e `logout`. As onze primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04) e `visual_search` (2026-12-05, com login). Os exemplos de `health`, `login` e `logout` mostram só o formato.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente treze ferramentas, em quatro grupos.
+O botticelli dá ao seu agente quatorze ferramentas, em quatro grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection`, `visual_search` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
 | **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
-| **Keep** (guardar) | `save`, `moodboard` | Salvam Refs em um Board (uma pasta) da sua Library e depois montam a página de Moodboard |
+| **Keep** (guardar) | `save`, `moodboard`, `library` | Salvam Refs em um Board (uma pasta) da sua Library, montam a página de Moodboard e mostram o que já está salvo |
 | **Check** (conferir) | `health`, `login`, `logout` | Confere se cada Capability ainda responde e conserta um endpoint quebrado. Entra no login de uma Source numa janela de navegador, ou sai dele |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
@@ -37,6 +37,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
+| [`library`](#library) | Keep | Lista os Boards, ou as Refs salvas de um | Não | nada |
 | [`health`](#health) | Check | Uma pequena requisição de verdade por Capability; pode acionar o Hunter | Só o arquivo de endpoints aprendidos, quando o Hunter recupera um | nada (o Hunter precisa do Chrome ou do Chromium) |
 | [`login`](#login) | Check | Entra no login de uma Source: abre a página de login dela numa janela de navegador e grava a sessão | **Sim**, grava o arquivo de cookie (0600) | uma Source com login, e um Chrome ou Chromium |
 | [`logout`](#logout) | Check | Sai do login de uma Source: apaga o login que o botticelli guarda para ela no caminho padrão | **Sim**, apaga o arquivo de cookie padrão | uma Source com login |
@@ -712,6 +713,58 @@ A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinad
 | `Board "nothing here" has no saved refs` | Não há Board com esse nome, ou ele está vazio |
 | `<path> is a directory` | Há uma pasta onde o `moodboard.html` deveria ficar |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
+
+### `library`
+
+O que já está salvo. O agente pode conferir antes de buscar algo que o projeto talvez já tenha, inclusive em outra sessão. Não renumera. **Somente leitura**, e não consulta nenhuma Source.
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `board` | string | nenhum | Sem ele, você recebe a lista de Boards. Com ele, as Refs salvas daquele Board |
+| `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | Quantas Refs, das mais novas para as mais antigas |
+| `offset` | inteiro a partir de 0 | `0` | Quantas pular. Passe o `next` do resultado anterior |
+
+Sem `board`:
+
+```json
+{ "boards": [{ "board": "poster typography", "refs": 3 }, { "board": "warm light", "refs": 1 }] }
+```
+
+Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, capturado em 2026-12-23):
+
+```json
+{
+  "board": "poster typography",
+  "total": 3,
+  "refs": [
+    {
+      "stable": "p:f811",
+      "source": "pinterest",
+      "title": "BRUTALISM — Architectural Poster Design | Experimental Typography⭐",
+      "width": 797,
+      "height": 1125,
+      "sourceDomain": "tr.ee",
+      "author": "fionamagnamsc",
+      "palette": ["#adabac", "#262526", "#5e5e5e", "#b31112", "#7b2e2d"],
+      "savedAt": "2026-12-23T21:41:39.062Z",
+      "path": "/home/you/project/refs/poster-typography/03_d3569e9409f2eebb.jpg"
+    },
+    "…"
+  ],
+  "next": 2
+}
+```
+
+Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um Sidecar ausente ou quebrado é pulado.
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | Não há Board com esse nome |
+| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
+
+Os erros sobre uma Library fora do projeto são os mesmos do [`save`](#save).
 
 ## Check (conferir)
 

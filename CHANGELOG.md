@@ -10,6 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
 
+### Added
+
+- `library` tool: lists the Boards of the Library, or the saved Refs of one, newest first, with Handles that work in `look`, `palette` and `get`. An agent in a later session can now see what is already saved. The server now has fourteen tools ([Tools](https://github.com/vkmtx/botticelli/blob/main/docs/tools.md#library)).
+
 ### Changed
 
 - `search`, `related`, `collection` and `visual_search` fill their `limit`: the Source reads on (12 pages at most, as before) until that many Refs pass the filters, and Reposts and broken thumbnails are replaced. `PageOptions` has a new optional `accepts` for this.

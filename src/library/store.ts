@@ -262,19 +262,30 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
   });
 }
 
-/** Sidecars of a board, in index order. A missing board is empty. */
-export async function listBoard(root: string, board: string): Promise<Sidecar[]> {
+/** One saved ref: the image's path, built from the vetted index entry (never from the Sidecar), and its Sidecar. */
+export interface SavedEntry {
+  path: string;
+  sidecar: Sidecar;
+}
+
+/** A board's name and saved refs, in index order; undefined when there is no such board. */
+export async function readBoard(root: string, board: string): Promise<{ name: string; saved: SavedEntry[] } | undefined> {
   const slug = boardSlug(board);
   const boardDir = path.join(root, slug);
   assertInside(root, boardDir);
   const entry = (await readIndex(root)).boards[slug];
-  if (!entry) return [];
-  const sidecars: Sidecar[] = [];
+  if (!entry) return undefined;
+  const saved: SavedEntry[] = [];
   for (const file of entry.files) {
     const sidecar = await readSidecar(root, boardDir, file);
-    if (sidecar) sidecars.push(sidecar);
+    if (sidecar) saved.push({ path: path.join(boardDir, file), sidecar });
   }
-  return sidecars;
+  return { name: entry.name, saved };
+}
+
+/** Sidecars of a board, in index order. A missing board is empty. */
+export async function listBoard(root: string, board: string): Promise<Sidecar[]> {
+  return ((await readBoard(root, board))?.saved ?? []).map((s) => s.sidecar);
 }
 
 /** Every board in the library, as recorded in index.json. */

@@ -2,17 +2,17 @@
 
 # Tools
 
-> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Thirteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login` and `logout`. The first ten are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in). The `health`, `login` and `logout` examples show the shape only.
+> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fourteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` and `logout`. The first eleven are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in). The `health`, `login` and `logout` examples show the shape only.
 
 ## In one minute
 
-botticelli gives your agent thirteen tools, in four groups.
+botticelli gives your agent fourteen tools, in four groups.
 
 | Group | Tools | What they do |
 |---|---|---|
 | **Find** | `search`, `related`, `collection`, `visual_search` | Get a numbered list of Refs, and optionally one contact Sheet |
 | **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
-| **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
+| **Keep** | `save`, `moodboard`, `library` | Save Refs into a Board of your Library, build the Moodboard page, and see what is already saved |
 | **Check** | `health`, `login`, `logout` | Check that every Capability still answers, and repair a broken endpoint. Log in to a Source in a browser window, or log out of it |
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
@@ -37,6 +37,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
+| [`library`](#library) | Keep | List the Boards, or the saved Refs of one | No | nothing |
 | [`health`](#health) | Check | One small real request per Capability; may start the Hunter | Only the learned endpoints file, when the Hunter recovers one | none (the Hunter needs Chrome or Chromium) |
 | [`login`](#login) | Check | Log in to a Source: open its own login page in a browser window and save the session | **Yes**, writes the cookie file (0600) | a Source with a login, and a Chrome or Chromium |
 | [`logout`](#logout) | Check | Log out of a Source: delete the login botticelli keeps for it at its default path | **Yes**, deletes the default cookie file | a Source with a login |
@@ -712,6 +713,58 @@ The page is plain HTML and CSS, with no script. It shows the Refs, the combined 
 | `Board "nothing here" has no saved refs` | No Board by that name, or it is empty |
 | `<path> is a directory` | A folder sits where `moodboard.html` should go |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
+
+### `library`
+
+What is already saved. An agent can check it before it searches for something the project may already have, also in a later session. It does not renumber. **Read-only**, and it asks no Source anything.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `board` | string | none | Without it you get the list of Boards. With it, the saved Refs of that Board |
+| `limit` | integer 1 to 100 | `search.limit`, else 24 | How many Refs, newest first |
+| `offset` | integer from 0 | `0` | How many to skip. Pass the `next` of the result before |
+
+Without a `board`:
+
+```json
+{ "boards": [{ "board": "poster typography", "refs": 3 }, { "board": "warm light", "refs": 1 }] }
+```
+
+With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, captured on 2026-12-23):
+
+```json
+{
+  "board": "poster typography",
+  "total": 3,
+  "refs": [
+    {
+      "stable": "p:f811",
+      "source": "pinterest",
+      "title": "BRUTALISM — Architectural Poster Design | Experimental Typography⭐",
+      "width": 797,
+      "height": 1125,
+      "sourceDomain": "tr.ee",
+      "author": "fionamagnamsc",
+      "palette": ["#adabac", "#262526", "#5e5e5e", "#b31112", "#7b2e2d"],
+      "savedAt": "2026-12-23T21:41:39.062Z",
+      "path": "/home/you/project/refs/poster-typography/03_d3569e9409f2eebb.jpg"
+    },
+    "…"
+  ],
+  "next": 2
+}
+```
+
+Each Ref shows the same fields as in `search`, plus `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. A Sidecar that is missing or broken is skipped.
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | No Board with that name |
+| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited and broken |
+
+The errors about a Library outside the project are the ones of [`save`](#save).
 
 ## Check
 

@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, stat, symlink } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { ConfigSchema } from '../../src/server/config.js';
 import path from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -319,5 +319,112 @@ describe('happy', () => {
     const { client } = await setup();
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['save', 'moodboard']));
+  });
+});
+
+describe('library', () => {
+  interface Board {
+    board: string;
+    refs: number;
+  }
+  interface Saved {
+    stable: string;
+    title?: string;
+    path: string;
+    savedAt: string;
+    palette?: string[];
+  }
+  interface Listed {
+    board: string;
+    total: number;
+    refs: Saved[];
+    next?: number;
+  }
+
+  /** A second session over the same Library: nothing of the first one's Handles is left. */
+  async function laterSession(root: string) {
+    const source = fakeSource([]);
+    const ctx = await makeCtx({ sources: [source], root });
+    // makeCtx's config has no origin, so the root must sit in the folder that counts as the project.
+    ctx.config.libraryOrigin = { source: 'env', cwd: ctx.tmp };
+    return { source, ctx, client: await connect(ctx) };
+  }
+
+  it('lists the Boards with how many Refs each holds, and an empty Library is not an error', async () => {
+    const { client } = await setup();
+    expect(json<{ boards: Board[] }>(await call(client, 'library', {}))).toEqual({ boards: [] });
+    await call(client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' });
+    await call(client, 'save', { refs: ['#1'], board: 'type' });
+    expect(json<{ boards: Board[] }>(await call(client, 'library', {}))).toEqual({
+      boards: [
+        { board: 'Warm Light', refs: 2 },
+        { board: 'type', refs: 1 },
+      ],
+    });
+  });
+
+  it('a later session finds the saved Refs, newest first, and their Handles work', async () => {
+    const first = await setup();
+    await call(first.client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' });
+
+    const { client, source } = await laterSession(first.ctx.root);
+    const out = json<Listed>(await call(client, 'library', { board: 'warm light' }));
+    expect(out).toMatchObject({ board: 'Warm Light', total: 2 });
+    expect(out.refs.map((r) => r.title)).toEqual(['b', 'a']);
+    expect(await exists(out.refs[0]!.path)).toBe(true);
+    expect(out.refs[0]!.savedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect(out.refs[0]!.palette!.length).toBeGreaterThan(0);
+
+    const refs = out.refs.map((r) => r.stable);
+    expect((await call(client, 'look', { refs })).isError).toBeFalsy();
+    expect(source.calls.fetchImage).toHaveLength(2);
+  });
+
+  it('pages with limit and offset', async () => {
+    const { client } = await setup();
+    await call(client, 'save', { refs: ['#1', '#2'], board: 'x' });
+    const one = json<Listed>(await call(client, 'library', { board: 'x', limit: 1 }));
+    expect([one.refs.map((r) => r.title), one.next]).toEqual([['b'], 1]);
+    const two = json<Listed>(await call(client, 'library', { board: 'x', limit: 1, offset: one.next }));
+    expect([two.refs.map((r) => r.title), two.next]).toEqual([['a'], undefined]);
+  });
+
+  it('does not renumber the last result, and writes nothing', async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#2'], board: 'x' });
+    const before = await readdir(ctx.root, { recursive: true });
+    await call(client, 'library', { board: 'x' });
+    expect(json<{ key: string }>(await call(client, 'get', { ref: '#1' })).key).toBe('a');
+    expect(await readdir(ctx.root, { recursive: true })).toEqual(before);
+  });
+
+  it('an unknown Board is refused with the ones there are', async () => {
+    const { client } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'Warm Light' });
+    const r = await call(client, 'library', { board: 'nope' });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toBe('There is no Board "nope" in the Library. It has: Warm Light');
+  });
+
+  it('skips a Sidecar a cloned project tampered with, and never leaves the Library', async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#1', '#2'], board: 'x' });
+    const dir = path.join(ctx.root, 'x');
+    const [sidecar] = (await readdir(dir)).filter((f) => f.endsWith('.json')).sort();
+    await writeFile(path.join(dir, sidecar!), JSON.stringify({ ref: { source: 1, key: {}, title: ['x'] }, file: '../../../etc/passwd' }));
+    const out = json<Listed>(await call(client, 'library', { board: 'x' }));
+    expect(out.refs.map((r) => r.title)).toEqual(['b']);
+    expect(out.refs.every((r) => path.dirname(r.path) === dir)).toBe(true);
+    expect((await call(client, 'library', { board: '../..' })).isError).toBe(true);
+  });
+
+  it('refuses a Library root a cloned project moved outside, like save does', async () => {
+    const { ctx, client } = await setup();
+    ctx.config.library = '/etc';
+    ctx.config.libraryOrigin = { source: 'file', cwd: ctx.tmp };
+    ctx.root = '/etc';
+    const r = await call(client, 'library', {});
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain('outside the project folder');
   });
 });

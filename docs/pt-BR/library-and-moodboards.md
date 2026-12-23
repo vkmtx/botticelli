@@ -98,7 +98,7 @@ Um Sidecar de verdade, escrito pelo `save` em 2026-12-02 para um pin salvo pela 
 
 A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que foram salvos. São dados simples: você pode editar. O código não confia neles. O nome de um arquivo listado precisa ser só o nome (sem caminho), e o sidecar dele precisa resolver dentro da Library, senão é pulado.
 
-Funções de leitura: `listBoards(root)` devolve todos os Boards do índice. `listBoard(root, board)` devolve os Sidecars de um Board na ordem do índice, e uma lista vazia para um Board desconhecido.
+Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funções de leitura: `listBoards(root)` devolve todos os Boards do índice. `readBoard(root, board)` devolve o nome de um Board e as Refs salvas com os caminhos, ou `undefined` quando ele não existe. `listBoard(root, board)` devolve os Sidecars de um Board na ordem do índice, e uma lista vazia para um Board desconhecido.
 
 Um `index.json` que não é JSON válido, ou que tem um formato inesperado, interrompe o save com um erro que manda você corrigir ou apagar o arquivo. Ele nunca é substituído em silêncio.
 

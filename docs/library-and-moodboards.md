@@ -98,7 +98,7 @@ A real Sidecar, written by `save` on 2026-12-02 for a pin that was saved by its 
 
 The key is the slug. `name` is the name you typed. `files` is the order of saving. It is plain data: you may edit it. The code does not trust it. A listed file name must be a bare name (no path), and its sidecar must resolve inside the Library, or it is skipped.
 
-Reading functions: `listBoards(root)` returns every Board in the index. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
+An agent reads the Library with the [`library`](./tools.md#library) tool. Reading functions: `listBoards(root)` returns every Board in the index. `readBoard(root, board)` returns a Board's name and saved Refs with their paths, or `undefined` when there is none. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
 
 An `index.json` that is not valid JSON, or has an unexpected shape, stops the save with an error that tells you to fix or delete it. It is never silently replaced.
 
