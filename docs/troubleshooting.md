@@ -41,23 +41,23 @@ npm install -g ./botticelli-0.5.0.tgz
 
 ### No results or everything filtered
 
-A search that gets no Refs back is not an error. Read `dropped` in the result: each entry has a `reason`.
+A search that gets no Refs back is not an error. Read `dropped` in the result: each entry has a `reason` and a `count`.
 
 | Reason | Fix |
 |---|---|
 | `blocked domain: <domain>` | The site is on the shop and stock list. Set `filters.blockDomains` to your own list |
-| `min-width: <w> < <min>` | Lower `minWidth`, or drop it |
+| `min-width: under <min>` | Lower `minWidth`, or drop it |
 | `orientation: <actual> is not <wanted>` | Use `any`, or another orientation |
 | `media: <kind>, wanted <media>` | Set `media` to `any` |
 | `low-res` | Set `excludeLowRes` to `false` |
 | `thumbnail: <error>` | The image could not be fetched or decoded. See the Images table |
-| `repost of <key>` | The same image already appears in the result |
+| `repost of #<n>` | The same image already appears in the result |
 
-Filters run after Pinterest answers, so a tight filter with a small `limit` leaves few Refs. Raise `limit`, pass `next` as `cursor`, or loosen the filters. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
+The Source reads up to 12 pages to fill `limit`, but a very tight filter can still leave few Refs. Pass `next` as `cursor`, or loosen the filters. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
 
-### A ref from search does not work in get or related
+### A ref from search does not work in related
 
-Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save` and `palette`. In `get` and `related` they fail with `"<key>" is not a pin. …`. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
+Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). In `related` they fail with `"<key>" is not a pin. …`. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
 
 ### Network errors
 

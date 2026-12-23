@@ -139,7 +139,7 @@ The cache is for pages and thumbnails you will likely fetch again. It is not the
 | Bad entries | An expired, truncated or malformed entry is deleted and treated as a miss |
 | Write errors | Logged to stderr as `[botticelli] cache: …`. They never fail the call |
 
-The TTLs are not in the cache code. The server chooses them: 24 hours for search pages (namespace `search`) and 7 days for thumbnails (namespaces `thumb-thumb`, `thumb-medium` and `thumb-large`, one per size). A search page is keyed by the Source, the query, the limit, the cursor and the media filter. The Pinterest source does not use the cache by itself. Only the server does.
+The TTLs are not in the cache code. The server chooses them: 24 hours for search pages (namespace `search`) and 7 days for thumbnails (namespaces `thumb-thumb`, `thumb-medium` and `thumb-large`, one per size). A search page is keyed by the Source, the query, the limit, the cursor and the filters. The Pinterest source does not use the cache by itself. Only the server does.
 
 ## Moodboards
 

@@ -48,7 +48,7 @@ As ferramentas MCP sempre passam um `limit` ao adapter, então os 20 e 25 do ada
 
 O que foi medido em 2026-12-02, a partir do plano e dos ADRs:
 
-- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `get` e `related` em um Handle desses resultados são recusados com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
+- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `related` em um Handle desses resultados é recusado com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
 - `RelatedPinFeedResource` funciona sem login. `RelatedModulesResource` precisa de login.
 - `VisualSearchFlashlightUnifiedResource` responde 401 sem login. Com login funciona (testado em 2026-12-05).
 - A API v3 do Are.na responde 401 sem token.

@@ -9,7 +9,7 @@ import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
 import type { Capability, FetchedImage, ImageSize, Page, PageOptions, Ref } from '../core/types.js';
 import { assertInside } from '../library/paths.js';
-import { decode, dhash, palette, type RawImage } from '../pipeline/index.js';
+import { decode, dhash, type FilterOptions, palette, type RawImage } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
 import type { FrameExtractor } from '../video/types.js';
 import type { LoadedConfig } from './config.js';
@@ -45,18 +45,22 @@ export function requireCapability(source: Source, cap: Capability): void {
   }
 }
 
-/** `source.search` behind the disk cache (ns `search`, 24 h). */
+/**
+ * `source.search` behind the disk cache (ns `search`, 24 h). `filters` are what `opts.accepts` applies:
+ * they decide how far the Source reads, so they are part of the key.
+ */
 export async function cachedSearch(
   ctx: ServerContext,
   source: Source,
   query: string,
-  opts: PageOptions
+  opts: PageOptions,
+  filters: FilterOptions = {}
 ): Promise<Page> {
   // The Capabilities are in the key: what a Source finds can change with a login, and results
   // cached logged out must not be served after it. `prepare` settles them first (a refused login
   // throws here, cache or not), and the page is stored under the Capabilities it was found with.
   await source.prepare?.();
-  const keyOf = () => JSON.stringify([source.id, source.capabilities(), query, opts.limit, opts.cursor ?? null, opts.media ?? 'any']);
+  const keyOf = () => JSON.stringify([source.id, source.capabilities(), query, opts.limit, opts.cursor ?? null, opts.media ?? 'any', filters]);
   const hit = await ctx.cache.getJson<Page>('search', keyOf());
   if (hit && Array.isArray(hit.refs)) return hit;
   requireCapability(source, 'search');
@@ -200,9 +204,9 @@ export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
   }
 }
 
-/** Pretty JSON as text content, then the optional image (a Sheet) as base64 image content. */
+/** JSON as text content, on one line (an agent pays for the indentation), then the optional image (a Sheet) as base64 image content. */
 export function toolResult(json: unknown, image?: Uint8Array): CallToolResult {
-  const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(json, null, 2) }];
+  const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(json) }];
   if (image) {
     content.push({
       type: 'image',

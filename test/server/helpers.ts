@@ -38,6 +38,7 @@ export function makeRef(key: string, over: Partial<Ref> = {}): Ref {
     id: key,
     pageUrl: `https://www.pinterest.com/pin/${key}/`,
     imageUrl: `${CDN}${key}.jpg`,
+    title: key,
     width: 736,
     height: 1104,
     ...over,
@@ -115,9 +116,18 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
   };
   const page = (o?: PageOptions, pool: Ref[] = refs) => {
     const start = o?.cursor ? Number(o.cursor) : 0;
-    const end = start + (o?.limit ?? pool.length);
+    let end = start;
+    for (let taken = 0; end < pool.length && taken < (o?.limit ?? pool.length); end++) {
+      if (!o?.accepts || o.accepts(pool[end]!)) taken++;
+    }
     const out = pool.slice(start, end);
     return end < pool.length ? { refs: out, next: String(end) } : { refs: out };
+  };
+  /** The options without the `accepts` function, so tests compare plain data. */
+  const plain = <T extends PageOptions>(o?: T): T | undefined => {
+    if (!o) return o;
+    const { accepts: _accepts, ...rest } = o;
+    return rest as T;
   };
   const find = (input: string) => refs.find((r) => r.key === input || r.id === input || r.pageUrl === input);
 
@@ -126,7 +136,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     calls,
     capabilities: () => ({ ...caps }),
     async search(query, o) {
-      calls.search.push({ query, opts: o });
+      calls.search.push({ query, opts: plain(o) });
       return page(o, opts.byQuery?.[query] ?? refs);
     },
     async related(ref, o) {
@@ -134,7 +144,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
       return page(o);
     },
     async visualSearch(ref, o) {
-      calls.visualSearch.push({ ref, opts: o });
+      calls.visualSearch.push({ ref, opts: plain(o) });
       return page(o);
     },
     async collection(url, o) {

@@ -41,23 +41,23 @@ npm install -g ./botticelli-0.5.0.tgz
 
 ### Nenhum resultado ou tudo filtrado
 
-Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado: cada entrada tem um `reason`.
+Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado: cada entrada tem um `reason` e um `count`.
 
 | `reason` | Como resolver |
 |---|---|
 | `blocked domain: <domain>` | O site está na lista de lojas e bancos de imagens. Defina `filters.blockDomains` com a sua própria lista |
-| `min-width: <w> < <min>` | Diminua `minWidth`, ou remova |
+| `min-width: under <min>` | Diminua `minWidth`, ou remova |
 | `orientation: <actual> is not <wanted>` | Use `any`, ou outra orientação |
 | `media: <kind>, wanted <media>` | Defina `media` como `any` |
 | `low-res` | Defina `excludeLowRes` como `false` |
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
-| `repost of <key>` | A mesma imagem já aparece no resultado |
+| `repost of #<n>` | A mesma imagem já aparece no resultado |
 
-Os filtros rodam depois que o Pinterest responde, então um filtro apertado com um `limit` pequeno deixa poucas Refs. Aumente o `limit`, passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
-### Uma Ref de search não funciona em get ou related
+### Uma Ref de search não funciona em related
 
-Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save` e `palette`. Em `get` e `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). Em `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
