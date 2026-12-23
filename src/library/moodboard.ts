@@ -4,7 +4,7 @@ import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import { mergePalettes } from '../pipeline/index.js';
 import { assertInside, boardSlug } from './paths.js';
-import { listBoard, type Sidecar } from './store.js';
+import { readBoard, type Sidecar } from './store.js';
 
 export interface MoodboardInput {
   name: string;
@@ -265,7 +265,9 @@ export async function writeMoodboard(
   root: string,
   board: string
 ): Promise<{ path: string; refs: number; palette: string[] }> {
-  const sidecars = await listBoard(root, board);
+  // The file name comes from the checked entry: a Sidecar can say anything.
+  const saved = (await readBoard(root, board))?.saved ?? [];
+  const sidecars = saved.map((s) => ({ ...s.sidecar, file: path.basename(s.path) }));
   if (sidecars.length === 0) throw new RefusedError(`Board "${board}" has no saved refs`);
 
   const palette = mergePalettes(

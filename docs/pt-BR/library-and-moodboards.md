@@ -34,7 +34,7 @@ Regras de nome:
 - A extensão vem do tipo MIME: `jpg`, `png`, `gif`, `webp` ou `mp4`. Qualquer outro tipo é recusado.
 - O Sidecar é o nome do arquivo mais `.json`.
 
-Salvar uma Ref que já está no Board (mesmos `source` e `key`) não escreve nada e devolve o arquivo que já existe.
+Salvar uma Ref que já está no Board (mesmos `source` e `key`) não escreve nada e devolve o arquivo que já existe. Se você apagou aquela imagem, ela é baixada e salva de novo.
 
 ## Campos do Sidecar
 
@@ -151,7 +151,7 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 
 ![Uma página de Moodboard do Board poster typography: a paleta combinada, as Refs numeradas com seus créditos](../assets/examples/moodboard.jpg)
 
-- As Refs e os créditos vêm dos Sidecars do Board. Um Board sem Refs salvas é um erro (`Board "<name>" has no saved refs`).
+- As Refs e os créditos vêm dos Sidecars do Board. Uma Ref cuja imagem não existe mais fica de fora. Um Board sem Refs salvas é um erro (`Board "<name>" has no saved refs`).
 - A paleta consolidada (com o título *Palettæ*) vem de `mergePalettes`. Ela usa a paleta de cada Sidecar.
 - O visual segue a identidade de [Visual identity](../brand.md): papel Charta, tinta Sepia, um filete vermelho sob o título.
 - As Refs ficam em colunas: 4 em tela larga, 2 abaixo de 700 px e 1 abaixo de 400 px. Cada uma tem um número (`Tab. 01`), o título, o autor, um link para o site de origem e as suas próprias amostras de cor.

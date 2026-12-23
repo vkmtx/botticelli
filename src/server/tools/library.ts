@@ -5,7 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { assertInside, boardSlug, listBoards, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import { assertInside, boardSlug, listBoards, MAX_BOARD_NAME, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -18,7 +18,6 @@ import {
 import { summary } from '../summary.js';
 
 const MAX_REFS = 36;
-const MAX_BOARD = 120;
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
@@ -86,14 +85,16 @@ const SidecarShape = z.object({
     author: optionalText,
     saves: optionalNumber,
     createdAt: optionalText,
+    palette,
+    dhash: optionalText,
   }),
 });
 
 function savedRef(sidecar: Sidecar): { ref: Ref; savedAt?: string } | undefined {
   const parsed = SidecarShape.safeParse(sidecar);
   if (!parsed.success) return undefined;
-  const { ref, savedAt, ...extra } = parsed.data;
-  return { ref: { ...ref, ...extra }, savedAt };
+  const { ref, savedAt, palette: colours = ref.palette, dhash = ref.dhash } = parsed.data;
+  return { ref: { ...ref, palette: colours, dhash }, savedAt };
 }
 
 interface SavedRef {
@@ -113,7 +114,6 @@ const readable = (saved: SavedEntry[]): SavedRef[] =>
 async function openBoards(root: string): Promise<{ board: string; refs: number }[]> {
   const boards = await Promise.all(
     (await listBoards(root)).map(async ({ slug }) => {
-      if (!/^[a-z0-9_-]+$/.test(slug)) return undefined; // a hand-made key that is not a slug opens another Board, or none
       const found = await readBoard(root, slug).catch(() => undefined);
       return found && { board: found.name, refs: readable(found.saved).length };
     })
@@ -132,7 +132,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         'not stop the rest. Returns {board, saved, failed}.',
       inputSchema: {
         refs: z.array(z.string().trim().min(1)).min(1).max(MAX_REFS),
-        board: z.string().trim().min(1).max(MAX_BOARD),
+        board: z.string().trim().min(1).max(MAX_BOARD_NAME),
       },
     },
     async ({ refs, board }) => {
@@ -162,7 +162,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       description:
         "Write <library>/<board>/moodboard.html from the Board's saved Refs: masonry of the images, " +
         'consolidated palette and credits. Returns {path, refs, palette}.',
-      inputSchema: { board: z.string().trim().min(1).max(MAX_BOARD) },
+      inputSchema: { board: z.string().trim().min(1).max(MAX_BOARD_NAME) },
     },
     async ({ board }) => {
       try {
@@ -182,7 +182,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         'its saved refs, newest first, each with a stable Handle that works in look, palette and get, and the path of the ' +
         'image. Check it before searching for something the project may already have. Does not renumber. Reads only.',
       inputSchema: {
-        board: z.string().trim().min(1).max(MAX_BOARD).optional(),
+        board: z.string().trim().min(1).max(MAX_BOARD_NAME).optional(),
         limit: z.number().int().min(1).max(100).optional(),
         offset: z.number().int().min(0).optional(),
       },

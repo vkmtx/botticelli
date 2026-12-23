@@ -487,7 +487,7 @@ describe('library', () => {
     const { ctx, client } = await setup();
     await call(client, 'save', { refs: ['#1'], board: 'warm light' });
     const index = path.join(ctx.root, 'index.json');
-    for (const name of ['Golden hour', '夏']) {
+    for (const name of ['Golden hour', '夏', `warm light${' '.repeat(120)}`]) {
       const data = JSON.parse(await readFile(index, 'utf8'));
       data.boards['warm-light'].name = name;
       await writeFile(index, JSON.stringify(data));
@@ -533,7 +533,7 @@ describe('library', () => {
     await symlink(outside, path.join(ctx.root, 'linked'));
     const index = path.join(ctx.root, 'index.json');
     const data = JSON.parse(await readFile(index, 'utf8'));
-    for (const key of ['夏', 'Not A Slug', 'X', 'linked']) data.boards[key] = { name: key, files: [] };
+    for (const key of ['夏', 'Not A Slug', 'X', '-x', 'y'.repeat(61), 'linked']) data.boards[key] = { name: key, files: [] };
     await writeFile(index, JSON.stringify(data));
     expect(json<{ boards: Board[] }>(await call(client, 'library', {})).boards).toEqual([{ board: 'x', refs: 1 }]);
     expect(text(await call(client, 'library', { board: 'nope' }))).toBe('There is no Board "nope" in the Library. It has: x');
@@ -570,5 +570,39 @@ describe('library', () => {
     };
     expect((await call(client, tool, args(handle))).isError).toBeFalsy();
     expect(ctx.handles.lookup(handle)!.imageUrl).toBe('https://i.example/a.jpg');
+  });
+
+  it.each([['\ud800'], [{ toString: 1 }], [undefined], ['nope.jpg'], ['../../secret.jpg']])(
+    'moodboard uses the file it checked, whatever name a Sidecar gives: %j',
+    async (file) => {
+      const { ctx, client } = await setup();
+      const { saved } = json<SaveResult>(await call(client, 'save', { refs: ['#1', '#2'], board: 'x' }));
+      await tamper(ctx.root, 'x', (sc) => {
+        (sc as { file: unknown }).file = file;
+      });
+      const page = json<{ path: string }>(await call(client, 'moodboard', { board: 'x' }));
+      const html = await readFile(page.path, 'utf8');
+      for (const { path: image } of saved) expect(html).toContain(`src="${path.basename(image)}"`);
+    }
+  );
+
+  it('a search does not trade a looked-up Ref for its shorter listing', async () => {
+    const { client, source } = await setup([]);
+    source.get = async () => makeRef('a', { description: 'long '.repeat(100) });
+    source.search = async () => ({ refs: [makeRef('a', { description: 'short' })] });
+    const ref = json<Listed>(await call(client, 'look', { refs: ['https://www.pinterest.com/pin/a/'] })).refs[0]!.stable;
+    await call(client, 'search', { query: 'q' });
+    const { sidecarPath } = json<SaveResult>(await call(client, 'save', { refs: [ref], board: 'x' })).saved[0]!;
+    expect((JSON.parse(await readFile(sidecarPath, 'utf8')) as Sidecar).ref.description).toHaveLength(500);
+  });
+
+  it('shows the palette a Sidecar only has inside its Ref', async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'x' });
+    await tamper(ctx.root, 'x', (sc) => {
+      delete sc.palette;
+      sc.ref.palette = ['#112233'];
+    });
+    expect(json<Listed>(await call(client, 'library', { board: 'x' })).refs[0]!.palette).toEqual(['#112233']);
   });
 });

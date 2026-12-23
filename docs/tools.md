@@ -645,7 +645,7 @@ Result, trimmed (paths shortened):
 
 Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
 
-Saving a Ref that is already in the Board writes nothing and answers from the Library. Here is `#1` saved again:
+Saving a Ref that is already in the Board writes nothing and answers from the Library (an image you deleted is downloaded again). Here is `#1` saved again:
 
 ```json
 {

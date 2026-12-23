@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 ### Fixed
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
+- `save` downloads a Ref again when its saved image was deleted, instead of answering with a file that is gone, and `moodboard` leaves such a Ref out.
+- One broken Sidecar no longer stops the whole `moodboard` page.
 
 ### Added
 

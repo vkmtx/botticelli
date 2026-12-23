@@ -645,7 +645,7 @@ Resultado, cortado (caminhos encurtados):
 
 Cada Ref salva ganha uma imagem `NN_<key>.<ext>` e um Sidecar `NN_<key>.<ext>.json` com origem, paleta e dhash. Uma ref que falha não interrompe as outras: ela vai para `failed` com o motivo. Quando todas as refs falham, a chamada volta com `isError` marcado. Um Handle estável de antes na sessão salva a Ref que ele nomeou, mesmo depois que uma busca mais nova renumerou o `#1`.
 
-Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library. Aqui está o `#1` salvo de novo:
+Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library (uma imagem que você apagou é baixada de novo). Aqui está o `#1` salvo de novo:
 
 ```json
 {

@@ -48,6 +48,8 @@ interface LibraryIndex {
 
 const DEFAULT_MAX_BYTES = 30 * 1024 * 1024;
 const MAX_KEY = 60;
+/** Longest Board name a tool takes. */
+export const MAX_BOARD_NAME = 120;
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -308,14 +310,21 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
 /** The board's name, or its slug when a hand-edited name would no longer lead back to this board. */
 function usableName(slug: string, name: string): string {
   try {
-    return boardSlug(name) === slug ? name : slug;
+    return name.length <= MAX_BOARD_NAME && boardSlug(name) === slug ? name : slug;
   } catch {
     return slug;
   }
 }
 
-/** Every board in the library, as recorded in index.json. */
+/** Every board in the library, as recorded in index.json. A hand-made key that is not a slug opens another board, or none: left out. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
   const { boards } = await readIndex(root);
-  return Object.entries(boards).map(([slug, { name, files }]) => ({ slug, name: usableName(slug, name), files: [...files] }));
+  const isSlug = (key: string) => {
+    try {
+      return boardSlug(key) === key;
+    } catch {
+      return false;
+    }
+  };
+  return Object.entries(boards).filter(([key]) => isSlug(key)).map(([slug, { name, files }]) => ({ slug, name: usableName(slug, name), files: [...files] }));
 }
