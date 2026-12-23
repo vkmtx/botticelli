@@ -932,6 +932,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const source: PinterestSource = {
     id: SOURCE,
 
+    owns(input) {
+      const host = asUrl(input.trim())?.hostname.toLowerCase();
+      return host !== undefined && (host === 'pin.it' || isPinterestHost(host) || host.endsWith('.pinimg.com'));
+    },
+
     prepare: ready,
 
     notice(): string | undefined {

@@ -380,9 +380,11 @@ const server = createBotticelliServer({
 Nada mais em `src/server/` nomeia uma Source. Ele só enxerga `Source`s ([ADR 0001](../adr/0001-source-adapters.md)). A ordem do array importa em dois lugares:
 
 - `search` vai para toda Source cuja Capability `search` é `true`, a menos que a chamada liste `sources`.
-- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Com qualquer outra entrada (uma URL ou um id), vão para a **primeira** Source do array que tem a Capability. `collection` sempre vai para a primeira Source que a tem, e `look`, `save` e `palette` resolvem uma URL ou um id pela primeira Source que tem `get`.
+- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Em todas as ferramentas, uma URL vai para a Source cujo `owns(url)` diz que ela está em um dos seus hosts. Qualquer outra coisa (um id solto, uma URL sem dona) vai para a **primeira** Source do array que tem a Capability.
 
-Se a nova Source precisar aceitar entradas que a primeira também aceita, discuta o roteamento na issue antes de programar.
+Então implemente `owns`: verdadeiro para uma URL nos seus próprios hosts (páginas, links curtos, CDN), sem rede, comparando o nome do host inteiro. Ele só é opcional para que uma instalação com uma Source funcione sem ele.
+
+Com mais de uma Source, o `search` ranqueia cada uma sozinha e elas se revezam, porque as notas não se comparam entre Sources (só algumas contam saves). Uma Source que falha aparece em `failed`, e as outras ainda respondem.
 
 ## Documentação para atualizar
 

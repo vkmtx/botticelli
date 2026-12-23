@@ -380,9 +380,11 @@ const server = createBotticelliServer({
 Nothing else in `src/server/` names a Source. It only sees `Source`s ([ADR 0001](./adr/0001-source-adapters.md)). The order of the array matters in two places:
 
 - `search` goes to every Source whose `search` Capability is `true`, unless the call lists `sources`.
-- `related` and `get` given a Handle go to the Source of that Ref. Given any other input (a URL or an id), they go to the **first** Source in the array that has the Capability. `collection` always goes to the first Source that has it, and `look`, `save` and `palette` resolve a URL or id through the first Source that has `get`.
+- `related` and `get` given a Handle go to the Source of that Ref. A URL goes to the Source whose `owns(url)` says it is on one of its hosts, in every tool. Anything else (a bare id, a URL nobody owns) goes to the **first** Source in the array that has the Capability.
 
-If the new Source must take inputs the first one also accepts, discuss the routing in the issue before you code it.
+So implement `owns`: true for a URL on your own hosts (pages, short links, CDN), with no network, matching the whole host name. It is optional only so that a single-Source setup works without it.
+
+With more than one Source, `search` ranks each one on its own and lets them take turns, because scores do not compare across Sources (only some count saves). A Source that fails is listed in `failed`, and the others still answer.
 
 ## Documentation to update
 

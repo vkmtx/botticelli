@@ -77,6 +77,8 @@ export interface FakeSourceOptions {
   logout?: () => Promise<string>;
   /** Adds a `login` method. */
   login?: () => Promise<string>;
+  /** Adds an `owns` method: true for a URL on this host. */
+  host?: string;
   /** Adds a `prepare` method. */
   prepare?: () => Promise<void>;
 }
@@ -177,6 +179,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
   if (opts.notice) source.notice = opts.notice;
   if (opts.logout) source.logout = opts.logout;
   if (opts.login) source.login = opts.login;
+  if (opts.host) source.owns = (input) => new RegExp(`^https?://${opts.host}/`).test(input);
   if (opts.prepare) source.prepare = opts.prepare;
   for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
   return source;

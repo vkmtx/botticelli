@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CapabilityError, RefusedError } from '../../src/core/errors.js';
+import { refId } from '../../src/core/types.js';
 import {
   cachedSearch,
   prepare,
@@ -173,7 +174,7 @@ describe('prepare', () => {
     for (const r of out.refs) {
       expect(r.dhash).toMatch(/^[0-9a-f]{16}$/);
       expect(r.palette!.length).toBeGreaterThan(0);
-      expect(out.pixels.get(r.key)?.width).toBeGreaterThan(0);
+      expect(out.pixels.get(refId(r))?.width).toBeGreaterThan(0);
     }
     expect(out.failed).toHaveLength(1);
     expect(out.failed[0]!.ref.key).toBe('x');

@@ -29,6 +29,13 @@ export interface Source {
   capabilities(): Capabilities;
 
   /**
+   * Whether this URL is on one of this Source's own hosts (its pages, its short links, its CDN), so the
+   * server sends it here. No network. False for a bare id. Absent: URLs of this Source are only
+   * understood when it is the first Source with the Capability.
+   */
+  owns?(input: string): boolean;
+
+  /**
    * Settle whatever `capabilities()` depends on (for example read a login file) before the server
    * trusts them, for instance to key a cache. Throws when the Source cannot work as configured.
    */

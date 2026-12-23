@@ -154,6 +154,8 @@ Each Ref shows what you choose by: `title` (the alt text when there is no title,
 
 `dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of #<n>` (just `repost` when the Ref it copies is not in the result). The Sheet follows the text as an image.
 
+When several queries or Sources are searched and one fails, the others still answer, and `failed` lists it: `{ "source": "pinterest", "query": "…", "error": "…" }`. The call is an error only when all of them fail. Several Sources take turns in the result, like several queries.
+
 A search whose filters remove every Ref returns `"refs": []` and the reasons in `dropped`. That is not an error. See [Troubleshooting](./troubleshooting.md#no-results-or-everything-filtered).
 
 **Errors**

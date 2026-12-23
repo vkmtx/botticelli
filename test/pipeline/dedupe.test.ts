@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Ref } from '../../src/core/types.js';
+import { type Ref, refId } from '../../src/core/types.js';
 import { dedupe, dhash, hamming } from '../../src/pipeline/dedupe.js';
 import { decode, encodeJpeg, type RawImage, resize } from '../../src/pipeline/image.js';
 import { badge, BLUE, checker, crop, GREEN, halves, hGradient, RED, solid, stacked, vGradient, WHITE, BLACK, wordmark, YELLOW } from './helpers.js';
@@ -68,8 +68,8 @@ describe('dedupe', () => {
     const out = dedupe([a, c, b, d]);
     expect(out.kept).toEqual([a, c]);
     expect(out.reposts).toEqual([
-      { ref: b, of: 'a' },
-      { ref: d, of: 'c' },
+      { ref: b, of: a },
+      { ref: d, of: c },
     ]);
   });
 
@@ -89,15 +89,15 @@ describe('dedupe', () => {
     const b = ref('b', '0000000000000000');
     const out = dedupe([noHash1, a, noHash2, b]);
     expect(out.kept).toEqual([noHash1, a, noHash2]);
-    expect(out.reposts).toEqual([{ ref: b, of: 'a' }]);
+    expect(out.reposts).toEqual([{ ref: b, of: a }]);
   });
 });
 
 describe('dedupe with pixels', () => {
   /** Refs hashed from their images, and the pixel map the server passes. */
   const load = (images: Record<string, RawImage>) => {
-    const pixels = new Map(Object.entries(images));
-    return { pixels, refs: [...pixels].map(([key, img]) => ref(key, dhash(img))) };
+    const refs = Object.entries(images).map(([key, img]) => ref(key, dhash(img)));
+    return { refs, pixels: new Map(refs.map((r) => [refId(r), images[r.key]!])) };
   };
   const keys = (refs: Ref[]) => refs.map((r) => r.key);
 
@@ -114,7 +114,7 @@ describe('dedupe with pixels', () => {
     const a = wordmark(236, 236, '1101011', BLACK, WHITE);
     const { refs, pixels } = load({ a, copy: decode(encodeJpeg(resize(a, 150, 150), 60), 'image/jpeg') });
     const out = dedupe(refs, { pixels });
-    expect(out.reposts).toEqual([{ ref: refs[1], of: 'a' }]);
+    expect(out.reposts).toEqual([{ ref: refs[1], of: refs[0] }]);
   });
 
   it('drops a cropped re-upload', () => {
@@ -122,8 +122,8 @@ describe('dedupe with pixels', () => {
     for (const copy of [crop(a, 0, 0, 0, 12), crop(a, 7, 7, 7, 7), crop(a, 8, 3, 1, 5)]) {
       const { refs, pixels } = load({ a, copy });
       expect(hamming(refs[0]!.dhash!, refs[1]!.dhash!)).toBeLessThanOrEqual(6);
-      expect(dedupe(refs, { pixels }).reposts).toEqual([{ ref: refs[1], of: 'a' }]);
-      expect(dedupe([...refs].reverse(), { pixels }).reposts).toEqual([{ ref: refs[0], of: 'copy' }]);
+      expect(dedupe(refs, { pixels }).reposts).toEqual([{ ref: refs[1], of: refs[0] }]);
+      expect(dedupe([...refs].reverse(), { pixels }).reposts).toEqual([{ ref: refs[0], of: refs[1] }]);
     }
   });
 
@@ -169,7 +169,7 @@ describe('dedupe with pixels', () => {
     const { refs, pixels } = load({ red: solid(60, 60, RED), red2: solid(90, 90, RED), blue: solid(60, 60, BLUE) });
     const out = dedupe(refs, { pixels });
     expect(keys(out.kept)).toEqual(['red', 'blue']);
-    expect(out.reposts).toEqual([{ ref: refs[1], of: 'red' }]);
+    expect(out.reposts).toEqual([{ ref: refs[1], of: refs[0] }]);
   });
 
   it('falls back to the hash alone when either image has no pixels', () => {
@@ -177,7 +177,7 @@ describe('dedupe with pixels', () => {
       a: wordmark(236, 236, '1101011', BLACK, WHITE),
       b: wordmark(236, 236, '1011101', BLACK, WHITE),
     });
-    pixels.delete('b');
+    pixels.delete(refId(refs[1]!));
     expect(keys(dedupe(refs, { pixels }).kept)).toEqual(['a']);
   });
 });

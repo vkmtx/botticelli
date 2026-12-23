@@ -154,6 +154,8 @@ Cada Ref mostra o que serve para escolher: `title` (o texto alternativo quando n
 
 O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` e `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado). A Sheet vem depois do texto, como imagem.
 
+Quando várias buscas ou Sources são consultadas e uma falha, as outras ainda respondem, e `failed` lista a que falhou: `{ "source": "pinterest", "query": "…", "error": "…" }`. A chamada só é um erro quando todas falham. Várias Sources se revezam no resultado, como várias buscas.
+
 Uma busca cujos filtros removem todas as Refs devolve `"refs": []` e os motivos em `dropped`. Isso não é um erro. Veja [Solução de problemas](./troubleshooting.md#nenhum-resultado-ou-tudo-filtrado).
 
 **Erros**
