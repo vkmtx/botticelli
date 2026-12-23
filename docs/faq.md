@@ -32,9 +32,9 @@ Find your question under Install, Using, Library, Pinterest and terms, or Privac
 
 **Do I have to name the tools in my prompt?** No. Describe the job and the agent picks the tools.
 
-**Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers, and Pinterest sometimes ends a feed early. Pass `next` as `cursor` for more ([Tools](./tools.md#search)).
+**Why does `search` return fewer Refs than my `limit`?** The server reads up to 3 more pages to replace filtered Refs and Reposts, but strict filters can still leave fewer, and Pinterest sometimes ends a feed early. Pass `next` as `cursor` for more ([Tools](./tools.md#search)).
 
-**Why can I not call `related` or `get` on a search result?** Only when logged out: Pinterest then gives search results no pin id, so there is nothing to look up. Paste a pin link, or set up the optional [login](./login.md), which gives search results real ids. ([Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related)).
+**Why can I not call `related` on a search result?** Only when logged out: Pinterest then gives search results no pin id, so there is nothing to look up. Paste a pin link, or set up the optional [login](./login.md), which gives search results real ids. ([Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related)).
 
 **What is the difference between `#3` and `p:3f9a`?** `#3` is a position in the last result and changes with every new search. `p:3f9a` is stable for the whole session. Neither survives a new session ([Tools](./tools.md#handles)).
 

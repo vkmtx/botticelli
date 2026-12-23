@@ -48,7 +48,7 @@ The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 n
 
 What was measured on 2026-12-02, from the plan and the ADRs:
 
-- Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `get` and `related` on a Handle from those results are refused with "… is not a pin". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs a [login](./login.md) (M5), which gives real pin ids.
+- Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `related` on a Handle from those results is refused with "… is not a pin". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs a [login](./login.md) (M5), which gives real pin ids.
 - `RelatedPinFeedResource` works logged out. `RelatedModulesResource` needs a login.
 - `VisualSearchFlashlightUnifiedResource` answers 401 logged out. Logged in it works (probed 2026-12-05).
 - The Are.na v3 API answers 401 without a token.

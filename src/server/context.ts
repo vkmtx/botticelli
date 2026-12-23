@@ -200,9 +200,9 @@ export async function assertLibraryRoot(ctx: ServerContext): Promise<void> {
   }
 }
 
-/** Pretty JSON as text content, then the optional image (a Sheet) as base64 image content. */
+/** JSON as text content, on one line (an agent pays for the indentation), then the optional image (a Sheet) as base64 image content. */
 export function toolResult(json: unknown, image?: Uint8Array): CallToolResult {
-  const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(json, null, 2) }];
+  const content: CallToolResult['content'] = [{ type: 'text', text: JSON.stringify(json) }];
   if (image) {
     content.push({
       type: 'image',

@@ -205,10 +205,10 @@ describe('prepare', () => {
 });
 
 describe('results and server', () => {
-  it('toolResult puts pretty JSON first and the optional image second', () => {
+  it('toolResult puts one-line JSON first and the optional image second', () => {
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
     const result = toolResult({ refs: [] }, jpeg);
-    expect(result.content[0]).toEqual({ type: 'text', text: JSON.stringify({ refs: [] }, null, 2) });
+    expect(result.content[0]).toEqual({ type: 'text', text: '{"refs":[]}' });
     expect(result.content[1]).toEqual({
       type: 'image',
       data: Buffer.from(jpeg).toString('base64'),

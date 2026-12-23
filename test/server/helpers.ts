@@ -38,6 +38,7 @@ export function makeRef(key: string, over: Partial<Ref> = {}): Ref {
     id: key,
     pageUrl: `https://www.pinterest.com/pin/${key}/`,
     imageUrl: `${CDN}${key}.jpg`,
+    title: key,
     width: 736,
     height: 1104,
     ...over,

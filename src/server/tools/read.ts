@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import { cropProblem, type CollectionInfo, type ImageSize, type PageOptions, type Ref } from '../../core/types.js';
+import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type Ref } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -14,6 +14,7 @@ import {
   rank,
   renderSheet,
   type FilterOptions,
+  type RawImage,
 } from '../../pipeline/index.js';
 import type { Source } from '../../sources/types.js';
 import {
@@ -27,6 +28,7 @@ import {
   toolResult,
   type ServerContext,
 } from '../context.js';
+import type { Numbered } from '../handles.js';
 
 const text = z.string().trim();
 const filtersShape = z
@@ -48,41 +50,130 @@ const CELL: Record<'thumb' | 'medium' | 'large', { cellWidth: number; cellHeight
 
 const HANDLE_INPUT = /^(#\d+|[a-z]:[0-9a-f]{4,16})$/;
 
-interface ProcessOptions {
+/** One feed of a list tool: a query on a Source, a collection, the related refs of a pin. */
+type Feed = (opts: PageOptions) => Promise<Page>;
+
+interface ListOptions {
   filters?: FilterOptions;
   limit: number;
-  rank: boolean;
+  cursor?: string;
   sheet: boolean;
+  /**
+   * `source` keeps the feeds' own order, `rank` orders the whole set by score, and `turns` ranks each
+   * feed on its own and lets them take turns, so one cannot crowd out another.
+   */
+  order: 'source' | 'rank' | 'turns';
 }
 
-/** Filters → thumbnails → Reposts → rank → limit → Handles → Sheet. Shared by the list tools. */
-async function processRefs(
-  ctx: ServerContext,
-  refs: Ref[],
-  opts: ProcessOptions
-): Promise<{ body: { refs: unknown[]; dropped: { key: string; reason: string }[] }; sheet?: Uint8Array }> {
-  const { kept, dropped } = applyFilters(refs, { ...ctx.config.filters, ...opts.filters });
-  const out = dropped.map((d) => ({ key: d.ref.key, reason: d.reason }));
+interface Listing {
+  body: { refs: object[]; dropped: { reason: string; count: number }[] };
+  sheet?: Uint8Array;
+  /** The cursor of the next page; only with a single feed. */
+  next?: string;
+}
 
-  const prepared = await prepare(ctx, kept);
-  for (const f of prepared.failed) out.push({ key: f.ref.key, reason: f.reason });
+/** Pages read after the first one of each feed when too few refs are left. */
+const MAX_REFILLS = 3;
 
-  const { kept: unique, reposts } = dedupe(prepared.refs, { pixels: prepared.pixels });
-  for (const r of reposts) out.push({ key: r.ref.key, reason: `repost of ${r.of}` });
+const refId = (ref: Ref) => `${ref.source}\0${ref.key}`;
 
-  const ordered = opts.rank ? rank(unique) : unique;
+/**
+ * What the list tools share. Reads a page of each feed, then filters → thumbnails → Reposts. While fewer
+ * than `limit` refs are left it reads the next pages, asking only for what is missing: a refill never
+ * brings more than fits, so `next` never skips a ref. Then order → limit → Handles → Sheet.
+ */
+async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): Promise<Listing> {
+  const states = feeds.map((feed) => ({ feed, refs: [] as Ref[], next: opts.cursor, open: true }));
+  const pixels = new Map<string, RawImage>();
+  const dropped: string[] = [];
+  /** Every ref read so far, by id: the prepared ref, or null when it was dropped. */
+  const judged = new Map<string, Ref | null>();
+  let kept: Ref[] = [];
+  let reposts: { ref: Ref; of: string }[] = [];
+
+  for (let round = 0; round <= MAX_REFILLS; round++) {
+    const ask = opts.limit - kept.length;
+    const reading = states.filter((s) => s.open);
+    if (ask <= 0 || reading.length === 0) break;
+    const pages = await Promise.all(
+      reading.map(async (state) => {
+        try {
+          const page = await state.feed({ limit: ask, ...(state.next ? { cursor: state.next } : {}) });
+          state.next = page.next;
+          state.open = page.next !== undefined;
+          return page.refs;
+        } catch (err) {
+          if (round === 0) throw err;
+          state.open = false; // keep what is already here; `next` still points at the page that failed
+          return [];
+        }
+      })
+    );
+
+    const fresh = new Map<string, Ref>();
+    for (const ref of pages.flat()) if (!judged.has(refId(ref))) fresh.set(refId(ref), ref);
+    const filtered = applyFilters([...fresh.values()], { ...ctx.config.filters, ...opts.filters });
+    const prepared = await prepare(ctx, filtered.kept);
+    for (const d of [...filtered.dropped, ...prepared.failed]) {
+      judged.set(refId(d.ref), null);
+      dropped.push(d.reason);
+    }
+    for (const ref of prepared.refs) judged.set(refId(ref), ref);
+    for (const [key, raw] of prepared.pixels) pixels.set(key, raw);
+    reading.forEach((state, i) => {
+      for (const ref of pages[i]!) {
+        const ready = judged.get(refId(ref));
+        if (ready && !state.refs.includes(ready)) state.refs.push(ready);
+      }
+    });
+
+    const all = opts.order === 'turns' ? interleave(states.map((s) => rank(s.refs))) : interleave([states.flatMap((s) => s.refs)]);
+    ({ kept, reposts } = dedupe(all, { pixels }));
+  }
+
+  const ordered = opts.order === 'rank' ? rank(kept) : kept;
   const numbered = ctx.handles.number(ordered.slice(0, opts.limit));
+  const handleOf = new Map(numbered.map((n) => [n.ref.key, n.handle]));
+  for (const { of } of reposts) dropped.push(handleOf.has(of) ? `repost of ${handleOf.get(of)}` : 'repost');
 
   let sheet: Uint8Array | undefined;
   if (opts.sheet && numbered.length > 0) {
-    sheet = renderSheet(
-      numbered.slice(0, MAX_TILES).map((n) => ({ image: prepared.pixels.get(n.ref.key)!, label: n.handle }))
-    );
+    sheet = renderSheet(numbered.slice(0, MAX_TILES).map((n) => ({ image: pixels.get(n.ref.key)!, label: n.handle })));
   }
+  const next = states.length === 1 ? states[0]!.next : undefined;
+  return { body: { refs: numbered.map(listed), dropped: countReasons(dropped) }, sheet, next };
+}
+
+const MAX_TITLE = 120;
+
+/** A ref as the list tools show it: what an agent chooses by. `get` gives every field. */
+function listed({ handle, stable, ref }: Numbered): object {
+  const title = ref.title ?? ref.altText;
   return {
-    body: { refs: numbered.map((n) => ({ handle: n.handle, stable: n.stable, ...n.ref })), dropped: out },
-    sheet,
+    handle,
+    stable,
+    source: ref.source,
+    title: title && title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title,
+    width: ref.width,
+    height: ref.height,
+    lowRes: ref.lowRes || undefined,
+    video: ref.video && { seconds: ref.video.seconds },
+    pageUrl: ref.pageUrl,
+    sourceDomain: ref.sourceDomain,
+    author: ref.author,
+    saves: ref.saves,
+    palette: ref.palette,
   };
+}
+
+/** `{reason, count}` for each distinct reason, in the order they first came up. Widths under one minimum are one reason. */
+function countReasons(reasons: string[]): { reason: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const raw of reasons) {
+    const reason = raw.replace(/^min-width: \d+ < (\d+)$/, 'min-width: under $1');
+    counts.set(reason, (counts.get(reason) ?? 0) + 1);
+  }
+  return [...counts].map(([reason, count]) => ({ reason, count }));
 }
 
 /** The Source and the string it should look up: a Handle → its Ref's own Source, else the first capable one. */
@@ -106,8 +197,8 @@ function firstWith(ctx: ServerContext, cap: 'related' | 'collection' | 'get' | '
   return source;
 }
 
-function withSheet(result: { body: object; sheet?: Uint8Array }, extra: object = {}): CallToolResult {
-  return toolResult({ ...result.body, ...extra }, result.sheet);
+function listResult({ body, sheet, next }: Listing, extra: object = {}): CallToolResult {
+  return toolResult({ ...body, ...extra, ...(next ? { next } : {}) }, sheet);
 }
 
 /** Runs a tool body and turns any throw into an `isError` result with the message only. */
@@ -130,7 +221,7 @@ function interleave(lists: Ref[][]): Ref[] {
     for (const list of lists) {
       const ref = list[i];
       if (!ref) continue;
-      const id = `${ref.source}\u0000${ref.key}`;
+      const id = refId(ref);
       if (seen.has(id)) continue;
       seen.add(id);
       out.push(ref);
@@ -147,7 +238,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'search',
     {
       description:
-        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
+        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n, reading more pages when too few are left; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
         query: z.union([text.min(1), z.array(text.min(1)).min(1).max(3)]),
         sources: z.array(text.min(1)).min(1).optional(),
@@ -164,17 +255,13 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         : ctx.sources.filter((s) => s.capabilities().search);
       if (chosen.length === 0) throw new RefusedError('No source supports search');
       const media = filters?.media ?? ctx.config.filters.media;
-      const page: PageOptions = { limit: n, ...(cursor ? { cursor } : {}), ...(media ? { media } : {}) };
-
       const queries = typeof query === 'string' ? [query] : query;
       if (queries.length > 1 && cursor) throw new RefusedError('`cursor` works with one query only');
-      const pages = await Promise.all(chosen.flatMap((s) => queries.map((q) => cachedSearch(ctx, s, q, page))));
-      // Several queries: each ranks on its own and they take turns, so one cannot crowd out another.
-      const several = queries.length > 1;
-      const refs = several ? interleave(pages.map((p) => rank(p.refs))) : pages.flatMap((p) => p.refs);
-      const result = await processRefs(ctx, refs, { filters, limit: n, rank: !several, sheet: sheet ?? false });
-      const next = pages.length === 1 ? pages[0]!.next : undefined;
-      return withSheet(result, next ? { next } : {});
+      const feeds = chosen.flatMap((s) =>
+        queries.map((q): Feed => (page) => cachedSearch(ctx, s, q, { ...page, ...(media ? { media } : {}) }))
+      );
+      const order = queries.length > 1 ? 'turns' : 'rank';
+      return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order }));
     })
   );
 
@@ -218,9 +305,8 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
-      const page = await source.related!(arg, { limit: n, ...(cursor ? { cursor } : {}) });
-      const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
-      return withSheet(result, page.next ? { next: page.next } : {});
+      const feed: Feed = (page) => source.related!(arg, page);
+      return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
 
@@ -251,9 +337,8 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       await source.prepare?.();
       requireCapability(source, 'visualSearch');
       const n = limit ?? ctx.config.search.limit;
-      const page = await source.visualSearch!(arg, { limit: n, ...(crop ? { crop } : {}), ...(cursor ? { cursor } : {}) });
-      const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
-      return withSheet(result, page.next ? { next: page.next } : {});
+      const feed: Feed = (page) => source.visualSearch!(arg, { ...page, ...(crop ? { crop } : {}) });
+      return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
 
@@ -267,20 +352,30 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const source = firstWith(ctx, 'collection');
       requireCapability(source, 'collection');
       const n = limit ?? ctx.config.search.limit;
-      const page = await source.collection!(url, { limit: n, ...(cursor ? { cursor } : {}) });
-      const result = await processRefs(ctx, page.refs, { limit: n, rank: false, sheet: sheet ?? false });
-      const info: CollectionInfo = page.collection;
-      return withSheet(result, { collection: info, ...(page.next ? { next: page.next } : {}) });
+      let info: CollectionInfo | undefined;
+      const feed: Feed = async (page) => {
+        const read = await source.collection!(url, page);
+        info ??= read.collection;
+        return read;
+      };
+      const listing = await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' });
+      return listResult(listing, { collection: info });
     })
   );
 
   server.registerTool(
     'get',
     {
-      description: 'Full details of one ref from a handle (#3, p:3f9a) or a page URL / id. Does not renumber.',
+      description:
+        'Every known field of one ref (description, image URL, links, collection) from a handle (#3, p:3f9a) or a page URL / id. The list tools show only the main ones. Does not renumber.',
       inputSchema: { ref: text.min(1) },
     },
     guard(async ({ ref }) => {
+      const known = ctx.handles.resolve(ref);
+      // A logged-out Pinterest result has no id to look up again: what the list call found is all there is.
+      if (typeof known !== 'string' && !known.id && !known.pageUrl) {
+        return toolResult({ stable: ctx.handles.stableFor(known), ...known });
+      }
       const { source, arg } = await lookupTarget(ctx, ref, 'get');
       requireCapability(source, 'get');
       const full = await source.get!(arg);

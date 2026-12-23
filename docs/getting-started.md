@@ -186,4 +186,4 @@ The full lists are in [Troubleshooting](./troubleshooting.md) and the [FAQ](./fa
 
 **`npm ci` fails with an engine error.** Your Node is older than 22.19.0. Check `node --version`.
 
-**`search` returned fewer Refs than my `limit`.** Filters and Repost removal run after Pinterest answers. Pass `next` as `cursor` to get more.
+**`search` returned fewer Refs than my `limit`.** Strict filters can leave fewer even after the server reads up to 3 more pages. Pass `next` as `cursor` to get more.

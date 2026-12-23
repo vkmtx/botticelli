@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
 
+### Changed
+
+- `search`, `related`, `collection` and `visual_search` read up to 3 more pages when filters and Repost removal leave fewer Refs than `limit`, asking only for the missing ones.
+- Their results are shorter: each Ref shows the fields an agent chooses by (Handles, title, size, source site, author, saves, palette, page link), and `get` gives the rest. `dropped` is now a list of `{reason, count}` instead of one entry per Ref, a Repost names the Ref it copies by its Handle, and every tool answers with JSON on one line. A live search for 20 Refs went from 15 to 24 thousand characters to about 8 thousand.
+- `get` on a Handle with no pin id (a logged-out result) answers with what the search found, instead of failing with "is not a pin".
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
