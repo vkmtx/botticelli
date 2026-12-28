@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CapabilityError, RefusedError } from '../../src/core/errors.js';
 import { refId } from '../../src/core/types.js';
+import { encodeJpeg } from '../../src/pipeline/image.js';
 import {
   cachedSearch,
   prepare,
@@ -14,7 +15,7 @@ import {
   toolError,
   toolResult,
 } from '../../src/server/context.js';
-import { cleanup, connect, fakeSource, makeCtx, makeRef } from './helpers.js';
+import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage } from './helpers.js';
 
 afterEach(cleanup);
 
@@ -138,6 +139,21 @@ describe('cache', () => {
     expect(b.bytes).toEqual(a.bytes);
     await thumbnail(ctx, ref, 'medium');
     expect(source.calls.fetchImage).toHaveLength(2);
+  });
+
+  it('thumbnail judges the bytes, not the declared type, on the first fetch too', async () => {
+    const ref = makeRef('a');
+    const source = fakeSource([ref]);
+    const jpeg = encodeJpeg(seededImage('a'));
+    source.fetchImage = async (url) => ({ bytes: jpeg, mimeType: 'image/png', url });
+    const ctx = await makeCtx({ sources: [source] });
+
+    const first = await prepare(ctx, [ref]);
+    expect(first.failed).toEqual([]);
+    expect(first.refs.map((r) => r.key)).toEqual(['a']);
+
+    const other = makeRef('b');
+    expect((await thumbnail(ctx, other, 'thumb')).mimeType).toBe('image/jpeg');
   });
 
   it('uses the planned TTLs', () => {

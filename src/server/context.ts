@@ -100,7 +100,8 @@ export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize, o
   opts.signal?.throwIfAborted();
   const image = await source.fetchImage(ref.imageUrl, size, opts);
   await ctx.cache.setBytes(ns, key, image.bytes, THUMB_TTL_MS);
-  return image;
+  // The bytes decide, as on a hit: a CDN can label a JPEG `image/png`.
+  return { ...image, mimeType: sniff(image.bytes) ?? image.mimeType };
 }
 
 export interface Prepared {
