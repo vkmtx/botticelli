@@ -1,9 +1,10 @@
-import { mkdir, rm } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
+import { lstat, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
-import { createExclusive } from './files.js';
-import { isLibraryFile, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
+import { createExclusive, replaceFile, retryBusy } from './files.js';
+import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
 import { withLock } from './lock.js';
 import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName } from './paths.js';
 
@@ -18,6 +19,8 @@ export interface Sidecar {
   savedAt: string;
   palette?: string[];
   dhash?: string;
+  /** Why it was saved, in the user's words. */
+  note?: string;
   /** The URL that actually answered when the image was downloaded. */
   imageUrl: string;
 }
@@ -28,6 +31,8 @@ export interface SavedRef {
   path: string;
   sidecarPath: string;
   bytes: number;
+  /** True when this save made the Board. */
+  created?: boolean;
   /** Set when this save wrote a new index.json from the Sidecars: what happened, for the user. */
   rebuilt?: string;
 }
@@ -44,6 +49,8 @@ export interface SaveRefOptions {
   ref: Ref;
   image: FetchedImage;
   extra?: { palette?: string[]; dhash?: string };
+  /** Kept in the Sidecar. On a ref that is already saved it replaces the note, and nothing else changes. */
+  note?: string;
   maxBytes?: number;
   /** How long to wait for another process that is saving to the same Library. */
   lockWaitMs?: number;
@@ -81,7 +88,7 @@ function safeKey(key: string): string {
   return safe || 'ref';
 }
 
-/** Saves within one process take turns here; the lock file (lock.ts) is for the other processes. */
+/** Changes within one process take turns here; the lock file (lock.ts) is for the other processes. */
 const queues = new Map<string, Promise<unknown>>();
 function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
   const key = path.resolve(root);
@@ -94,8 +101,12 @@ function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** Runs the task while nobody else changes the Library: not in this process, and not in another. */
+const locked = <T>(root: string, task: (check: () => Promise<void>) => Promise<T>, waitMs?: number): Promise<T> =>
+  serialized(root, () => withLock(root, task, waitMs));
+
 /** The ref's files when the Board already has it. */
-async function findSaved(root: string, boards: LibraryIndex['boards'], slug: string, ref: Ref): Promise<SavedRef | undefined> {
+async function findSaved(root: string, boards: LibraryIndex['boards'], slug: string, ref: Pick<Ref, 'source' | 'key'>): Promise<SavedRef | undefined> {
   const boardDir = assertInside(root, path.join(root, slug));
   for (const file of boards[slug]?.files ?? []) {
     const sidecar = await readSidecar(root, boardDir, file);
@@ -110,7 +121,7 @@ async function findSaved(root: string, boards: LibraryIndex['boards'], slug: str
 }
 
 export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
-  const { root, board, ref, image, extra } = opts;
+  const { root, board, ref, image, extra, note } = opts;
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
   const freeSlugs = newSlugs(board); // refuses an unusable name
 
@@ -136,7 +147,11 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
     if (!slug) throw new RefusedError(`The folder for Board ${JSON.stringify(board)} is taken by a Board with another name`);
     const boardDir = assertInside(root, path.join(root, slug));
     const saved = await findSaved(root, index.boards, slug, ref);
-    if (saved) return { ...saved, ...told };
+    if (saved) {
+      if (note !== undefined) await writeNote(root, saved, note, check);
+      return { ...saved, ...told };
+    }
+    const created = !index.boards[slug];
     const entry = index.boards[slug] ?? { name: board, files: [] };
     // A rebuilt Board gets its name back from the first save that types it; its slug is not that name.
     if (!entry.name && board !== slug) entry.name = board;
@@ -166,6 +181,7 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
         savedAt: new Date().toISOString(),
         ...(extra?.palette ? { palette: extra.palette } : {}),
         ...(extra?.dhash ? { dhash: extra.dhash } : {}),
+        ...(note === undefined ? {} : { note }),
         imageUrl: image.url,
       };
       if (!(await createExclusive(filePath, image.bytes))) continue;
@@ -188,9 +204,9 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
       await rm(sidecarPath, { force: true });
       throw err;
     }
-    return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes, ...told };
+    return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes, ...(created ? { created } : {}), ...told };
   };
-  return serialized(root, () => withLock(root, task, opts.lockWaitMs));
+  return locked(root, task, opts.lockWaitMs);
 }
 
 /** One saved ref: its image, which exists inside the Library, and its Sidecar. */
@@ -290,4 +306,143 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
 /** Every board in the library, as recorded in index.json, or found by its Sidecars when that is missing or broken. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
   return (await openLibrary(root)).boards;
+}
+
+export interface RemoveRefOptions {
+  root: string;
+  board: string;
+  /** The ref, or its image: the file name, or the whole path as `readBoard` gives it. */
+  target: string | Pick<Ref, 'source' | 'key'>;
+  lockWaitMs?: number;
+}
+
+export interface RemovedRef {
+  board: string;
+  path: string;
+  /** What the Sidecar said, so the ref can be saved again. */
+  sidecar?: Sidecar;
+  rebuilt?: string;
+}
+
+/** Puts a note on a ref the Board already has; undefined when it does not have it. Nothing else in the Sidecar changes. */
+export async function noteRef(opts: {
+  root: string;
+  board: string;
+  ref: Pick<Ref, 'source' | 'key'>;
+  note: string;
+  lockWaitMs?: number;
+}): Promise<SavedRef | undefined> {
+  const { root, board, ref, note } = opts;
+  const task = async (check: () => Promise<void>): Promise<SavedRef | undefined> => {
+    const { index, rebuilt } = await openIndex(root, check);
+    const slug = findBoard(index.boards, board);
+    const saved = slug && (await findSaved(root, index.boards, slug, ref));
+    if (!saved) return undefined;
+    await writeNote(root, saved, note, check);
+    return { ...saved, ...(rebuilt ? { rebuilt } : {}) };
+  };
+  return locked(root, task, opts.lockWaitMs);
+}
+
+async function writeNote(root: string, saved: SavedRef, note: string, check: () => Promise<void>): Promise<void> {
+  const sidecar = await readSidecar(root, path.dirname(saved.path), path.basename(saved.path));
+  if (sidecar && sidecar.note !== note) await replaceFile(saved.sidecarPath, `${JSON.stringify({ ...sidecar, note }, null, 2)}\n`, check);
+}
+
+/**
+ * Deletes a saved image, its Sidecar and its entry in the index. index.json can name any file, so an entry is not
+ * enough: the file must be one `save` wrote, by its name and its Sidecar, and a regular file in the Board's own folder.
+ */
+export async function removeRef(opts: RemoveRefOptions): Promise<RemovedRef> {
+  const { root, board, target } = opts;
+  const task = async (check: () => Promise<void>): Promise<RemovedRef> => {
+    const { index, rebuilt } = await openIndex(root, check);
+    const { boards } = index;
+    const slug = findBoard(boards, board);
+    if (!slug) throw new RefusedError(`There is no Board ${JSON.stringify(board)} in the Library`);
+    const boardDir = assertInside(root, path.join(root, slug));
+    const entry = boards[slug]!;
+
+    const wanted = new Set<string>();
+    for (const file of entry.files) {
+      if (typeof target === 'string' ? file === target || path.join(boardDir, file) === target : await holds(root, boardDir, file, target)) {
+        wanted.add(file);
+      }
+    }
+    // One ref can have two entries: an image deleted by hand and saved again. The one that cannot go does not keep the other.
+    const found: Removable[] = [];
+    let refusal: unknown;
+    for (const file of wanted) {
+      try {
+        found.push(await removable(root, boardDir, file));
+      } catch (err) {
+        refusal ??= err;
+      }
+    }
+    const shown = shownName(boards, slug);
+    const last = found.findLast((f) => f.image) ?? found[0];
+    if (!last) {
+      if (refusal) throw refusal;
+      const what = typeof target === 'string' ? JSON.stringify(target) : 'The ref';
+      throw new RefusedError(`${what} is not in the Board ${JSON.stringify(shown)}`);
+    }
+
+    await check();
+    // The image goes first: if it cannot, nothing has changed. If it stops later, the entry has no image, which hides it.
+    for (const { file } of found) {
+      await retryBusy(() => rm(path.join(boardDir, file), { force: true }));
+      await retryBusy(() => rm(path.join(boardDir, `${file}.json`), { force: true }));
+    }
+    entry.files = entry.files.filter((file) => !found.some((f) => f.file === file));
+    try {
+      await writeIndex(root, index, check);
+    } catch (err) {
+      const why = err instanceof Error ? err.message : 'failed';
+      throw new Error(`The files are deleted, but index.json still lists them, which does no harm: an entry with no image is left out (${why})`);
+    }
+    return {
+      board: shown,
+      path: path.join(boardDir, last.file),
+      ...(last.sidecar ? { sidecar: last.sidecar } : {}),
+      ...(rebuilt ? { rebuilt } : {}),
+    };
+  };
+  return locked(root, task, opts.lockWaitMs);
+}
+
+async function holds(root: string, boardDir: string, file: string, ref: Pick<Ref, 'source' | 'key'>): Promise<boolean> {
+  const sidecar = await readSidecar(root, boardDir, file);
+  return sidecar?.ref?.source === ref.source && sidecar.ref.key === ref.key;
+}
+
+interface Removable {
+  file: string;
+  /** False when the image is gone already. */
+  image: boolean;
+  sidecar?: Sidecar;
+}
+
+/** Throws unless `save` wrote this file and it is still the one there. */
+async function removable(root: string, boardDir: string, file: string): Promise<Removable> {
+  const refuse = (): never => {
+    throw new RefusedError(`${JSON.stringify(file)} was not written by save, so it is not removed. Delete it by hand if you do not want it`);
+  };
+  if (!isSavedName(file)) refuse();
+  const [folder, image, sidecarFile] = await Promise.all([boardDir, path.join(boardDir, file), path.join(boardDir, `${file}.json`)].map(onDisk));
+  if (folder && !folder.isDirectory()) refuse(); // a symlink would lead to the files of another Board
+  if (!image && !sidecarFile) return { file, image: false };
+  // lstat: a symlink is not a regular file, wherever it points.
+  if ((image && !image.isFile()) || !sidecarFile?.isFile()) refuse();
+  const sidecar = await readSidecar(root, boardDir, file);
+  if (!isSavedFile(file, sidecar)) return refuse();
+  return { file, image: image !== undefined, sidecar };
+}
+
+async function onDisk(file: string): Promise<Stats | undefined> {
+  try {
+    return await lstat(file);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw err;
+  }
 }

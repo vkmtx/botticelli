@@ -69,12 +69,14 @@ function figure(sidecar: Sidecar, index: number): string {
       : '';
   const domain = link(webUrl(ref.sourceLink) ?? webUrl(ref.pageUrl), domainOf(ref));
   const colours = hexes(sidecar.palette ?? ref.palette);
+  const note = text(sidecar.note);
   return `<figure id="tab-${n}">
   <div class="mount"><img src="${esc(encodeURIComponent(String(sidecar.file)))}"${dims} loading="lazy" alt="${esc(alt)}"></div>
   <figcaption>
     <span class="num">Tab. ${n}</span>
     ${title ? `<span class="title">${esc(title)}</span>` : ''}
     <span class="by">${author ? `${esc(author)} &middot; ` : ''}${domain}</span>
+    ${note ? `<span class="note">${esc(note)}</span>` : ''}
     ${colours.length ? `<span class="chips">${swatches(colours, 'chip')}</span>` : ''}
   </figcaption>
 </figure>`;
@@ -178,6 +180,7 @@ figcaption { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.
 .num { font-variant: small-caps; letter-spacing: 0.16em; font-size: 0.95rem; font-variant-numeric: lining-nums tabular-nums; }
 .title { font-style: italic; }
 .by { color: var(--sepia-soft); }
+.note { margin-top: 0.4rem; white-space: pre-line; }
 .chips { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
 .chip { display: block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--sepia); }
 footer { padding-top: 1.25rem; padding-bottom: clamp(2.5rem, 7vw, 5rem); }

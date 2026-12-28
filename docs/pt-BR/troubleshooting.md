@@ -182,6 +182,8 @@ Aparecem quando o `frames` falha. Todas as outras ferramentas funcionam sem o ff
 | `index.json was broken and was rebuilt from the Sidecars on disk. The broken file is kept as …`, em `rebuilt` | Um `save` escreveu um índice novo | Apague a cópia quando não precisar dela |
 | `Another process (pid <n> on <host>) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Outra sessão segurou a Library por mais de 10 segundos, ou foi interrompida no meio | Tente de novo. Um lock deixado para trás é assumido em até um minuto |
 | `There is no Board "<name>" in the Library. It has: …` | `library` em um Board desconhecido | Use um dos nomes que ele lista |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | `remove` em um arquivo cujo nome ou Sidecar não é o que o `save` escreve, ou em um symlink | Apague você mesmo |
+| `… is not in the Board "<name>"` | `remove` em uma Ref que aquele Board não tem | Liste o Board com `library` e use um Handle ou nome de arquivo de lá |
 | `Board "<name>" has no saved refs` | `moodboard` em um Board desconhecido ou vazio | Use o nome que você deu ao `save` |
 | `<path> is a directory` | Uma pasta está onde `moodboard.html` deveria ficar | Renomeie a pasta |
 

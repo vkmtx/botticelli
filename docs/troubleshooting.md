@@ -182,6 +182,8 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 | `index.json was broken and was rebuilt from the Sidecars on disk. The broken file is kept as …`, in `rebuilt` | A `save` wrote a new index | Delete the copy when you do not need it |
 | `Another process (pid <n> on <host>) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Another session held the Library for more than 10 seconds, or was stopped in the middle | Try again. A lock left behind is taken over within a minute |
 | `There is no Board "<name>" in the Library. It has: …` | `library` on an unknown Board | Use one of the names it lists |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | `remove` on a file whose name or Sidecar is not what `save` writes, or on a symlink | Delete it yourself |
+| `… is not in the Board "<name>"` | `remove` on a Ref that Board does not have | List the Board with `library` and use a Handle or file name from there |
 | `Board "<name>" has no saved refs` | `moodboard` on an unknown or empty Board | Use the name you gave `save` |
 | `<path> is a directory` | A folder sits where `moodboard.html` goes | Rename the folder |
 

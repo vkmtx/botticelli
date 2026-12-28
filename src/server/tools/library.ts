@@ -1,10 +1,22 @@
-// save, moodboard and library. The first two are the only tools that write, and only inside the Library root.
+// save, remove, moodboard and library. All but the last write, and only inside the Library root.
 // Images come through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { boardFolder, MAX_BOARD_NAME, openLibrary, type OpenLibrary, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import {
+  boardFolder,
+  MAX_BOARD_NAME,
+  noteRef,
+  openLibrary,
+  type OpenLibrary,
+  readBoard,
+  removeRef,
+  type SavedEntry,
+  type Sidecar,
+  saveRef,
+  writeMoodboard,
+} from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -17,6 +29,7 @@ import {
 import { summary } from '../summary.js';
 
 const MAX_REFS = 36;
+const MAX_NOTE = 500;
 const boardName = z.string().trim().min(1).max(MAX_BOARD_NAME);
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
@@ -24,6 +37,8 @@ const message = (err: unknown) => (err instanceof Error && err.message ? err.mes
 export interface SaveOutcome {
   /** The Board's own name: a slug, or the same name in another case, opens it too. */
   board: string;
+  /** This save made the Board: with a mistyped name, the first sign of it. */
+  created?: true;
   /** index.json was missing or broken: what was done about it. */
   rebuilt?: string;
   saved: Array<{ input: string; stable: string; title?: string; path: string; sidecarPath: string; bytes: number }>;
@@ -33,8 +48,9 @@ export interface SaveOutcome {
 async function saveOne(
   ctx: ServerContext,
   board: string,
-  input: string
-): Promise<{ board: string; rebuilt?: string; entry: SaveOutcome['saved'][number] }> {
+  input: string,
+  note?: string
+): Promise<{ board: string; created?: boolean; rebuilt?: string; entry: SaveOutcome['saved'][number] }> {
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
   // Shown so that a wrong pick is seen now, not when the Board is opened. As short as in the lists.
@@ -44,16 +60,28 @@ async function saveOne(
   const existing = found?.saved.find(
     ({ sidecar }) => sidecar.ref?.source === ref.source && sidecar.ref.key === ref.key
   );
-  if (found && existing) {
+  if (found && existing && note === undefined) {
     const file = { path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
     return { board: found.name, rebuilt: found.rebuilt, entry: { input, stable, title, ...file } };
+  }
+  const noted = existing && note !== undefined ? await noteRef({ root: ctx.root, board, ref, note }) : undefined;
+  if (noted) {
+    const { board: name, rebuilt, ...file } = noted;
+    return { board: name, rebuilt, entry: { input, stable, title, ...file } };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
   const prepared = (await prepare(ctx, [ref])).refs[0];
   const extra = prepared ? { palette: prepared.palette, dhash: prepared.dhash } : undefined;
-  const { board: name, rebuilt, ...saved } = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
-  return { board: name, rebuilt, entry: { input, stable, title, ...saved } };
+  const { board: name, created, rebuilt, ...saved } = await saveRef({
+    root: ctx.root,
+    board,
+    ref,
+    image,
+    ...(extra ? { extra } : {}),
+    ...(note === undefined ? {} : { note }),
+  });
+  return { board: name, created, rebuilt, entry: { input, stable, title, ...saved } };
 }
 
 const optionalText = z.string().optional().catch(undefined);
@@ -71,6 +99,7 @@ const palette = z
  */
 const SidecarShape = z.object({
   savedAt: optionalText,
+  note: optionalText,
   palette,
   dhash: optionalText,
   ref: z.object({
@@ -101,16 +130,17 @@ const SidecarShape = z.object({
   }),
 });
 
-function savedRef(sidecar: Sidecar): { ref: Ref; savedAt?: string } | undefined {
+function savedRef(sidecar: Sidecar | undefined): Omit<SavedRef, 'file'> | undefined {
   const parsed = SidecarShape.safeParse(sidecar);
   if (!parsed.success) return undefined;
-  const { ref, savedAt, palette: colours = ref.palette, dhash = ref.dhash } = parsed.data;
-  return { ref: { ...ref, palette: colours, dhash }, savedAt };
+  const { ref, savedAt, note = '', palette: colours = ref.palette, dhash = ref.dhash } = parsed.data;
+  return { ref: { ...ref, palette: colours, dhash }, savedAt, note: [...note.trim()].slice(0, MAX_NOTE).join('') || undefined };
 }
 
 interface SavedRef {
   ref: Ref;
   savedAt?: string;
+  note?: string;
   file: string;
 }
 
@@ -132,7 +162,25 @@ async function boardList(library: OpenLibrary): Promise<{ board: string; refs: n
   return boards.filter((b) => b !== undefined);
 }
 
-/** save, moodboard, library. */
+async function noBoard(library: OpenLibrary, board: string): Promise<RefusedError> {
+  const names = (await boardList(library)).map((b) => b.board);
+  return new RefusedError(
+    `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
+  );
+}
+
+/** No Handle for a Source that is not installed: nothing could follow it. */
+const handleFor = (ctx: ServerContext, ref: Ref): string | undefined =>
+  ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableFor(ref) : undefined;
+
+interface RemoveOutcome {
+  board: string;
+  rebuilt?: string;
+  removed: Array<{ input: string; stable?: string; title?: string; path: string }>;
+  failed: Array<{ input: string; error: string }>;
+}
+
+/** save, remove, moodboard, library. */
 export function registerLibraryTools(server: McpServer, ctx: ServerContext): void {
   server.registerTool(
     'save',
@@ -140,14 +188,25 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       description:
         'Download the original image of each Ref (a Handle like #3 or p:3f9a, a pin URL or id) into the ' +
         'Library under the Board, with a Sidecar holding its source, palette and dhash. One failure does ' +
-        'not stop the rest. Returns {board, saved, failed}; check the title of each saved Ref.',
+        'not stop the rest. Returns {board, saved, failed}; check the title of each saved Ref. `created: true` means ' +
+        'the Board is new: if you meant one that exists, the name was mistyped.',
       inputSchema: {
         refs: z.array(z.string().trim().min(1)).min(1).max(MAX_REFS).describe('Handles (#3, p:3f9a), pin URLs or pin ids'),
         board: boardName.describe('Board to save into: its name or slug. Created when there is none'),
+        note: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_NOTE)
+          .optional()
+          .describe(
+            'Why these Refs are kept, in the words of the user ("the serif, not the colour"). It goes with every Ref of this call and ' +
+              'under its image in the Moodboard. For a Ref already in the Board it replaces the note, without a download'
+          ),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ refs, board }) => {
+    async ({ refs, board, note }) => {
       try {
         // Check the Library root and the Board folder before downloading anything.
         await assertLibraryRoot(ctx);
@@ -158,8 +217,9 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       const out: SaveOutcome = { board, saved: [], failed: [] };
       for (const input of refs) {
         try {
-          const { board: name, rebuilt, entry } = await saveOne(ctx, board, input);
+          const { board: name, created, rebuilt, entry } = await saveOne(ctx, board, input, note);
           out.board = name;
+          if (created) out.created = true;
           if (rebuilt) out.rebuilt = rebuilt;
           out.saved.push(entry);
         } catch (err) {
@@ -168,6 +228,52 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       }
       const result = toolResult(out);
       return out.saved.length === 0 ? { ...result, isError: true } : result;
+    }
+  );
+
+  server.registerTool(
+    'remove',
+    {
+      description:
+        'Delete saved Refs from a Board: the image, its Sidecar and its entry in the index. It cannot be undone, so ask the user ' +
+        'first unless they named what goes. The numbers on a Moodboard (Tab. 07) are not Handles: find the Ref with `library`, ' +
+        'and check its title. Only files that `save` wrote are deleted, never the Board folder. One failure does not stop the rest. ' +
+        'Returns {board, removed, failed}. A moodboard.html made before still shows the Ref: run `moodboard` again.',
+      inputSchema: {
+        refs: z
+          .array(z.string().trim().min(1))
+          .min(1)
+          .max(MAX_REFS)
+          .describe('Handles (p:3f9a from `library`, or #3 of the last result), or image file names as in the `path` that `library` shows'),
+        board: boardName.describe('Name or slug of the Board to remove them from. Other Boards keep their copies'),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ refs, board }) => {
+      const out: RemoveOutcome = { board, removed: [], failed: [] };
+      try {
+        await assertLibraryRoot(ctx);
+        const library = await openLibrary(ctx.root);
+        const found = await library.read(board);
+        if (!found) throw await noBoard(library, board);
+        out.board = found.name;
+      } catch (err) {
+        return toolError(err);
+      }
+      for (const input of refs) {
+        try {
+          // Anything that is not a Handle is a file name, never a URL to look up.
+          const { path: file, sidecar, rebuilt } = await removeRef({ root: ctx.root, board, target: ctx.handles.resolve(input) });
+          if (rebuilt) out.rebuilt = rebuilt;
+          const ref = savedRef(sidecar)?.ref;
+          const { title } = (ref ? summary(ref) : {}) as { title?: string };
+          out.removed.push({ input, stable: ref && handleFor(ctx, ref), title, path: file });
+        } catch (err) {
+          out.failed.push({ input, error: message(err) });
+        }
+      }
+      const result = toolResult(out);
+      return out.removed.length === 0 ? { ...result, isError: true } : result;
     }
   );
 
@@ -211,21 +317,16 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         const { rebuilt } = library;
         if (board === undefined) return toolResult({ boards: await boardList(library), rebuilt });
         const found = await library.read(board);
-        if (!found) {
-          const names = (await boardList(library)).map((b) => b.board);
-          throw new RefusedError(
-            `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
-          );
-        }
+        if (!found) throw await noBoard(library, board);
         const all = readable(found.saved);
         const end = offset + (limit ?? ctx.config.search.limit);
         const refs = all
           .reverse()
           .slice(offset, end)
-          .map(({ ref, savedAt, file }) => ({
-            // No Handle for a Source that is not installed: nothing could follow it.
-            stable: ctx.sources.some((s) => s.id === ref.source) ? ctx.handles.stableFor(ref) : undefined,
+          .map(({ ref, savedAt, note, file }) => ({
+            stable: handleFor(ctx, ref),
             ...summary(ref),
+            note,
             savedAt,
             path: file,
           }));

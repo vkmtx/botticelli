@@ -26,12 +26,14 @@ const indexPath = (root: string) => path.join(root, NAME);
 /** A name only `save` gives: number, key, one of the types it writes. */
 const SAVED_NAME = /^(\d{2,9})_[A-Za-z0-9_-]+\.(?:jpg|png|gif|webp|mp4)$/;
 
+export const isSavedName = (file: string): boolean => SAVED_NAME.test(file);
+
 const filled = (value: unknown): boolean => typeof value === 'string' && value !== '';
 
 /** True when the name and the Sidecar both say that `save` wrote this file. */
 export function isSavedFile(file: string, sidecar: Sidecar | undefined): sidecar is Sidecar {
   const ref = sidecar?.ref;
-  return SAVED_NAME.test(file) && sidecar?.file === file && filled(ref?.source) && filled(ref?.key) && filled(ref?.imageUrl);
+  return isSavedName(file) && sidecar?.file === file && filled(ref?.source) && filled(ref?.key) && filled(ref?.imageUrl);
 }
 
 /** What index.json says; `broken` when it is there and is not an index. */
@@ -115,7 +117,7 @@ async function indexFromSidecars(root: string): Promise<LibraryIndex> {
     const files: string[] = [];
     // One folder that cannot be read does not hide the rest.
     for (const { name } of await list(boardDir).catch(() => [])) {
-      if (!SAVED_NAME.test(name)) continue;
+      if (!isSavedName(name)) continue;
       if (isSavedFile(name, await readSidecar(root, boardDir, name)) && (await isLibraryFile(root, path.join(boardDir, name)))) files.push(name);
     }
     const number = (file: string) => Number(SAVED_NAME.exec(file)![1]);

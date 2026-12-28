@@ -345,6 +345,131 @@ describe('happy', () => {
   });
 });
 
+describe('save: new Boards and notes', () => {
+  const sidecarOf = async (out: SaveResult, n = 0) => JSON.parse(await readFile(out.saved[n]!.sidecarPath, 'utf8')) as Sidecar;
+
+  it('says created when it made a new Board, and only then', async () => {
+    const { client } = await setup();
+    const save = async (refs: string[], board: string) => json<object>(await call(client, 'save', { refs, board }));
+    expect(await save(['#1', '#2'], 'Hotel Boutique')).toMatchObject({ created: true });
+    expect(await save(['#1'], 'hotel boutique')).not.toHaveProperty('created');
+    expect(await save(['#1'], 'hotel botique')).toMatchObject({ created: true });
+  });
+
+  it('stores the trimmed note with each Ref, and library shows it', async () => {
+    const { client } = await setup();
+    const out = json<SaveResult>(await call(client, 'save', { refs: ['#1', '#2'], board: 'x', note: '  the serif  ' }));
+    expect([(await sidecarOf(out)).note, (await sidecarOf(out, 1)).note]).toEqual(['the serif', 'the serif']);
+    await call(client, 'save', { refs: ['#1'], board: 'y' });
+    const notes = async (board: string) =>
+      json<{ refs: { note?: string }[] }>(await call(client, 'library', { board })).refs.map((r) => r.note);
+    expect([await notes('x'), await notes('y')]).toEqual([['the serif', 'the serif'], [undefined]]);
+  });
+
+  it('changes the note of a saved Ref without a download', async () => {
+    const { client, source } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'x', note: 'old' });
+    const downloads = source.calls.fetchImage.length;
+    const out = json<SaveResult>(await call(client, 'save', { refs: ['#1'], board: 'x', note: 'new' }));
+    expect((await sidecarOf(out)).note).toBe('new');
+    await call(client, 'save', { refs: ['#1'], board: 'x' });
+    expect((await sidecarOf(out)).note).toBe('new');
+    expect(source.calls.fetchImage).toHaveLength(downloads);
+  });
+
+  it.each([['   '], ['x'.repeat(501)]])('refuses a note that is empty or over 500 characters', async (note) => {
+    const { ctx, client } = await setup();
+    expect((await call(client, 'save', { refs: ['#1'], board: 'x', note })).isError).toBe(true);
+    expect(await exists(ctx.root)).toBe(false);
+  });
+
+  it('library shows at most 500 characters of a note a Sidecar came with, and no other type', async () => {
+    const { client } = await setup();
+    const out = json<SaveResult>(await call(client, 'save', { refs: ['#1', '#2'], board: 'x' }));
+    for (const [n, note] of ['😀'.repeat(600), { a: 1 }].entries()) {
+      await writeFile(out.saved[n]!.sidecarPath, JSON.stringify({ ...(await sidecarOf(out, n)), note }));
+    }
+    const refs = json<{ refs: { note?: string }[] }>(await call(client, 'library', { board: 'x' })).refs;
+    expect(refs.map((r) => r.note)).toEqual([undefined, '😀'.repeat(500)]);
+  });
+});
+
+describe('remove', () => {
+  interface Removed {
+    board: string;
+    removed: Array<{ input: string; stable?: string; title?: string; path: string }>;
+    failed: Array<{ input: string; error: string }>;
+  }
+  const filled = async () => {
+    const { ctx, client, source } = await setup();
+    const { saved } = json<SaveResult>(await call(client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' }));
+    return { ctx, client, source, saved };
+  };
+  const remove = (client: Client, refs: string[], board = 'Warm Light') => call(client, 'remove', { refs, board });
+
+  it('takes Handles, file names and the path library shows, and reports each one', async () => {
+    const { ctx, client, source, saved } = await filled();
+    ctx.handles.number([makeRef('a'), makeRef('b'), makeRef('c')]);
+    await call(client, 'save', { refs: ['#3'], board: 'warm light' });
+    const calls = structuredClone(source.calls);
+    const out = json<Removed>(await remove(client, ['#1', path.basename(saved[1]!.path), path.join(ctx.root, 'warm-light', '03_c.png')], 'warm-light'));
+    expect(out).toEqual({
+      board: 'Warm Light',
+      removed: [
+        { input: '#1', stable: saved[0]!.stable, title: 'a', path: saved[0]!.path },
+        { input: path.basename(saved[1]!.path), stable: saved[1]!.stable, title: 'b', path: saved[1]!.path },
+        expect.objectContaining({ title: 'c' }),
+      ],
+      failed: [],
+    });
+    expect(await readdir(path.join(ctx.root, 'warm-light'))).toEqual([]);
+    expect(source.calls).toEqual(calls);
+  });
+
+  it('one failure does not stop the rest, and only when all fail it is an error', async () => {
+    const { client } = await filled();
+    const r = await remove(client, ['nope.jpg', 'p:ffff', '#9', '#1']);
+    expect(r.isError).toBeFalsy();
+    const out = json<Removed>(r);
+    expect(out.removed.map((x) => x.input)).toEqual(['#1']);
+    expect(out.failed.map((x) => x.input)).toEqual(['nope.jpg', 'p:ffff', '#9']);
+    expect((await remove(client, ['#1'])).isError).toBe(true);
+  });
+
+  it('a removed Ref can be saved again with its Handle', async () => {
+    const { client } = await filled();
+    const { removed } = json<Removed>(await remove(client, ['01_a.png']));
+    const again = json<SaveResult>(await call(client, 'save', { refs: [removed[0]!.stable!], board: 'Warm Light' }));
+    expect(await exists(again.saved[0]!.path)).toBe(true);
+  });
+
+  it('refuses a Board there is not, with the ones there are', async () => {
+    const { client } = await filled();
+    const r = await remove(client, ['#1'], 'nope');
+    expect(r.isError).toBe(true);
+    expect(text(r)).toBe('There is no Board "nope" in the Library. It has: Warm Light');
+  });
+
+  it('refuses a Library root a cloned project moved outside, like save does', async () => {
+    const { ctx, client, saved } = await filled();
+    ctx.config.library = ctx.root;
+    ctx.config.libraryOrigin = { source: 'file', cwd: path.join(ctx.tmp, 'project') };
+    const r = await remove(client, ['01_a.png']);
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain('outside the project folder');
+    expect(await exists(saved[0]!.path)).toBe(true);
+  });
+
+  it('is marked destructive, so a client can ask first', async () => {
+    const { client } = await setup();
+    const tool = (await client.listTools()).tools.find((t) => t.name === 'remove');
+    expect(tool?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+    for (const [param, schema] of Object.entries(tool!.inputSchema.properties!)) {
+      expect((schema as { description?: string }).description, param).toMatch(/\w/);
+    }
+  });
+});
+
 describe('library', () => {
   interface Board {
     board: string;

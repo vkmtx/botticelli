@@ -134,7 +134,7 @@ describe('saveRef', () => {
       ref: makeRef('abc'),
       image: makeImage({ bytes: new Uint8Array([9, 9]) }),
     });
-    expect(second).toEqual(first);
+    expect(second).toEqual({ ...first, created: undefined });
     expect(await readdir(path.join(root, 'b'))).toEqual(['01_abc.jpg', '01_abc.jpg.json']);
     expect(await readFile(first.sidecarPath, 'utf8')).toBe(sidecarBefore);
     expect((await readJson(path.join(root, 'index.json'))).boards.b.files).toEqual(['01_abc.jpg']);
@@ -368,7 +368,7 @@ describe('board names that collide with Object.prototype', () => {
     expect(path.basename(b.path)).toBe('02_b.jpg');
     expect((await listBoard(root, name)).map((s) => s.ref.key)).toEqual(['a', 'b']);
     const again = await saveRef({ root, board: name, ref: makeRef('a'), image: makeImage() });
-    expect(again).toEqual(a);
+    expect(again).toEqual({ ...a, created: undefined });
     expect((await listBoards(root)).map((e) => e.files)).toEqual([['01_a.jpg', '02_b.jpg']]);
     const onDisk = JSON.parse(await readFile(path.join(root, 'index.json'), 'utf8'));
     expect(Object.keys(onDisk.boards)).toHaveLength(1);

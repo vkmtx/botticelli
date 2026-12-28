@@ -4,11 +4,11 @@
 
 ![TAB. IV — Thesaurus](../assets/plates/tab-iv-thesaurus.jpg)
 
-> **Status:** o armazenamento da Library, o cache em disco, a página de Moodboard e as ferramentas `save` e `moodboard` estão prontos (M3a, M3b). Os exemplos foram capturados do servidor de verdade em 2026-12-02.
+> **Status:** o armazenamento da Library, o cache em disco, a página de Moodboard e as ferramentas `save`, `remove`, `moodboard` e `library` estão prontos (M3a, M3b). Os exemplos foram capturados do servidor de verdade em 2026-12-02.
 
 ## Em um minuto
 
-A Library é uma pasta de Refs salvas. Cada Board é uma subpasta. Toda imagem salva fica ao lado de um Sidecar JSON que registra de onde ela veio, para você dar o crédito ao criador depois. Um `index.json` lista os Boards. Salvar é seguro por desenho: nada é escrito fora da Library, nada é sobrescrito e um save que parou no meio é desfeito. Um cache separado em disco guarda páginas de busca e miniaturas, e não faz parte da sua Library.
+A Library é uma pasta de Refs salvas. Cada Board é uma subpasta. Toda imagem salva fica ao lado de um Sidecar JSON que registra de onde ela veio, para você dar o crédito ao criador depois. Um `index.json` lista os Boards. A ferramenta `remove` tira uma Ref de lá. Salvar é seguro por desenho: nada é escrito fora da Library, nada é sobrescrito e um save que parou no meio é desfeito. Um cache separado em disco guarda páginas de busca e miniaturas, e não faz parte da sua Library.
 
 ## Estrutura em disco
 
@@ -37,7 +37,7 @@ Regras de nome:
 - A extensão vem do tipo MIME: `jpg`, `png`, `gif`, `webp` ou `mp4`. Qualquer outro tipo é recusado.
 - O Sidecar é o nome do arquivo mais `.json`.
 
-Salvar uma Ref que já está no Board (mesmos `source` e `key`) não escreve nada e devolve o arquivo que já existe. Se você apagou aquela imagem, ela é baixada e salva de novo.
+Salvar uma Ref que já está no Board (mesmos `source` e `key`) não escreve nada e devolve o arquivo que já existe. Com um `note`, só a nota no Sidecar dela muda. Se você apagou aquela imagem, ela é baixada e salva de novo.
 
 ## Campos do Sidecar
 
@@ -84,6 +84,7 @@ Um Sidecar de verdade, escrito pelo `save` em 2026-12-02 para um pin salvo pela 
 | `mimeType`, `bytes` | O que foi escrito |
 | `savedAt` | Data e hora em ISO |
 | `palette`, `dhash` | Presentes quando quem chamou os passou (o pipeline calcula os dois) |
+| `note` | Por que você salvou, em até 500 caracteres. Presente quando o `save` recebeu um `note`. Você pode editar |
 | `imageUrl` | A URL que de fato respondeu ao download, depois dos recuos de tamanho. Pode ser diferente de `ref.imageUrl` |
 
 `ref.author` é a conta do Pinterest que fixou a imagem, muitas vezes um colecionador e não o criador. `ref.sourceLink` é a página para a qual o pin aponta. Use os dois quando der o crédito, e veja [Dar crédito às suas referências](./recipes.md#dar-crédito-às-suas-referências).
@@ -108,7 +109,7 @@ Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funç�
 Um conflito de merge pode quebrá-lo, e você pode apagá-lo sem querer. Nesse caso a lista é refeita a partir dos Sidecars em disco, e o resultado da ferramenta avisa em `rebuilt`:
 
 - O `library` e o `moodboard` usam a lista em memória. Eles nunca escrevem o `index.json`.
-- O próximo `save` escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
+- O próximo `save` ou `remove` escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
 - A lista nova só tem as imagens com nome dado pelo `save`, que existem e que têm um Sidecar válido, tudo dentro da Library. Elas ficam na ordem do número do arquivo.
 - Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele.
 - Uma Library sem Refs salvas continua vazia.
@@ -120,15 +121,16 @@ Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os
 | Regra | Como |
 |---|---|
 | Nada fora da Library | `assertInside` recusa um caminho que sai da raiz, por `..` ou por caminho absoluto, e confere de novo depois de resolver os symlinks do pai existente mais próximo |
-| Uma Library do arquivo de config fica no projeto | Um `library` do `botticelli.config.json` precisa ficar dentro do diretório de trabalho, lexicamente e depois de resolver os symlinks da raiz ou do pai existente mais próximo; senão o `save`, o `moodboard` e o `library` do servidor MCP recusam (`outside the project folder`). Só `BOTTICELLI_LIBRARY` pode apontar para fora, symlink incluído |
-| Uma raiz padrão que é symlink é recusada | Quando nem `library` na config nem `BOTTICELLI_LIBRARY` estão definidos, o `save`, o `moodboard` e o `library` recusam (`outside the library`) se o próprio `refs/` for um symlink |
+| Uma Library do arquivo de config fica no projeto | Um `library` do `botticelli.config.json` precisa ficar dentro do diretório de trabalho, lexicamente e depois de resolver os symlinks da raiz ou do pai existente mais próximo; senão o `save`, o `remove`, o `moodboard` e o `library` do servidor MCP recusam (`outside the project folder`). Só `BOTTICELLI_LIBRARY` pode apontar para fora, symlink incluído |
+| Uma raiz padrão que é symlink é recusada | Quando nem `library` na config nem `BOTTICELLI_LIBRARY` estão definidos, o `save`, o `remove`, o `moodboard` e o `library` recusam (`outside the library`) se o próprio `refs/` for um symlink |
 | Nada lido de fora | Um `index.json`, uma imagem ou um Sidecar que é um symlink para fora da Library é recusado ou pulado, e a ferramenta `library` nunca devolve o caminho dele |
 | A Source vence o Sidecar | Uma Ref lida de um Sidecar nunca substitui, por trás de um Handle, o que a própria Source disse sobre aquela Ref |
 | Sem symlinks quebrados | Um symlink quebrado no caminho é recusado: o código nunca confia para onde ele aponta |
 | Sem sobrescrever | Um save primeiro confere o nome com `lstat`, então qualquer coisa que já esteja nele, até um symlink quebrado, conta como nome em uso. Depois o arquivo é criado com criação exclusiva (`O_EXCL`). Se o nome está em uso, um sufixo é acrescentado (`-2`, `-3`, ...) |
 | Sem saves pela metade | A imagem e o sidecar são criados juntos. Se o sidecar ou a atualização do índice falhar, os arquivos são removidos |
+| Só os próprios arquivos são apagados | O `remove` só apaga um arquivo quando ele está listado naquele Board, o nome e o Sidecar são o que o `save` escreve, e ele é um arquivo comum na pasta do próprio Board. Um symlink, uma pasta de Board e qualquer outro arquivo são recusados |
 | Índice atômico | O `index.json` é escrito em um arquivo temporário e renomeado por cima do antigo. Um arquivo quebrado é copiado para `index.json.broken-<time>` antes de ser substituído |
-| Um save por vez | Um save segura o `index.lock` na raiz da Library enquanto muda os arquivos, então dois processos nunca perdem as entradas um do outro |
+| Uma mudança por vez | Um `save` ou `remove` segura o `index.lock` na raiz da Library enquanto muda os arquivos, então dois processos nunca perdem as entradas um do outro |
 | Limite de tamanho | 30 MB por arquivo por padrão (opção `maxBytes`). Um arquivo maior é recusado |
 | Nomes de Board seguros | Um Board chamado `__proto__` ou `constructor` é uma chave comum, não um risco de protótipo |
 | Nomes com limite | O tamanho do nome de um Board, de uma chave do `index.json` ou da key de uma Ref é conferido ou cortado antes de qualquer outra coisa. Uma entrada do índice com a chave longa demais é pulada |
@@ -167,7 +169,7 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 - As Refs e os créditos vêm dos Sidecars do Board. Uma Ref cuja imagem não existe mais fica de fora. Um Board sem Refs salvas é um erro (`Board "<name>" has no saved refs`).
 - A paleta consolidada (com o título *Palettæ*) vem de `mergePalettes`. Ela usa a paleta de cada Sidecar.
 - O visual segue a identidade de [Visual identity](../brand.md): papel Charta, tinta Sepia, um filete vermelho sob o título.
-- As Refs ficam em colunas: 4 em tela larga, 2 abaixo de 700 px e 1 abaixo de 400 px. Cada uma tem um número (`Tab. 01`), o título, o autor, um link para o site de origem e as suas próprias amostras de cor.
+- As Refs ficam em colunas: 4 em tela larga, 2 abaixo de 700 px e 1 abaixo de 400 px. Cada uma tem um número (`Tab. 01`), o título, o autor, um link para o site de origem, a sua nota quando existe, e as suas próprias amostras de cor.
 - A lista de créditos (com o título *Fontes*) fica no rodapé, numerada como as Refs. Cada linha traz o autor, o link de origem e a página do Pinterest, quando a Ref tem uma:
 
 ```html
@@ -175,7 +177,7 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 ```
 
 - É HTML e CSS simples, sem script. As imagens são ligadas pelo nome relativo do arquivo, então você pode abrir a página direto do disco ou hospedar a pasta inteira do Board onde quiser.
-- O texto vindo de um Sidecar é escapado. Um link só é criado para endereços `http:` e `https:`.
+- O texto vindo de um Sidecar, a nota incluída, é escapado. Um link só é criado para endereços `http:` e `https:`.
 - A página pede duas fontes, Cinzel e EB Garamond, ao Google Fonts. Sem internet, ou se o pedido for bloqueado, a página usa Georgia. O servidor em si não faz esse pedido. Quem faz é o seu navegador, quando você abre a página.
 - A página é escrita em um arquivo temporário e renomeada, então um symlink em `moodboard.html` é substituído, não seguido.
 - A ferramenta `save` baixa a imagem de uma Ref no tamanho original, então uma Ref de vídeo é salva como a imagem estática dela.
@@ -193,6 +195,8 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 **Um arquivo tem o sufixo `-2`.** O primeiro nome já estava em uso, talvez por um arquivo que você adicionou à mão. O sufixo é proposital: nada é sobrescrito.
 
 **Posso colocar a Library no git?** Pode. O `.gitignore` do próprio repositório ignora `/refs/` só para testes locais. Mantenha os sidecars junto das imagens: eles guardam o crédito.
+
+**Como tiro uma Ref de um Board?** Peça ao agente, que usa o [`remove`](./tools.md#remove). Você também pode apagar a imagem e o Sidecar dela: uma entrada sem imagem fica de fora.
 
 **Posso mover ou renomear a pasta de um Board?** Não faça isso. O `index.json` lista a pasta pelo slug.
 
