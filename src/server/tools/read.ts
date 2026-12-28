@@ -80,8 +80,8 @@ interface ListOptions extends ReadOptions {
   cursor?: string;
   sheet: boolean;
   /**
-   * `source` keeps the feeds' own order, `rank` orders the whole set by score, and `turns` ranks each
-   * feed on its own and lets them take turns, so one cannot crowd out another.
+   * `source` keeps the feeds' own order, `rank` applies `rank()` to the whole set, and `turns` applies it
+   * to each feed on its own and lets them take turns, so one cannot crowd out another.
    */
   order: 'source' | 'rank' | 'turns';
 }
@@ -109,7 +109,8 @@ const MAX_REFILLS = 2;
  * asking for only as many as are missing: a refill never brings more than fits, so `next` never skips a
  * ref. One feed that fails does not take the others with it: it is reported in `failed`, and the call
  * fails only when every feed did. A feed that came back short has ended or used up its pages, so it is not asked again. Then
- * order → limit → Handles → Sheet. A cancelled call stops at the next step, and renumbers nothing.
+ * order → limit → Handles → Sheet; what the limit leaves out is counted in `dropped`. A cancelled call
+ * stops at the next step, and renumbers nothing.
  */
 async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): Promise<Listing> {
   const filters: FilterOptions = { ...ctx.config.filters, ...opts.filters };
@@ -172,6 +173,8 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
     const handle = handleOf.get(refId(of));
     dropped.push(handle ? `repost of ${handle}` : 'repost');
   }
+  // Several feeds can pass more than `limit` between them.
+  for (let cut = ordered.length - numbered.length; cut > 0; cut--) dropped.push('over the limit');
 
   let sheet: Uint8Array | undefined;
   if (opts.sheet && numbered.length > 0) {
@@ -289,7 +292,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'search',
     {
       description:
-        'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n, reading on until `limit` refs pass; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
+        'Search the sources for visual references. Filters, removes reposts and numbers the refs #1..#n in the source\'s own order (saved counts raise a ref, low-res ones go last), reading on until `limit` refs pass; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
         query: z
           .union([text.min(1), z.array(text.min(1)).min(1).max(3)])
@@ -322,7 +325,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
           })
         )
       );
-      // Scores do not compare across Sources (only some count saves), so those take turns too.
+      // Save counts do not compare across Sources (only some give them), so those take turns too.
       const order = feeds.length > 1 ? 'turns' : 'rank';
       return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order, signal }));
     })

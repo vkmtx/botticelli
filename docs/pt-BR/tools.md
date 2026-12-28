@@ -29,7 +29,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 
 | Ferramenta | Grupo | Para que serve | Escreve em disco? | Precisa de |
 |---|---|---|---|---|
-| [`search`](#search) | Find | Busca, filtra, ranqueia e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
+| [`search`](#search) | Find | Busca, filtra, ordena e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
 | [`related`](#related) | Find | "Mais como este" para um pin | Não (só cache) | Capability `related` |
 | [`collection`](#collection) | Find | As Refs de um board do Pinterest | Não (só cache) | Capability `collection` |
 | [`visual_search`](#visual_search) | Find | "Mais como este" para um pin ou uma região dele | Não (só cache) | Capability `visualSearch`, ou seja, um [login](./login.md) |
@@ -86,7 +86,7 @@ As Refs da busca, dos boards e do related do Pinterest sem login não têm id de
 
 ### `search`
 
-Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Com `sheet: true` também devolve uma contact Sheet. **Somente leitura** (escreve no cache, não no seu projeto).
+Busca na Source, filtra, remove Reposts e numera as Refs `#1…#n`, na ordem da própria Source. Com `sheet: true` também devolve uma contact Sheet. **Somente leitura** (escreve no cache, não no seu projeto).
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
@@ -103,11 +103,13 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você passa vence, chave por chave, a mesma chave no arquivo de configuração.
 
-O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ranqueia o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` aceitam os mesmos `filters` e completam o `limit` do mesmo jeito. As quatro descartam Refs de baixa resolução e sites de lojas e bancos de imagens, a menos que a configuração ou a chamada digam outra coisa, então para trazer tudo o que um board tem, passe `{"excludeLowRes": false, "blockDomains": []}`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
+O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ordena o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` aceitam os mesmos `filters` e completam o `limit` do mesmo jeito. As quatro descartam Refs de baixa resolução e sites de lojas e bancos de imagens, a menos que a configuração ou a chamada digam outra coisa, então para trazer tudo o que um board tem, passe `{"excludeLowRes": false, "blockDomains": []}`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
+
+**A ordem.** A ordem da própria Source é a ordem de relevância dela, e o `search` a mantém. Duas coisas mudam a posição de uma Ref: uma de baixa resolução (só aparece com `excludeLowRes: false`) vai para o fim, e a contagem de saves sobe uma Ref, quando a Source informa. O Pinterest sem login não informa nenhuma, então a ordem é a do próprio Pinterest. Nem a origem conhecida nem o tamanho da imagem contam.
 
 A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
 
-**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
+**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ordenada sozinha. Depois as buscas se revezam (a primeira de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. A lista para em `limit`, e o `dropped` conta as Refs que não couberam como `over the limit`. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
 
 Requisição (esta produziu a Sheet acima):
 
@@ -161,7 +163,7 @@ Resultado, cortado para duas Refs (`…` marca o que foi cortado). O servidor ma
 
 Cada Ref mostra o que serve para escolher: `title` (o texto alternativo quando não há título, com no máximo 120 caracteres), tamanho, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` quando existe, `lowRes: true` se for de baixa resolução e `video` se for vídeo. O [`get`](#get) com o Handle dá todos os campos: descrição, URL da imagem, link de origem, coleção.
 
-O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` e `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado). A Sheet vem depois do texto, como imagem.
+O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>`, `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado) e `over the limit` (a Ref passou em tudo, mas várias buscas ou Sources juntas acharam mais que `limit`). A Sheet vem depois do texto, como imagem.
 
 Quando várias buscas ou Sources são consultadas e uma falha, as outras ainda respondem, e `failed` lista a que falhou: `{ "source": "pinterest", "query": "…", "error": "…" }`. A chamada só é um erro quando todas falham. Várias Sources se revezam no resultado, como várias buscas.
 

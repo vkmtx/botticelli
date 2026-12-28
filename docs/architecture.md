@@ -155,7 +155,7 @@ The Pipeline is source-agnostic. Every step is a pure function of its input. It 
 | Filters | `applyFilters` | Drops refs and says why. See below |
 | Dedupe | `dhash`, `hamming`, `dedupe` | 64-bit difference hash of the thumbnail. A Repost is a ref within 6 bits of one already kept whose pixels also match |
 | Palette | `palette`, `mergePalettes` | Up to 5 colours by k-means in L\*a\*b\* over at most 64×64 pixels. `mergePalettes` builds one palette for a set |
-| Rank | `rank`, `score` | Stable sort: known origin +2, low-res −3, log10(saves+1), width up to 1600 |
+| Rank | `rank` | Stable sort over the Source's order: low-res refs go last, and a known save count raises a ref. With no saves the order is the Source's own. Origin and size do not count |
 | Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, 1568 px wide by default |
 
 Filter order is: blocked domain, media, low-res, minimum width, orientation. The first failing filter gives the reason. The default blocked domains are shops and stock sites (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock and similar). Read the list in `src/pipeline/filters.ts`.
@@ -193,7 +193,7 @@ A logged-out search for `brutalist poster typography` returns a pin object. Here
 3. `applyFilters` checks the domain against the blocked list, then media, low-res, width and orientation. A pin whose `sourceDomain` is `etsy.com` is dropped with the reason `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` downloads a 236 px rendition. `decode` turns it into pixels.
 5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a candidate: the two thumbnails are then compared at 32×32, allowing for a small crop on any side, and so is the content alone when the background is plain, because on a plain background different logos have close hashes. If they match, the ref is a Repost and is dropped, with a pointer to the ref it copies.
-6. `palette` gives up to 5 colours. `rank` scores the ref.
+6. `palette` gives up to 5 colours. `rank` leaves the ref where Pinterest put it: this search gives no save counts, and the pin is not low-res.
 7. `renderSheet` draws the thumbnail in a numbered cell.
 
 A runnable version of steps 4 to 7 is in [Getting started](./getting-started.md#worked-example-search-filter-dedupe-sheet).

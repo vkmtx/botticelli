@@ -496,6 +496,39 @@ describe('filling the limit', () => {
   });
 });
 
+describe('the order of a search', () => {
+  const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
+  /** The first is the best match and the least impressive: narrow and with no origin. */
+  const feed = (q: string) => [
+    makeRef(`${q}1`, { width: 600 }),
+    makeRef(`${q}2`, { width: 700 }),
+    makeRef(`${q}3`, { width: 3000, sourceDomain: 'behance.net' }),
+  ];
+
+  it('one query keeps the Source order, with nothing cut and nothing reported', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource(feed('a'))] }));
+    const body = json(await call(client, 'search', { query: 'x' }));
+    expect(titles(body)).toEqual(['a1', 'a2', 'a3']);
+    expect(body.dropped).toEqual([]);
+  });
+
+  it("several queries cut by the Source's order and say how many refs the limit left out", async () => {
+    const source = fakeSource([], { byQuery: { a: feed('a'), b: feed('b') } });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: ['a', 'b'], limit: 3 }));
+    expect(titles(body)).toEqual(['a1', 'b1', 'a2']);
+    expect(body.dropped).toEqual([{ reason: 'over the limit', count: 3 }]);
+    expect(body.next).toBeUndefined();
+  });
+
+  it('a low-res ref the call lets in goes after the others', async () => {
+    const source = fakeSource([makeRef('small', { lowRes: true, width: 300 }), makeRef('a'), makeRef('b')]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: 'x', filters: { excludeLowRes: false } }));
+    expect(titles(body)).toEqual(['a', 'b', 'small']);
+  });
+});
+
 describe('filters on the other list tools', () => {
   const refs = [
     makeRef('shop', { sourceDomain: 'etsy.com' }),

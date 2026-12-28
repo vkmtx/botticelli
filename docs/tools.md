@@ -29,7 +29,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 | Tool | Group | Purpose | Writes to disk? | Needs |
 |---|---|---|---|---|
-| [`search`](#search) | Find | Search, filter, rank and number Refs. Optional Sheet | No (cache only) | `search` Capability |
+| [`search`](#search) | Find | Search, filter, order and number Refs. Optional Sheet | No (cache only) | `search` Capability |
 | [`related`](#related) | Find | "More like this" for one pin | No (cache only) | `related` Capability |
 | [`collection`](#collection) | Find | The Refs of a Pinterest board | No (cache only) | `collection` Capability |
 | [`visual_search`](#visual_search) | Find | "More like this" for one pin or a region of it | No (cache only) | `visualSearch` Capability, so a [login](./login.md) |
@@ -86,7 +86,7 @@ Refs from logged-out Pinterest search, boards and related have no pin id. Their 
 
 ### `search`
 
-Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
+Search the Source, filter, remove Reposts and number the Refs `#1…#n`, in the Source's own order. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -103,11 +103,13 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` take the same `filters` and fill their `limit` the same way. All four drop low-res Refs and shop and stock sites unless the config or the call says otherwise, so to bring in everything a board holds, pass `{"excludeLowRes": false, "blockDomains": []}`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and orders the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` take the same `filters` and fill their `limit` the same way. All four drop low-res Refs and shop and stock sites unless the config or the call says otherwise, so to bring in everything a board holds, pass `{"excludeLowRes": false, "blockDomains": []}`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
+
+**The order.** The Source's own order is its relevance order, and `search` keeps it. Two things move a Ref: a low-res one (only there with `excludeLowRes: false`) goes to the end, and a save count raises a Ref, when the Source gives one. Logged-out Pinterest gives none, so the order is then Pinterest's own. Neither a known origin nor the size of the image counts.
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
-**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ordered on its own. Then the queries take turns (the first of each, then the second…), so one cannot crowd out another; a Ref both queries find comes back once. The list stops at `limit`, and `dropped` counts the Refs that did not fit as `over the limit`. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
 
 Request (this one produced the Sheet above):
 
@@ -161,7 +163,7 @@ Result, trimmed to two Refs (`…` marks what was cut). The server sends it on o
 
 Each Ref shows what you choose by: `title` (the alt text when there is no title, 120 characters at most), size, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` when it has one, `lowRes: true` for a low-res one and `video` for a video. [`get`](#get) with its Handle gives every field: description, image URL, source link, collection.
 
-`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of #<n>` (just `repost` when the Ref it copies is not in the result). The Sheet follows the text as an image.
+`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>`, `repost of #<n>` (just `repost` when the Ref it copies is not in the result) and `over the limit` (the Ref passed everything, but several queries or Sources found more than `limit` together). The Sheet follows the text as an image.
 
 When several queries or Sources are searched and one fails, the others still answer, and `failed` lists it: `{ "source": "pinterest", "query": "…", "error": "…" }`. The call is an error only when all of them fail. Several Sources take turns in the result, like several queries.
 
