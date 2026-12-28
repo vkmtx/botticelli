@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -99,6 +99,57 @@ describe.skipIf(process.platform === 'win32')('ffmpeg adapter with a stand-in pr
     const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: path.relative(process.cwd(), bin) } });
     expect(text(await frames.extract(video, [0], 320))).toEqual(['ran']);
   });
+
+  const NO_FRAME = 'process.stderr.write("Error: received no packets"); process.exitCode = 1;';
+
+  it('a time with no frame shows the nearest earlier frame, else the nearest later one', async () => {
+    const bin = await fakeFfmpeg(dir, `if (time === 0 || time === 3 || time > 4) { ${NO_FRAME} } else process.stdout.write('at ' + time);`);
+    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: bin } });
+    const got = text(await frames.extract(video, [0, 1, 2, 3, 4, 5, 6], 320));
+    expect(got).toEqual(['at 1', 'at 1', 'at 2', 'at 2', 'at 4', 'at 4', 'at 4']);
+  });
+
+  it('fails when no time gives a frame', async () => {
+    const bin = await fakeFfmpeg(dir, NO_FRAME);
+    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: bin } });
+    await expect(frames.extract(video, [1, 2], 320)).rejects.toThrow('ffmpeg found no frame at 1.0, 2.0 s');
+  });
+
+  it('times out when the program is gone but a child of it still holds the pipes', async () => {
+    const bin = await fakeFfmpeg(
+      dir,
+      `require('node:child_process').spawn('sleep', ['5'], { stdio: 'inherit', detached: true }).unref();`
+    );
+    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: bin }, timeoutMs: 1500 });
+    const started = Date.now();
+    await expect(frames.extract(video, [0], 320)).rejects.toThrow(/timed out/);
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+  it('any other failure ends the call: the other runs are over when it rejects, and no new one starts', async () => {
+    const log = path.join(dir, 'pids');
+    // The first run fails once all four are up; the others would go on for a minute.
+    const bin = await fakeFfmpeg(
+      dir,
+      `fs.appendFileSync(${JSON.stringify(log)}, process.pid + '\\n');
+const up = () => fs.readFileSync(${JSON.stringify(log)}, 'utf8').trim().split('\\n').length;
+if (time === 0) setInterval(() => { if (up() >= 4) { process.stderr.write('broken file'); process.exit(1); } }, 10);
+else setTimeout(() => {}, 60_000);`
+    );
+    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: bin } });
+    await expect(frames.extract(video, [0, 1, 2, 3, 4, 5, 6, 7], 320)).rejects.toThrow('ffmpeg failed: broken file');
+    const pids = (await readFile(log, 'utf8')).trim().split('\n').map(Number);
+    expect(pids).toHaveLength(4);
+    const alive = pids.filter((pid) => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    });
+    for (const pid of alive) process.kill(pid, 'SIGKILL');
+    expect(alive).toEqual([]);
+  });
 });
 
 describe.skipIf(!hasFfmpeg)('ffmpeg adapter with the real binary', () => {
@@ -140,6 +191,24 @@ describe.skipIf(!hasFfmpeg)('ffmpeg adapter with the real binary', () => {
 
   it('a time past the end is an error, not an empty image', async () => {
     await expect(frames.extract(video, [60], 160)).rejects.toThrow(/frame/i);
+  });
+
+  it.each([
+    ['sound longer than the picture', ['testsrc=duration=5:size=320x240:rate=10', '-f', 'lavfi', '-i', 'sine=duration=8']],
+    ['one picture every three seconds', ['testsrc=duration=9:size=320x240:rate=1/3']],
+  ])('a video with %s gives a still for every time', async (name, [picture, ...rest]) => {
+    const file = path.join(dir, `${name}.mp4`);
+    const made = spawnSync(
+      process.env.BOTTICELLI_FFMPEG || 'ffmpeg',
+      ['-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', picture!, ...rest, '-pix_fmt', 'yuv420p', file],
+      { encoding: 'utf8' }
+    );
+    expect(made.stderr).toBe('');
+    const seconds = await frames.duration(file);
+    const jpegs = await frames.extract(file, Array.from({ length: 8 }, (_, i) => (i * seconds) / 8), 160);
+    expect(jpegs).toHaveLength(8);
+    for (const bytes of jpegs) expect(decode(bytes, 'image/jpeg').width).toBe(160);
+    expect(Buffer.from(jpegs[7]!).equals(Buffer.from(jpegs[0]!))).toBe(false);
   });
 
   it('a file that is not a video is an error carrying ffmpeg\'s reason', async () => {
