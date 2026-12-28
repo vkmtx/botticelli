@@ -23,13 +23,32 @@ export function timeoutMs(): number {
   return ms >= 1 && ms <= MAX_TIMER_MS ? ms : DEFAULT_TIMEOUT_MS;
 }
 
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Waits for `work`, or rejects with the signal's reason as soon as it aborts. `work` itself goes on: stopping it is its owner's job. */
+export function abortable<T>(work: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+/** Rejects with the signal's reason when it aborts first. */
+export async function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await abortable(new Promise<void>((resolve) => (timer = setTimeout(resolve, ms))), signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** The wait a 429 asks for, in ms (`Retry-After` in seconds or as a date); 0 when it asks for none. */
 function retryAfterMs(res: Response): number {
   const raw = res.status === 429 ? (res.headers.get('retry-after')?.trim() ?? '') : '';
   const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : /[a-z]/i.test(raw) ? Date.parse(raw) - Date.now() : 0;
-  return ms > 0 ? ms : 0;
+  return Number.isNaN(ms) ? 0 : Math.max(ms, 0);
 }
 
 /** ` (Pinterest asks to wait 10 minutes…)`, to end an error message with; empty when the answer names no wait. */
@@ -79,18 +98,22 @@ export interface Http {
   /**
    * One request. `retries` extra attempts are made on 429 and 5xx answers, waiting 1 s, 2 s… or as long
    * as a 429 asks, up to 10 s. A 429 that asks for longer is returned at once: `waitText` says how long.
-   * Throws NetworkError when the host cannot be reached or stays silent past the timeout.
+   * Throws NetworkError when the host cannot be reached or stays silent past the timeout. `init.signal` is
+   * the caller's cancel: it ends a request or a wait at once, with the signal's reason and never a NetworkError.
    */
   send(url: string, init?: RequestInit, retries?: number): Promise<Response>;
-  /** The whole body. The timeout applies to the silence between chunks, not to the transfer. */
-  read(res: Response, url: string, maxBytes?: number): Promise<Uint8Array>;
+  /** The whole body. The timeout applies to the silence between chunks, not to the transfer. `signal` as in `send`. */
+  read(res: Response, url: string, maxBytes?: number, signal?: AbortSignal): Promise<Uint8Array>;
 }
 
 export function createHttp(transport: Transport): Http {
   async function once(url: string, init: RequestInit | undefined): Promise<Response> {
     const host = hostOf(url);
     const ms = timeoutMs();
+    const cancel = init?.signal;
+    cancel?.throwIfAborted();
     const ctl = new AbortController();
+    const signal = cancel ? AbortSignal.any([ctl.signal, cancel]) : ctl.signal;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const silent = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -99,8 +122,9 @@ export function createHttp(transport: Transport): Http {
       }, ms);
     });
     try {
-      return await Promise.race([transport(url, { ...init, signal: ctl.signal }), silent]);
+      return await abortable(Promise.race([transport(url, { ...init, signal }), silent]), cancel);
     } catch (err) {
+      cancel?.throwIfAborted();
       throw asNetworkError(err, host);
     } finally {
       clearTimeout(timer);
@@ -108,13 +132,13 @@ export function createHttp(transport: Transport): Http {
   }
 
   /** Waits for one chunk; a stalled stream is cut and reported as a network failure. */
-  async function chunk(reader: ReadableStreamDefaultReader<Uint8Array>, host: string, ms: number) {
+  async function chunk(reader: ReadableStreamDefaultReader<Uint8Array>, host: string, ms: number, signal?: AbortSignal) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stalled = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(unreachable(host, `no data for ${ms} ms while reading the body`)), ms);
     });
     try {
-      return await Promise.race([reader.read(), stalled]);
+      return await abortable(Promise.race([reader.read(), stalled]), signal);
     } finally {
       clearTimeout(timer);
     }
@@ -128,11 +152,11 @@ export function createHttp(transport: Transport): Http {
         const asked = retryAfterMs(res);
         if (!transient || attempt >= retries || asked > MAX_RETRY_AFTER_MS) return res;
         void res.body?.cancel().catch(() => {});
-        await sleep(Math.max(1000 * 2 ** attempt, asked));
+        await sleep(Math.max(1000 * 2 ** attempt, asked), init?.signal);
       }
     },
 
-    async read(res, url, maxBytes = Infinity) {
+    async read(res, url, maxBytes = Infinity, signal) {
       const host = hostOf(url);
       const mb = (n: number) => Math.round(n / 1024 / 1024);
       const tooBig = () => new RefusedError(`${url} is over the ${mb(maxBytes)} MB limit`);
@@ -148,7 +172,7 @@ export function createHttp(transport: Transport): Http {
       let total = 0;
       try {
         for (;;) {
-          const step = await chunk(reader, host, timeoutMs());
+          const step = await chunk(reader, host, timeoutMs(), signal);
           if (step.done) break;
           total += step.value.byteLength;
           if (total > maxBytes) throw tooBig();
@@ -156,6 +180,7 @@ export function createHttp(transport: Transport): Http {
         }
       } catch (err) {
         void reader.cancel().catch(() => {});
+        signal?.throwIfAborted();
         throw err instanceof RefusedError || err instanceof NetworkError
           ? err
           : unreachable(host, `the connection broke while reading the body (${reasonOf(err)})`);

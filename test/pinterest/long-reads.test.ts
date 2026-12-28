@@ -1,9 +1,12 @@
 // Long reads, offline: what a call keeps when a later page fails, when it stops paging, how long it
 // waits when Pinterest asks it to, and what a cancel does at each step.
+import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError, SourceError } from '../../src/core/errors.js';
 import type { Page, Transport } from '../../src/core/types.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
+import type { HuntBrowser, HuntResponse } from '../../src/sources/pinterest/hunter.js';
+import { DEFAULT_ENDPOINTS } from '../../src/sources/pinterest/registry.js';
 import { decodeCursor, img, json, resourceName, rr, sentOptions, tmpFile } from './helpers.js';
 
 beforeEach(() => {
@@ -181,5 +184,198 @@ describe('a rate limit that says how long to wait', () => {
       expect(error).toBeInstanceOf(SourceError);
       expect((error as Error).message).toContain('HTTP 429 (Pinterest asks to wait 10 minutes before the next request)');
     }
+  });
+});
+
+describe('a cancelled call', () => {
+  const PIN = '777';
+  const reason = new Error('the user pressed Esc');
+  /** One answer for every resource, so every call works when it is not cancelled. */
+  const site = (name: string): Response => {
+    if (name === 'BoardResource') return json(rr({ id: '555', name: 'B', pin_count: 3 }));
+    if (name === 'PinResource') return json(rr(pin(PIN)));
+    return json(rr(range(1, 3), 'more'));
+  };
+  type Src = ReturnType<typeof createPinterestSource>;
+  const reads: [string, (s: Src, signal: AbortSignal) => Promise<unknown>][] = [
+    ['search', (s, signal) => s.search('cats', { limit: 9, signal })],
+    ['related', (s, signal) => s.related!(PIN, { limit: 9, signal })],
+    ['related from a short link', (s, signal) => s.related!('https://pin.it/abc', { limit: 9, signal })],
+    ['collection', (s, signal) => s.collection!('u/b', { limit: 9, signal })],
+    ['get', (s, signal) => s.get!(PIN, { signal })],
+    ['health', (s, signal) => s.health!({ signal })],
+    ['fetchImage', (s, signal) => s.fetchImage('https://i.pinimg.com/originals/aa/bb/cc/x.jpg', 'thumb', { signal })],
+    ['fetchVideo', (s, signal) => s.fetchVideo('https://v1.pinimg.com/videos/x_720w.cmfv', { signal })],
+  ];
+
+  it.each(reads)('%s: cancelled before it starts, it makes no request and rejects with the reason', async (_n, run) => {
+    const calls: string[] = [];
+    const src = createPinterestSource({
+      transport: async (url) => {
+        calls.push(url);
+        return site(resourceName(url));
+      },
+      registryFile: tmpFile(),
+    });
+    const { error } = await settle(() => run(src, AbortSignal.abort(reason)));
+    expect(error).toBe(reason);
+    expect(calls).toEqual([]);
+  });
+
+  it.each(reads)('%s: cancelled while a request hangs, it ends at once and starts nothing else', async (_n, run) => {
+    const calls: string[] = [];
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const ctl = new AbortController();
+    const src = createPinterestSource({
+      transport: (url, init) => {
+        calls.push(url);
+        signals.push(init?.signal);
+        return new Promise<Response>(() => {}); // ignores the signal, as a badly behaved transport would
+      },
+      registryFile: tmpFile(),
+    });
+    setTimeout(() => ctl.abort(reason), 50);
+    const { error, waited } = await settle(() => run(src, ctl.signal));
+    expect(error).toBe(reason);
+    expect(waited).toBe(50);
+    expect(calls).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('visualSearch honours it too', async () => {
+    vi.useRealTimers(); // the cookie file is read with real I/O
+    vi.stubEnv('BOTTICELLI_TIMEOUT_MS', '500');
+    const file = tmpFile('pinterest.cookie');
+    fs.mkdirSync(file.slice(0, file.lastIndexOf('/')), { recursive: true });
+    fs.writeFileSync(file, '_pinterest_sess=FAKE', { mode: 0o600 });
+    const ctl = new AbortController();
+    const calls: string[] = [];
+    const src = createPinterestSource({
+      transport: (url) => {
+        calls.push(url);
+        ctl.abort(reason);
+        return new Promise<Response>(() => {});
+      },
+      registryFile: tmpFile(),
+      cookieFile: file,
+    });
+    await expect(src.visualSearch!(PIN, { signal: ctl.signal })).rejects.toBe(reason);
+    expect(calls).toHaveLength(1);
+    expect(src.capabilities().visualSearch).toBe(true);
+  });
+
+  it('a body that stops half way ends with the cancel, not as a network failure', async () => {
+    const ctl = new AbortController();
+    const src = createPinterestSource({
+      transport: async () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array([1])) }), { headers: { 'content-type': 'image/jpeg' } }),
+      registryFile: tmpFile(),
+    });
+    setTimeout(() => ctl.abort(reason), 50);
+    const { error, waited } = await settle(() => src.fetchImage('https://i.pinimg.com/avatars/x.jpg', 'thumb', { signal: ctl.signal }));
+    expect(error).toBe(reason);
+    expect(waited).toBe(50);
+  });
+
+  it.each([
+    ['the wait before a retry', () => json({}, 503), 500, 1],
+    ['the wait before a re-read', (_n: string, bm: string) => json(rr(range(1, 3), bm === '' ? 'b1' : 'b2')), 200, 2],
+  ])('ends %s, and gives no partial page', async (_n, answer, at, requests) => {
+    const ctl = new AbortController();
+    const f = feed(answer);
+    setTimeout(() => ctl.abort(reason), at);
+    const { error, waited } = await settle(() => f.src.search('cats', { limit: 9, signal: ctl.signal }));
+    expect(error).toBe(reason);
+    expect(waited).toBe(at);
+    expect(f.calls).toHaveLength(requests);
+  });
+
+  it('between pages: no further page is asked for', async () => {
+    const ctl = new AbortController();
+    const f = feed((_name, bm) => {
+      if (bm === 'b1') ctl.abort(reason);
+      return json(bm === '' ? rr(range(1, 3), 'b1') : rr(range(4, 6), 'b2'));
+    });
+    const { error } = await settle(() => f.src.search('cats', { limit: 90, signal: ctl.signal }));
+    expect(error).toBe(reason);
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['our own error class', new SourceError('pinterest', 'cancelled', 404)],
+    ['a network error', new NetworkError('x', 'cancelled')],
+  ])('a reason that is %s is not taken for a failed endpoint: no failover, no promotion, no hunt', async (_n, why) => {
+    vi.stubEnv('BOTTICELLI_HUNTER', '');
+    const ctl = new AbortController();
+    const calls: string[] = [];
+    const file = tmpFile();
+    const launchBrowser = vi.fn(async (): Promise<HuntBrowser> => {
+      throw new Error('no browser');
+    });
+    const src = createPinterestSource({
+      transport: async (url) => {
+        calls.push(resourceName(url));
+        ctl.abort(why);
+        return json({}, 404);
+      },
+      registryFile: file,
+      launchBrowser,
+    });
+    const { error } = await settle(() => src.related!(PIN, { signal: ctl.signal }));
+    expect(error).toBe(why);
+    expect(calls).toEqual(['RelatedPinFeedResource']);
+    expect(launchBrowser).not.toHaveBeenCalled();
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('a caller that cancels leaves the shared hunt running for the others', async () => {
+    vi.stubEnv('BOTTICELLI_HUNTER', '');
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const sniffed = (query: string): HuntResponse => {
+      const url = `https://www.pinterest.com/resource/NewSearchResource/get/?source_url=${encodeURIComponent(`/search/pins/?q=${query}&rs=typed`)}&data=${encodeURIComponent(JSON.stringify({ options: { query, scope: 'pins' } }))}`;
+      return { url: () => url, text: async () => 'pinimg', request: () => ({ url: () => url, headers: () => ({ 'x-pinterest-pws-handler': 'www/search/[scope].js' }) }) };
+    };
+    let closed = 0;
+    const launchBrowser = vi.fn(async (): Promise<HuntBrowser> => ({
+      newContext: async () => ({
+        addCookies: async () => {},
+        newPage: async () => {
+          let tell: (r: HuntResponse) => void = () => {};
+          return {
+            on: (_e: string, fn: (r: HuntResponse) => void) => {
+              tell = fn;
+            },
+            goto: async (page: string) => {
+              await new Promise((r) => setTimeout(r, 1000)); // the site takes a second
+              tell(sniffed(new URL(page).searchParams.get('q')!));
+              return null;
+            },
+            waitForTimeout: async () => {},
+            mouse: { wheel: async () => {} },
+          };
+        },
+      }),
+      close: async () => {
+        closed++;
+      },
+    }));
+    const src = createPinterestSource({
+      transport: async (url) => (resourceName(url) === 'NewSearchResource' ? json(rr([pin('1')], '-end-')) : json({}, 404)),
+      registryFile: tmpFile(),
+      endpoints: { ...DEFAULT_ENDPOINTS, search: [{ ...DEFAULT_ENDPOINTS.search![0]!, resource: 'DeadSearchResource' }] },
+      launchBrowser,
+    });
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(reason), 300);
+    const [gone, stays] = await Promise.all([
+      settle(() => src.search('cats', { signal: ctl.signal })),
+      settle(() => src.search('dogs')),
+    ]);
+    expect(gone.error).toBe(reason);
+    expect(gone.waited).toBe(300);
+    expect(stays.error).toBeUndefined();
+    expect(refIds(stays.value)).toEqual(['1']);
+    expect(launchBrowser).toHaveBeenCalledTimes(1);
+    expect(closed).toBe(1);
+    vi.restoreAllMocks();
   });
 });

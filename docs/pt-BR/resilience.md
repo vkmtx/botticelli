@@ -113,6 +113,10 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 
 Defina `BOTTICELLI_TIMEOUT_MS` com um número de 1 a 2147483647 (o máximo que um timer aguenta, uns 24 dias). Qualquer outro valor volta ao padrão.
 
+### Cancelar uma chamada
+
+`search`, `related`, `collection`, `get`, `visualSearch`, `health`, `fetchImage` e `fetchVideo` aceitam um `signal`. Quando ele aborta, a requisição ou a espera em andamento termina na hora, nada mais começa, e a chamada é rejeitada com o motivo do `signal`. Um cancelamento não diz nada sobre o endpoint: ele não é tentado de novo, não faz failover, não promove nada, não inicia caçada e não devolve página parcial. Uma caçada que já está rodando continua, porque outras chamadas podem estar esperando por ela; a chamada cancelada só para de esperar.
+
 ## Hunter e health
 
 > **Status:** pronto (M4, #5). O Hunter roda sozinho; o `health` é uma ferramenta.

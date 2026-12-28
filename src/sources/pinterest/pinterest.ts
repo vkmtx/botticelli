@@ -17,6 +17,7 @@ import type {
   LoginState,
   Page,
   PageOptions,
+  ReadOptions,
   Ref,
   Transport,
   VisualSearchOptions,
@@ -45,7 +46,7 @@ import {
 } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession, type Session } from './session.js';
-import { createHttp, defaultTransport, sleep, waitText } from './transport.js';
+import { abortable, createHttp, defaultTransport, sleep, waitText } from './transport.js';
 
 export interface PinterestOptions {
   /** The network seam. Defaults to undici's fetch through the configured proxy. */
@@ -80,7 +81,7 @@ export interface PinterestOptions {
 
 export interface PinterestSource extends Source {
   /** Download a video from the Pinterest CDN (MP4 or fragmented MP4, 200 MB at most). */
-  fetchVideo(url: string): Promise<FetchedVideo>;
+  fetchVideo(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
   /** Open the login window, wait for a confirmed login, and save the session to the cookie file. */
   login(opts?: LoginOptions): Promise<string>;
 }
@@ -513,26 +514,33 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     };
   }
 
-  /**
-   * `keepLogin`: a 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt
-   * validation replays use it: a sniffed resource may refuse the session without the login having expired.
-   */
+  interface AttemptOptions extends ReadOptions {
+    /**
+     * A 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt validation
+     * replays use it: a sniffed resource may refuse the session without the login having expired.
+     */
+    keepLogin?: boolean;
+  }
+
+  /** Once `signal` aborts, this and everything built on it rejects with its reason: a cancel says nothing about the endpoint. */
   async function attempt(
     capability: string,
     candidate: Candidate,
     vars: Vars,
     bookmark: string | undefined,
-    keepLogin = false
+    o: AttemptOptions = {}
   ): Promise<Reply> {
+    const { keepLogin = false, signal } = o;
+    signal?.throwIfAborted();
     await ready();
     const sent = session;
     const sentLoggedIn = sent.loggedIn();
     const { url, headers } = resourceRequest(candidate, vars, bookmark, sent);
 
-    const res = await http.send(url, { headers }, 2);
+    const res = await http.send(url, { headers, signal }, 2);
     // Into the session that sent it: an answer to a request from before logout() never reaches the new jar.
     sent.absorb(res);
-    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
+    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT, signal));
 
     let body: unknown;
     try {
@@ -548,7 +556,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
       if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
         // Sent with a session that logout() or a new login has since replaced: not this login's refusal. Retry with the current one.
-        if (sent !== session) return attempt(capability, candidate, vars, bookmark);
+        if (sent !== session) return attempt(capability, candidate, vars, bookmark, o);
         // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
@@ -558,7 +566,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         login = undefined;
         loginPrint = undefined;
         if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
-        return attempt(capability, candidate, vars, bookmark);
+        return attempt(capability, candidate, vars, bookmark, o);
       }
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
     }
@@ -619,6 +627,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     vars: Vars,
     bookmark: string | undefined,
     cursor: Cursor | undefined,
+    signal: AbortSignal | undefined,
     check?: (reply: Reply) => void
   ): Promise<{ candidate: Candidate; reply: Reply }> {
     const known = registry.candidates(capability);
@@ -639,12 +648,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let settled = false;
     for (const candidate of tried) {
       try {
-        const reply = await attempt(capability, candidate, vars, bookmark);
+        const reply = await attempt(capability, candidate, vars, bookmark, { signal });
         check?.(reply);
         // An empty answer proves nothing: saving it could hide a first endpoint that was only busy for a moment.
         if (failures.length > 0 && accepts(capability, reply.body, vars)) registry.promote(capability, candidate);
         return { candidate, reply };
       } catch (err) {
+        signal?.throwIfAborted();
         if (!(err instanceof SourceError)) throw err;
         failures.push(err.message);
         status = err.status ?? status;
@@ -659,14 +669,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     const found = huntOnce(capability, vars);
     if (!found) throw failed;
-    const result = await found;
+    const result = await abortable(found, signal);
     if (!result.ok) throw new SourceError(SOURCE, `${msg}; Hunter: ${result.reason}`, status);
     const candidate = result.candidate;
     try {
-      const reply = await attempt(capability, candidate, vars, bookmark);
+      const reply = await attempt(capability, candidate, vars, bookmark, { signal });
       check?.(reply);
       return { candidate, reply };
     } catch (err) {
+      signal?.throwIfAborted();
       if (!(err instanceof SourceError)) throw err;
       throw new SourceError(SOURCE, `${msg}; Hunter's ${candidate.resource}: ${err.message}`, err.status ?? status);
     }
@@ -691,7 +702,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   /**
    * The running hunt for this capability, or a new one. Undefined when the Hunter is off, a hunt
-   * for this capability already finished, there is no browser, or no bundled page to open.
+   * for this capability already finished, there is no browser, or no bundled page to open. It takes no
+   * cancel: it is the only one of the process and others may share it, so a caller that cancels just stops waiting.
    */
   function huntOnce(capability: string, vars: Vars): Promise<HuntResult> | undefined {
     if (process.env.BOTTICELLI_HUNTER === 'off' || !launchBrowser) return undefined;
@@ -703,7 +715,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!bundled) return undefined;
     const replay = async (c: Candidate): Promise<boolean> => {
       try {
-        const reply = await attempt(capability, c, vars, undefined, true);
+        const reply = await attempt(capability, c, vars, undefined, { keepLogin: true });
         return accepts(capability, reply.body, vars);
       } catch {
         return false;
@@ -735,7 +747,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   // ---- health ----
 
   /** The registry capabilities a health check exercises; the last one names the endpoint that answered. */
-  interface Probe {
+  interface Probe extends ReadOptions {
     capability: Capability;
     /** Registry capability whose endpoint is reported. */
     endpoint: string;
@@ -747,8 +759,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   const messageOf = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'Unexpected error');
 
-  /** One check: never throws. A hunt that began meanwhile (here or inside `call`) is reported. */
+  /** One check: never throws, except the reason of a cancel. A hunt that began meanwhile (here or inside `call`) is reported. */
   async function check(p: Probe): Promise<CapabilityHealth> {
+    const { signal } = p;
+    signal?.throwIfAborted();
     const started = Date.now();
     const before = new Set(hunts.keys());
     const out: CapabilityHealth = { capability: p.capability, ok: false, ms: 0 };
@@ -759,18 +773,19 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (refs === 0) {
           error = 'answered with no refs';
           const found = p.hunt ? huntOnce(p.hunt.capability, p.hunt.vars) : undefined;
-          if (found && (await found).ok) {
+          if (found && (await abortable(found, signal)).ok) {
             refs = await p.run();
             if (refs > 0) error = undefined;
           }
         }
       } catch (err) {
+        signal?.throwIfAborted();
         error = messageOf(err);
       }
       for (const [key, hunted] of hunts) {
         if (before.has(key)) continue;
         out.hunted = true;
-        const result = await hunted;
+        const result = await abortable(hunted, signal);
         if (result.ok) out.recovered = { resource: result.candidate.resource };
       }
       if (error === undefined) {
@@ -781,6 +796,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         out.error = error;
       }
     } catch (err) {
+      signal?.throwIfAborted();
       out.ok = false;
       out.error = messageOf(err);
     }
@@ -804,6 +820,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   async function walk(w: Walk): Promise<Page> {
     const limit = Number.isFinite(w.opts.limit) ? Math.max(1, Math.floor(w.opts.limit!)) : w.defaultLimit;
     const media = w.opts.media ?? 'any';
+    const signal = w.opts.signal;
     const given = w.opts.cursor ? decodeCursor(w.opts.cursor) : undefined;
     const start: Cursor = given ?? { skip: 0 };
 
@@ -824,19 +841,20 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const known = distinct.size;
       for (let round = 0; ; round++) {
         if (round > 0) {
-          await sleep(REREAD_WAITS[round - 1]!);
+          await sleep(REREAD_WAITS[round - 1]!, signal);
           if (!bm) session.reset();
         }
         let reply: Reply;
         try {
           if (chosen) {
-            reply = await attempt(w.capability, chosen, w.vars, bm);
+            reply = await attempt(w.capability, chosen, w.vars, bm, { signal });
           } else {
-            const first = await call(w.capability, w.vars, bm, given);
+            const first = await call(w.capability, w.vars, bm, given, signal);
             chosen = first.candidate;
             reply = first.reply;
           }
         } catch (err) {
+          signal?.throwIfAborted();
           // a re-read is a precaution: when it fails, the page already read stands
           if (best && isFailedRead(err)) return { ...best, stale };
           throw err;
@@ -875,6 +893,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       try {
         page = await readPage(bm, skip);
       } catch (err) {
+        signal?.throwIfAborted(); // a cancelled call gives no partial page
         if (out.length === 0 || !isFailedRead(err)) throw err;
         next = { bm, skip }; // what was read is good, and the caller can go on from the page that failed
         break;
@@ -915,13 +934,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const navHeaders = { 'User-Agent': USER_AGENT, 'Accept-Language': locale };
 
   /** Follow a pin.it link by hand: https only, pin.it or Pinterest hosts only, 5 requests at most. */
-  async function followShortLink(start: URL, capability: PinCapability): Promise<string> {
+  async function followShortLink(start: URL, capability: PinCapability, signal: AbortSignal | undefined): Promise<string> {
     // Every refusal here is final: a pin.it link is a Pinterest page, never an image.
     const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`, { final: true });
     if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`, { final: true });
     let current = start;
     for (let n = 0; n < MAX_SHORT_LINK_REQUESTS; n++) {
-      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
+      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders, signal }, 2);
       const location = res.headers.get('location');
       void res.body?.cancel().catch(() => {});
       if (res.status === 429) throw new SourceError(SOURCE, `${start.href} answered HTTP ${res.status}${waitText(res)}`, res.status);
@@ -947,14 +966,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     throw dead();
   }
 
-  async function pinId(input: string, capability: PinCapability): Promise<string> {
+  async function pinId(input: string, capability: PinCapability, signal: AbortSignal | undefined): Promise<string> {
     const text = input.trim();
     if (/^\d+$/.test(text)) return text;
     if (/^e1_/i.test(text)) throw anonymousId(capability);
     const url = asUrl(text);
     if (!url) throw notAPin(`"${text}"`);
     const host = url.hostname.toLowerCase();
-    if (host === 'pin.it') return followShortLink(url, capability);
+    if (host === 'pin.it') return followShortLink(url, capability, signal);
     if (!isPinterestHost(host)) throw notAPin(text);
     const id = pinIdIn(url, capability);
     if (!id) throw notAPin(text, true); // a Pinterest page that is not a pin (a board, a profile)
@@ -966,13 +985,18 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   async function download(
     urls: string[],
     accept: (type: string, url: string, res: Response) => Error | undefined,
-    limit: number
+    limit: number,
+    signal: AbortSignal | undefined
   ) {
     let last: SourceError | undefined;
     for (const url of urls) {
       const res = await http.send(
         url,
-        { redirect: 'error', headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` } },
+        {
+          redirect: 'error',
+          headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` },
+          signal,
+        },
         1
       );
       if (!res.ok) {
@@ -989,7 +1013,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         last = problem;
         continue;
       }
-      return { bytes: await http.read(res, url, limit), mimeType: type, url };
+      return { bytes: await http.read(res, url, limit, signal), mimeType: type, url };
     }
     throw last ?? new SourceError(SOURCE, 'Nothing to download');
   }
@@ -1089,7 +1113,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     },
 
     async related(ref, pageOpts = {}) {
-      const pin = await pinId(ref, 'related');
+      const pin = await pinId(ref, 'related', pageOpts.signal);
       return walk({ capability: 'related', vars: { pin }, opts: pageOpts, defaultLimit: DEFAULT_LIMIT.related });
     },
 
@@ -1099,7 +1123,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       if (problem) throw new RefusedError(problem);
       await ready();
       if (!session.loggedIn()) throw new CapabilityError(SOURCE, 'visualSearch', dropped ? expired(where.file) : loginNeeded);
-      const pin = await pinId(ref, 'visualSearch');
+      const pin = await pinId(ref, 'visualSearch', pageOpts.signal);
       return walk({
         capability: 'visual_search',
         vars: { pin, x: crop.x, y: crop.y, w: crop.w, h: crop.h },
@@ -1108,9 +1132,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       });
     },
 
-    async get(ref) {
-      const pin = await pinId(ref, 'get');
-      const { reply } = await call('pin', { pin }, undefined, undefined, (r) => {
+    async get(ref, { signal }: ReadOptions = {}) {
+      const pin = await pinId(ref, 'get', signal);
+      const { reply } = await call('pin', { pin }, undefined, undefined, signal, (r) => {
         if (extractRefs(r.body, { byId: true }).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
       });
       return extractRefs(reply.body, { byId: true }).refs[0]!;
@@ -1118,7 +1142,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     async collection(input, pageOpts = {}): Promise<CollectionPage> {
       const board = parseBoard(input);
-      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, undefined, (r) => {
+      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, undefined, pageOpts.signal, (r) => {
         const data = isObj(r.body) && isObj(r.body.resource_response) ? r.body.resource_response.data : undefined;
         if (!isObj(data) || (typeof data.id !== 'string' && typeof data.id !== 'number')) {
           throw new SourceError(SOURCE, 'BoardResource: the answer holds no board');
@@ -1146,7 +1170,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return { ...page, collection: info };
     },
 
-    async health(): Promise<HealthReport> {
+    async health({ signal }: ReadOptions = {}): Promise<HealthReport> {
+      const ask = { limit: HEALTH_LIMIT, signal };
       const checks: CapabilityHealth[] = [];
       let pin = HEALTH_PIN;
       checks.push(
@@ -1154,28 +1179,31 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           capability: 'search',
           endpoint: 'search',
           run: async () => {
-            const page = await source.search(HEALTH_QUERY, { limit: HEALTH_LIMIT });
+            const page = await source.search(HEALTH_QUERY, ask);
             const id = page.refs[0]?.id;
             if (id && /^\d+$/.test(id)) pin = id;
             return page.refs.length;
           },
           hunt: { capability: 'search', vars: { query: HEALTH_QUERY, query_uri: encodeURIComponent(HEALTH_QUERY) } },
+          signal,
         })
       );
-      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin)) ? 1 : 0) }));
+      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin, { signal })) ? 1 : 0), signal }));
       checks.push(
         await check({
           capability: 'related',
           endpoint: 'related',
-          run: async () => (await source.related!(pin, { limit: HEALTH_LIMIT })).refs.length,
+          run: async () => (await source.related!(pin, ask)).refs.length,
           hunt: { capability: 'related', vars: { pin } },
+          signal,
         })
       );
       checks.push(
         await check({
           capability: 'collection',
           endpoint: 'board',
-          run: async () => (await source.collection!(HEALTH_BOARD, { limit: HEALTH_LIMIT })).refs.length,
+          run: async () => (await source.collection!(HEALTH_BOARD, ask)).refs.length,
+          signal,
         })
       );
       if (source.capabilities().visualSearch) {
@@ -1183,8 +1211,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           await check({
             capability: 'visualSearch',
             endpoint: 'visual_search',
-            run: async () => (await source.visualSearch!(pin, { limit: HEALTH_LIMIT })).refs.length,
+            run: async () => (await source.visualSearch!(pin, ask)).refs.length,
             hunt: { capability: 'visual_search', vars: { pin, ...FULL_IMAGE } },
+            signal,
           })
         );
       } else {
@@ -1193,16 +1222,17 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return { source: SOURCE, login: await loginState(), checks };
     },
 
-    async fetchImage(url, size): Promise<FetchedImage> {
+    async fetchImage(url, size, o = {}): Promise<FetchedImage> {
       const given = cdnUrl(url);
       return download(
         imageUrls(given, size),
         (type, at) => (type.startsWith('image/') ? undefined : new RefusedError(`${at} answered with ${type || 'no content type'}, not an image`)),
-        IMAGE_LIMIT
+        IMAGE_LIMIT,
+        o.signal
       );
     },
 
-    async fetchVideo(url): Promise<FetchedVideo> {
+    async fetchVideo(url, o = {}): Promise<FetchedVideo> {
       const given = cdnUrl(url);
       if (given.pathname.endsWith('.m3u8')) {
         throw new RefusedError(`${url} is an HLS playlist. Pass a single-file MP4 or .cmfv rendition.`);
@@ -1213,7 +1243,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           type.startsWith('video/')
             ? undefined
             : new SourceError(SOURCE, `${at} answered with ${type || 'no content type'}, not a video`, res.status),
-        VIDEO_LIMIT
+        VIDEO_LIMIT,
+        o.signal
       );
     },
   };

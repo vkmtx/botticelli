@@ -113,6 +113,10 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 
 Set `BOTTICELLI_TIMEOUT_MS` to a number from 1 to 2147483647 (the longest a timer holds, about 24 days). Any other value falls back to the default.
 
+### Cancelling a call
+
+`search`, `related`, `collection`, `get`, `visualSearch`, `health`, `fetchImage` and `fetchVideo` take a `signal`. When it aborts, the request or the wait in progress ends at once, nothing else starts, and the call rejects with the signal's reason. A cancel says nothing about the endpoint: it is not retried, does not fail over, promotes nothing, starts no hunt and gives no partial page. A hunt that is already running goes on, because other calls may be waiting for it; the call that was cancelled just stops waiting.
+
 ## Hunter and health
 
 > **Status:** built (M4, #5). The Hunter runs by itself; `health` is a tool.
