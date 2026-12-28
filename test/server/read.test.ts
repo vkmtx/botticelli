@@ -690,6 +690,21 @@ describe('visual_search', () => {
     expect(source.calls.visualSearch).toEqual([]);
   });
 
+  it('says why the Source has it off, in the Source\'s own words, without calling the method', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const asked: string[] = [];
+    source.whyNot = (capability) => {
+      asked.push(capability);
+      return 'it needs a login: call the login tool';
+    };
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toBe('pinterest cannot visualSearch: it needs a login: call the login tool');
+    expect(asked).toEqual(['visualSearch']);
+    expect(source.calls.visualSearch).toEqual([]);
+  });
+
   it('a CapabilityError from the Source reaches the client with its message only', async () => {
     const source = fakeSource([makeRef('a')], { capabilities: login });
     source.visualSearch = async () => {

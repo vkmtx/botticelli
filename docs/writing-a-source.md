@@ -30,6 +30,7 @@ export interface Source {
   capabilities(): Capabilities;
   owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
+  whyNot?(capability: Capability): string | undefined; // why it is off and what turns it on
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
@@ -78,6 +79,8 @@ A `Ref` needs `source` (your id), `key` and `imageUrl`. Everything else is optio
 ### 1. Report only what works right now
 
 `capabilities()` says what the Source can do at this moment. The server checks it before it calls a method. `requireCapability` in `src/server/context.ts` throws a `CapabilityError` when the Capability is `false` or when the method is missing. Keep the two in agreement.
+
+The server does not call a method it was told is off, so say why in `whyNot(capability)`: its text ends the error the agent reads (`<id> cannot <capability>: <reason>`). Name what turns it on, such as the `login` tool. Return `undefined` when there is nothing to add, and never a secret.
 
 ### 2. Leave a method out, or throw `CapabilityError`
 

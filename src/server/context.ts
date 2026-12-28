@@ -45,11 +45,11 @@ export function ownerOf(ctx: ServerContext, input: string): Source | undefined {
   return ctx.sources.find((s) => s.owns?.(input));
 }
 
-/** Throws CapabilityError when the Source reports the Capability off or has no method for it. */
+/** Throws CapabilityError, with the Source's reason if it has one, when the Capability is off or has no method. */
 export function requireCapability(source: Source, cap: Capability): void {
   const method = (source as unknown as Record<string, unknown>)[cap];
   if (!source.capabilities()[cap] || typeof method !== 'function') {
-    throw new CapabilityError(source.id, cap);
+    throw new CapabilityError(source.id, cap, source.whyNot?.(cap));
   }
 }
 

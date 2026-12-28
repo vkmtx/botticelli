@@ -30,6 +30,7 @@ export interface Source {
   capabilities(): Capabilities;
   owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
+  whyNot?(capability: Capability): string | undefined; // por que está desligada e o que liga
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
@@ -78,6 +79,8 @@ Uma `Ref` precisa de `source` (o seu id), `key` e `imageUrl`. Todo o resto é op
 ### 1. Informe só o que funciona agora
 
 `capabilities()` diz o que a Source consegue fazer neste momento. O servidor confere isso antes de chamar um método. `requireCapability`, em `src/server/context.ts`, lança um `CapabilityError` quando a Capability é `false` ou quando o método não existe. Mantenha os dois de acordo.
+
+O servidor não chama um método que foi informado como desligado, então diga o porquê em `whyNot(capability)`: o texto termina o erro que o agente lê (`<id> cannot <capability>: <reason>`). Diga o que liga, como a ferramenta `login`. Devolva `undefined` quando não houver o que acrescentar, e nunca um segredo.
 
 ### 2. Deixe o método de fora, ou lance `CapabilityError`
 
