@@ -1,6 +1,6 @@
 # State of the project, for agents
 
-> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-07.
+> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-28.
 
 Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; a tradeoff recorded there is by design), `CONTRIBUTING.md` (rules), `docs/architecture.md`.
 
@@ -18,7 +18,7 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 
 - Branch from `dev` (`feat/`, `fix/`, `docs/`, `ci/`). PR into `dev`. `main` only takes release PRs from `dev` with a merge commit; a `vX.Y.Z` tag on `main` runs `release.yml`. See [Releasing](../releasing.md).
 - PR titles are linted on `pull_request` (`pull_request_target` is blocked by GitHub since 2026-12-02, #59; `labeler` skips fork PRs) (Conventional Commits with a scope, list in CONTRIBUTING and `.github/workflows/pr-title.yml`). Squash merges use the PR title.
-- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional), `deps`, `docs`, CodeQL. `deps`, CodeQL and Scorecard are skipped while the repository is private (GitHub code security is not enabled for it), so a PR has no dependency or code scan until it is public again.
+- Required checks on `dev` and `main` (checked 2026-12-28): only `test (22)` and `test (24)`. Also run on every PR, without blocking the merge: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)`, `deps`, `docs`, `analyze (javascript-typescript)` (CodeQL). Read their results before you merge. CodeQL also runs on push to `dev` and `main`; the OpenSSF Scorecard runs on push to `dev` and by hand.
 - Before a PR: `npm run lint && npm run typecheck && npm test`. After changing `src/server/**` or the Pinterest adapter, also run `npm run build && node scripts/e2e.mjs` (live Pinterest) and `node scripts/smoke.mjs <bin>`.
 
 ## Things that are easy to get wrong
