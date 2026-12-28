@@ -92,6 +92,13 @@ async function saveOne(
 }
 
 const optionalText = z.string().optional().catch(undefined);
+const optionalMatch = (pattern: RegExp) => z.string().regex(pattern).optional().catch(undefined);
+/** At most `max` characters, none of them a control character. */
+const plain = (max: number) => new RegExp(`^\\P{Cc}{1,${max}}$`, 'u');
+const DHASH = /^[0-9a-f]{16}$/i;
+const ISO_TIME = /^\d{4}-\d\d-\d\d(T[\d:.]{5,16}(Z|[+-]\d\d:?\d\d)?)?$/;
+const MAX_SOURCE = 64;
+const MAX_ID = 300;
 const optionalNumber = z.number().optional().catch(undefined);
 const HEX = /^#[0-9a-f]{6}$/i;
 const palette = z
@@ -102,18 +109,19 @@ const palette = z
 
 /**
  * A Sidecar is a file a cloned project can ship, so its Ref is checked before it becomes a Handle:
- * without a source, key and image URL there is no Ref, and any other field of the wrong type is left out.
+ * without a source, key and image URL there is no Ref, and any other field of the wrong type is left out. The
+ * fields a result shows as they are get their limits here; `summary` and `details` cut the texts and links.
  */
 const SidecarShape = z.object({
-  savedAt: optionalText,
+  savedAt: optionalMatch(ISO_TIME),
   note: optionalText,
   palette,
-  dhash: optionalText,
+  dhash: optionalMatch(DHASH),
   ref: z.object({
-    source: z.string().min(1),
-    key: z.string().min(1),
+    source: z.string().regex(plain(MAX_SOURCE)),
+    key: z.string().regex(plain(MAX_ID)),
     imageUrl: z.string().min(1),
-    id: optionalText,
+    id: optionalMatch(plain(MAX_ID)),
     pageUrl: optionalText,
     title: optionalText,
     description: optionalText,
@@ -133,7 +141,7 @@ const SidecarShape = z.object({
     saves: optionalNumber,
     createdAt: optionalText,
     palette,
-    dhash: optionalText,
+    dhash: optionalMatch(DHASH),
   }),
 });
 
@@ -141,7 +149,8 @@ function savedRef(sidecar: Sidecar | undefined): Omit<SavedRef, 'file'> | undefi
   const parsed = SidecarShape.safeParse(sidecar);
   if (!parsed.success) return undefined;
   const { ref, savedAt, note = '', palette: colours = ref.palette, dhash = ref.dhash } = parsed.data;
-  return { ref: { ...ref, palette: colours, dhash }, savedAt, note: [...note.trim()].slice(0, MAX_NOTE).join('') || undefined };
+  const clean = note.replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, ' ').trim(); // its line breaks stay
+  return { ref: { ...ref, palette: colours, dhash }, savedAt, note: [...clean].slice(0, MAX_NOTE).join('') || undefined };
 }
 
 interface SavedRef {
@@ -266,6 +275,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         const found = await library.read(board);
         if (!found) throw await noBoard(library, board);
         out.board = found.name;
+        out.rebuilt = library.rebuilt; // a removal that writes a new index says so instead
       } catch (err) {
         return toolError(err);
       }
@@ -275,7 +285,6 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
           const { path: file, sidecar, rebuilt } = await removeRef({ root: ctx.root, board, target: ctx.handles.resolve(input) });
           if (rebuilt) out.rebuilt = rebuilt;
           const ref = savedRef(sidecar)?.ref;
-        out.rebuilt = library.rebuilt; // a removal that writes a new index says so instead
           const { title } = (ref ? summary(ref) : {}) as { title?: string };
           out.removed.push({ input, stable: ref && handleFor(ctx, ref), title, path: file });
         } catch (err) {

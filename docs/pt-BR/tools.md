@@ -843,7 +843,7 @@ Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, 
 }
 ```
 
-Cada Ref mostra os mesmos campos do `search`, mais o `note` quando existe, `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
+Cada Ref mostra os mesmos campos do `search`, mais o `note` quando existe, `savedAt` e o `path` da imagem. Um Sidecar pode vir com um projeto clonado, então um `savedAt` que não é uma data ISO fica de fora, um `note` perde os caracteres de controle (as quebras de linha ficam) e o que passa de 500 caracteres, e uma Ref com `source` ou `key` de mais de 64 ou 300 caracteres é pulada. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
 
 **Erros**
 

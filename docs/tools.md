@@ -843,7 +843,7 @@ With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, ca
 }
 ```
 
-Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
+Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. A Sidecar can come with a cloned project, so a `savedAt` that is not an ISO time is left out, a `note` loses its control characters (line breaks stay) and what is past 500 characters, and a Ref whose `source` or `key` is longer than 64 or 300 characters is skipped. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
 
 **Errors**
 
