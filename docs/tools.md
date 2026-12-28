@@ -626,6 +626,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -633,6 +634,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -643,7 +645,7 @@ Result, trimmed (paths shortened):
 }
 ```
 
-`board` in the result is the name of the Board the Refs went into. It differs from what you typed when you typed a slug, or the same name in another case.
+`board` in the result is the name of the Board the Refs went into. It differs from what you typed when you typed a slug, or the same name in another case. `title` is there so that a wrong pick shows at once; a Ref with no title has none.
 
 Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
 
@@ -656,6 +658,7 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741

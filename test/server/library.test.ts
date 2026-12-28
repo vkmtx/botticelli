@@ -320,6 +320,29 @@ describe('happy', () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['save', 'moodboard']));
   });
+
+  it('shows the title of each saved Ref, new or already there, so a wrong pick is visible', async () => {
+    const { ctx, client } = await setup();
+    ctx.handles.number([makeRef('a', { title: 'A chair' }), makeRef('b', { title: undefined, altText: 'x'.repeat(500) })]);
+    const titles = async () =>
+      json<{ saved: Array<{ title?: string }> }>(await call(client, 'save', { refs: ['#1', '#2'], board: 'x' })).saved.map((s) => s.title);
+    const expected = ['A chair', `${'x'.repeat(119)}…`];
+    expect(await titles()).toEqual(expected);
+    expect(await titles()).toEqual(expected);
+  });
+
+  it('says what each tool does to the outside, and describes every parameter', async () => {
+    const { client } = await setup();
+    const tools = new Map((await client.listTools()).tools.map((t) => [t.name, t]));
+    const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: true };
+    expect(tools.get('save')!.annotations).toEqual({ ...writes, openWorldHint: true });
+    expect(tools.get('moodboard')!.annotations).toEqual({ ...writes, openWorldHint: false });
+    for (const name of ['save', 'moodboard', 'library']) {
+      for (const [param, schema] of Object.entries(tools.get(name)!.inputSchema.properties!)) {
+        expect((schema as { description?: string }).description, `${name}.${param}`).toMatch(/\w/);
+      }
+    }
+  });
 });
 
 describe('library', () => {

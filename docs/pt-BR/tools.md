@@ -626,6 +626,7 @@ Resultado, cortado (caminhos encurtados):
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -633,6 +634,7 @@ Resultado, cortado (caminhos encurtados):
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -643,7 +645,7 @@ Resultado, cortado (caminhos encurtados):
 }
 ```
 
-O `board` do resultado é o nome do Board em que as Refs entraram. Ele é diferente do que você digitou quando você digitou um slug, ou o mesmo nome com outras maiúsculas.
+O `board` do resultado é o nome do Board em que as Refs entraram. Ele é diferente do que você digitou quando você digitou um slug, ou o mesmo nome com outras maiúsculas. O `title` está ali para que uma escolha errada apareça na hora; uma Ref sem título não o traz.
 
 Cada Ref salva ganha uma imagem `NN_<key>.<ext>` e um Sidecar `NN_<key>.<ext>.json` com origem, paleta e dhash. Uma ref que falha não interrompe as outras: ela vai para `failed` com o motivo. Quando todas as refs falham, a chamada volta com `isError` marcado. Um Handle estável de antes na sessão salva a Ref que ele nomeou, mesmo depois que uma busca mais nova renumerou o `#1`.
 
@@ -656,6 +658,7 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741

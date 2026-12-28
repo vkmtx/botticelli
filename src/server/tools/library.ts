@@ -17,13 +17,14 @@ import {
 import { summary } from '../summary.js';
 
 const MAX_REFS = 36;
+const boardName = z.string().trim().min(1).max(MAX_BOARD_NAME);
 
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
 export interface SaveOutcome {
   /** The Board's own name: a slug, or the same name in another case, opens it too. */
   board: string;
-  saved: Array<{ input: string; stable: string; path: string; sidecarPath: string; bytes: number }>;
+  saved: Array<{ input: string; stable: string; title?: string; path: string; sidecarPath: string; bytes: number }>;
   failed: Array<{ input: string; error: string }>;
 }
 
@@ -34,21 +35,23 @@ async function saveOne(
 ): Promise<{ board: string; entry: SaveOutcome['saved'][number] }> {
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
+  // Shown so that a wrong pick is seen now, not when the Board is opened. As short as in the lists.
+  const { title } = summary(ref) as { title?: string };
   // Already in the Board: answer from the Library, so a repeat save needs no download.
   const found = await readBoard(ctx.root, board);
   const existing = found?.saved.find(
     ({ sidecar }) => sidecar.ref?.source === ref.source && sidecar.ref.key === ref.key
   );
   if (found && existing) {
-    const entry = { input, stable, path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
-    return { board: found.name, entry };
+    const file = { path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
+    return { board: found.name, entry: { input, stable, title, ...file } };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
   const prepared = (await prepare(ctx, [ref])).refs[0];
   const extra = prepared ? { palette: prepared.palette, dhash: prepared.dhash } : undefined;
   const { board: name, ...saved } = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
-  return { board: name, entry: { input, stable, ...saved } };
+  return { board: name, entry: { input, stable, title, ...saved } };
 }
 
 const optionalText = z.string().optional().catch(undefined);
@@ -135,11 +138,12 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       description:
         'Download the original image of each Ref (a Handle like #3 or p:3f9a, a pin URL or id) into the ' +
         'Library under the Board, with a Sidecar holding its source, palette and dhash. One failure does ' +
-        'not stop the rest. Returns {board, saved, failed}.',
+        'not stop the rest. Returns {board, saved, failed}; check the title of each saved Ref.',
       inputSchema: {
-        refs: z.array(z.string().trim().min(1)).min(1).max(MAX_REFS),
-        board: z.string().trim().min(1).max(MAX_BOARD_NAME),
+        refs: z.array(z.string().trim().min(1)).min(1).max(MAX_REFS).describe('Handles (#3, p:3f9a), pin URLs or pin ids'),
+        board: boardName.describe('Board to save into: its name or slug. Created when there is none'),
       },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async ({ refs, board }) => {
       try {
@@ -170,7 +174,8 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       description:
         "Write <library>/<board>/moodboard.html from the Board's saved Refs: masonry of the images, " +
         'consolidated palette and credits. Returns {path, refs, palette}.',
-      inputSchema: { board: z.string().trim().min(1).max(MAX_BOARD_NAME) },
+      inputSchema: { board: boardName.describe('Name or slug of a Board with saved Refs') },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ board }) => {
       try {
@@ -190,9 +195,9 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
         'its saved refs, newest first, each with a stable Handle that works in look, palette and get, and the path of the ' +
         'image. Check it before searching for something the project may already have. Does not renumber. Reads only.',
       inputSchema: {
-        board: z.string().trim().min(1).max(MAX_BOARD_NAME).optional(),
-        limit: z.number().int().min(1).max(100).optional(),
-        offset: z.number().int().min(0).optional(),
+        board: boardName.optional().describe('Name or slug of a Board. Leave out to list the Boards'),
+        limit: z.number().int().min(1).max(100).optional().describe('How many Refs, newest first'),
+        offset: z.number().int().min(0).optional().describe('How many Refs to skip: the `next` of the result before'),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
