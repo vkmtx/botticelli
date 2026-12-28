@@ -155,6 +155,7 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `<url> is over the <n> MB limit` | Um arquivo acima de 30 MB (imagens) | Escolha outra Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | A thumbnail estava em outro formato | Reporte com a URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | Um PNG danificado ou inseguro | Pule a Ref |
+| `Refusing JPEG with more than 64 scans` | Um JPEG progressivo comum tem uns 10 scans. Um com tantos deixaria o servidor ocupado por muito tempo | Pule a Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | Uma imagem grande demais para decodificar com segurança | Pule a Ref |
 
 ### Vídeo

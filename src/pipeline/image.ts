@@ -13,6 +13,8 @@ export interface RawImage {
 /** Largest width or height we agree to decode. */
 export const MAX_DIMENSION = 4096;
 const MAX_MEMORY_MB = 256;
+/** Most scans we agree to decode. A progressive JPEG has about 10; for each one the decoder walks the whole image. */
+const MAX_SCANS = 64;
 
 /** Reads the pixel size from the header without decoding, so oversized images are refused cheaply. */
 function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
@@ -36,6 +38,28 @@ function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | un
     i += 2 + view.getUint16(i + 2);
   }
   return undefined;
+}
+
+/**
+ * Refuses a JPEG with too many scans before jpeg-js sees it: a few bytes per scan are enough to keep it busy for
+ * hours. The walk goes over the metadata in front by its lengths, as jpeg-js does, because that may hold a whole
+ * JPEG thumbnail. From the first other marker on, jpeg-js does not always follow the lengths, so a walk that does
+ * could be led past a scan: there every start-of-scan marker counts, wherever it is.
+ */
+function guardScans(bytes: Uint8Array): void {
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!;
+    const length = bytes[at + 2]! * 256 + bytes[at + 3]!;
+    // APP0..APP15 and COM.
+    if (!((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) || length < 2) break;
+    at += 2 + length;
+  }
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let scans = 0;
+  for (let found = buffer.indexOf('ffda', at, 'hex'); found !== -1; found = buffer.indexOf('ffda', found + 2, 'hex')) {
+    if (++scans > MAX_SCANS) throw new Error(`Refusing JPEG with more than ${MAX_SCANS} scans`);
+  }
 }
 
 const CHUNKS_ALLOWED = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND']);
@@ -90,6 +114,7 @@ export function decode(bytes: Uint8Array, mimeType: string): RawImage {
   const type = mimeType.split(';')[0]!.trim().toLowerCase();
   if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/pjpeg') {
     guardSize(peekJpegSize(bytes));
+    guardScans(bytes);
     const img = jpeg.decode(bytes, {
       useTArray: true,
       formatAsRGBA: true,
