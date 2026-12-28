@@ -4,7 +4,7 @@
 // Which resource answers a capability is data (registry.ts), the
 // pins are found by shape (extract.ts), and the network rules live in transport.ts.
 import { statSync } from 'node:fs';
-import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
+import { CapabilityError, NetworkError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
   Capabilities,
   Capability,
@@ -91,6 +91,8 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const MAX_PAGES = 12;
+/** Pages in a row with nothing new, each already re-read, before the walk takes the feed as looping. */
+const MAX_STALE_PAGES = 2;
 /** Waits before the 1st, 2nd and 3rd re-read of a page that came back empty-handed. */
 const REREAD_WAITS = [300, 600, 900];
 const MAX_SHORT_LINK_REQUESTS = 5;
@@ -136,6 +138,9 @@ function sessionExpiry(cookies: BrowserCookie[]): number | undefined {
  * answers 404, but with no resource_response, so its error never carries this message (seen 2026-12-28).
  */
 const isMissingItem = (err: SourceError): boolean => err.status === 404 && /^\w+: (?:Pin|Board) not found\b/i.test(err.message);
+
+/** The source or the network failed: what the call read before it is still good. */
+const isFailedRead = (err: unknown): boolean => err instanceof SourceError || err instanceof NetworkError;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
@@ -814,18 +819,27 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     /** One page of refs, read again (fresh session when it has no bookmark) if it brought nothing new or ended too early. */
     async function readPage(bm: string | undefined, skip: number) {
       let best: { refs: Ref[]; raw: number; next?: string; fresh: number } | undefined;
+      /** The page holds pins, and the walk has read every one of them before (wanted by the media filter or not). */
+      let stale = false;
+      const known = distinct.size;
       for (let round = 0; ; round++) {
         if (round > 0) {
           await sleep(REREAD_WAITS[round - 1]!);
           if (!bm) session.reset();
         }
         let reply: Reply;
-        if (chosen) {
-          reply = await attempt(w.capability, chosen, w.vars, bm);
-        } else {
-          const first = await call(w.capability, w.vars, bm, given);
-          chosen = first.candidate;
-          reply = first.reply;
+        try {
+          if (chosen) {
+            reply = await attempt(w.capability, chosen, w.vars, bm);
+          } else {
+            const first = await call(w.capability, w.vars, bm, given);
+            chosen = first.candidate;
+            reply = first.reply;
+          }
+        } catch (err) {
+          // a re-read is a precaution: when it fails, the page already read stands
+          if (best && isFailedRead(err)) return { ...best, stale };
+          throw err;
         }
         const { refs: all, raw } = extractRefs(reply.body);
         // `all` is before the media filter and already has no ads, typed objects or repeats within the page
@@ -834,9 +848,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         const fresh = refs.slice(skip).filter((r) => !seen.has(r.key)).length;
         const page = { refs, raw, next: reply.next, fresh };
         if (!best || fresh >= best.fresh) best = page;
+        stale = all.length > 0 && distinct.size === known;
 
-        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
-        const replay = skip < refs.length && fresh === 0;
+        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat, and
+        // neither are new pins that the media filter drops)
+        const replay = skip < refs.length && fresh === 0 && stale;
         // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
         // (the feed's size is the distinct, non-promoted pins read so far: not raw items, which count ads and
         // replayed pages, and not the refs left by a media filter)
@@ -846,15 +862,23 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           w.expected !== undefined &&
           distinct.size < EARLY_END_SHARE * w.expected &&
           accepted + fresh < limit;
-        if (!(replay || early) || round >= REREAD_WAITS.length) return best;
+        if (!(replay || early) || round >= REREAD_WAITS.length) return { ...best, stale };
       }
     }
 
     let bm = start.bm;
     let skip = start.skip;
     let next: Cursor | undefined;
+    let stalePages = 0;
     for (let n = 0; n < MAX_PAGES; n++) {
-      const page = await readPage(bm, skip);
+      let page: Awaited<ReturnType<typeof readPage>>;
+      try {
+        page = await readPage(bm, skip);
+      } catch (err) {
+        if (out.length === 0 || !isFailedRead(err)) throw err;
+        next = { bm, skip }; // what was read is good, and the caller can go on from the page that failed
+        break;
+      }
 
       let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
       for (; i < page.refs.length && accepted < limit; i++) {
@@ -877,7 +901,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
       if (page.raw === 0 || !page.next) break;
       bm = page.next;
-      if (n === MAX_PAGES - 1) next = { bm, skip: 0 };
+      stalePages = page.stale ? stalePages + 1 : 0;
+      if (n === MAX_PAGES - 1 || stalePages >= MAX_STALE_PAGES) {
+        next = { bm, skip: 0 };
+        break;
+      }
     }
     return { refs: out, ...(next ? { next: encodeCursor({ ...(chosen ? { r: chosen.resource } : {}), ...next }) } : {}) };
   }

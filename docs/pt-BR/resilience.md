@@ -72,7 +72,7 @@ Para consertar um endpoint quebrado por conta própria, adicione um Candidate. V
 
 Estas regras estão em `call()` em `src/sources/pinterest/pinterest.ts` e são testadas em `test/pinterest/failover.test.ts`.
 
-1. **Erros de rede nunca fazem failover.** Um `NetworkError` (DNS, TCP, TLS, timeout, um corpo travado ou cortado) encerra a chamada na hora. Outro endpoint não conserta a sua conexão.
+1. **Erros de rede nunca fazem failover.** Um `NetworkError` (DNS, TCP, TLS, timeout, um corpo travado ou cortado) encerra a chamada na hora, com as páginas já lidas quando houver ([Proteções de paginação](#proteções-de-paginação)). Outro endpoint não conserta a sua conexão.
 2. **Só um `SourceError` faz failover.** Isso é um status de erro HTTP, um erro no nível do recurso dentro do JSON, ou um corpo que não é JSON.
 3. **Só a primeira página faz failover.** Um bookmark pertence ao recurso que o emitiu, então as páginas seguintes de uma chamada ficam no Candidate que serviu a primeira.
 4. **Um cursor prende a chamada ao Candidate que o emitiu.** O cursor diz o seu recurso, então a página 2 vai para lá mesmo quando outra chamada promoveu um Candidate diferente nesse meio-tempo. Vale também para um cursor sem bookmark: ele conta Refs da página daquele Candidate. Quando o recurso não está mais registrado, o cursor é recusado com `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` Um cursor de uma versão anterior não diz o recurso e vai para o primeiro Candidate, como antes.
@@ -98,7 +98,10 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 
 - Uma página que não traz nada de novo é tentada de novo, até 3 vezes, esperando 300 ms, 600 ms, 900 ms. Sem bookmark, o cookie de sessão é limpo antes, porque uma sessão degradada continua servindo o mesmo feed curto.
 - Em uma primeira chamada, um `-end-` cedo demais é tentado de novo quando a contagem de pins do board diz que deveria haver mais.
+- Uma página é nova quando traz um pin que a chamada ainda não leu, mesmo um que o filtro de mídia descarta.
+- Depois de duas páginas seguidas sem nada de novo, cada uma já relida, a chamada termina com o que tem. O `next` continua dali.
 - Uma chamada lê no máximo 12 páginas.
+- Quando uma releitura falha, vale a página já lida. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
 
 ## Timeouts
 

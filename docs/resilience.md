@@ -72,7 +72,7 @@ To fix a broken endpoint yourself, add a Candidate. See [CONTRIBUTING.md](../CON
 
 These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are tested in `test/pinterest/failover.test.ts`.
 
-1. **Network errors never fail over.** A `NetworkError` (DNS, TCP, TLS, timeout, a stalled or cut body) ends the call at once. Another endpoint cannot fix your connection.
+1. **Network errors never fail over.** A `NetworkError` (DNS, TCP, TLS, timeout, a stalled or cut body) ends the call at once, with the pages already read when there are any ([Paging safeguards](#paging-safeguards)). Another endpoint cannot fix your connection.
 2. **Only a `SourceError` fails over.** That is an HTTP error status, a resource-level error in the JSON, or a body that is not JSON.
 3. **Only the first page fails over.** A bookmark belongs to the resource that issued it, so later pages of a call stay on the Candidate that served the first one.
 4. **A cursor pins the call to the Candidate that issued it.** The cursor names its resource, so page 2 goes there even when another call promoted a different Candidate in between. The same holds for a cursor with no bookmark: it counts refs of that Candidate's page. When the resource is no longer registered, the cursor is refused with `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` A cursor from an older version names no resource and goes to the first Candidate, as before.
@@ -98,7 +98,10 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 
 - A page that adds nothing new is retried, up to 3 times, waiting 300 ms, 600 ms, 900 ms. Without a bookmark the session cookie is cleared first, because a degraded session keeps serving the same short feed.
 - On a first call, an early `-end-` is retried when the board's pin count says more should exist.
+- A page is new when it brings a pin the call has not read yet, also one that the media filter drops.
+- After two pages in a row with nothing new, each already re-read, the call ends with what it has. `next` goes on from there.
 - One call reads at most 12 pages.
+- When a re-read fails, the page already read stands. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
 
 ## Timeouts
 
