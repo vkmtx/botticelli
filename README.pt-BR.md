@@ -38,7 +38,7 @@ O servidor MCP funciona. Ele tem quatorze ferramentas: `search`, `look`, `relate
 | M3b Servidor MCP ([#4](https://github.com/vkmtx/botticelli/issues/4)) | Oito ferramentas, handles de sessão, arquivo de configuração, página de moodboard | pronto |
 | M4 Caçador e saúde ([#5](https://github.com/vkmtx/botticelli/issues/5)) | Autorreparo quando o Pinterest muda | pronto |
 | M5 Login ([#6](https://github.com/vkmtx/botticelli/issues/6)) | Sessão opcional por arquivo de cookies, pin ids reais, `visual_search` | pronto |
-| M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | Uma segunda fonte | planejado, próximo |
+| M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | Uma segunda fonte: canais e blocos primeiro, busca com conta Premium | planejado, próximo |
 | M7 Versão ([#8](https://github.com/vkmtx/botticelli/issues/8)) | Pacote `npm`, guia de instalação | planejado |
 
 </details>

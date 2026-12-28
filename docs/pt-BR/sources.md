@@ -6,7 +6,7 @@
 
 ## Em um minuto
 
-O Pinterest funciona sem login: search, related (um salto), boards e detalhes de pin. Visual search e related encadeado precisam de um [login](./login.md) opcional, que está pronto. Are.na está planejado e precisa de um token. Rode `capabilities()` em uma Source para ver o que ela consegue fazer agora.
+O Pinterest funciona sem login: search, related (um salto), boards e detalhes de pin. Visual search e related encadeado precisam de um [login](./login.md) opcional, que está pronto. Are.na está planejado: os canais e blocos públicos dele podem ser lidos sem token, e a busca precisa do token de uma conta Premium. Rode `capabilities()` em uma Source para ver o que ela consegue fazer agora.
 
 Uma Source é um lugar de onde vêm as Refs. Cada Source diz o que sabe fazer por meio de `capabilities()`. Uma Capability pode depender de login.
 
@@ -40,10 +40,10 @@ As ferramentas MCP sempre passam um `limit` ao adapter, então os 20 e 25 do ada
 
 | Capability | Pinterest, sem login | Pinterest, com login | Are.na |
 |---|---|---|---|
-| `search` | sim (pronto, M1) | sim, com pin ids reais (pronto, M5) | planejado (M6). Precisa de um token |
+| `search` | sim (pronto, M1) | sim, com pin ids reais (pronto, M5) | planejado (M6). Precisa do token de uma conta Premium |
 | `related` | sim, um salto. Precisa de um link de pin real ou id numérico (pronto, M1) | encadeado a partir dos resultados de busca (pronto, M5) | fora do plano da v1 |
-| `collection` | sim, boards públicos (pronto, M1) | boards públicos. Boards privados: não testado | channels (planejado, M6) |
-| `get` | sim, com um link de pin real ou id numérico (pronto, M1) | sim, também em resultados de busca (pronto, M5) | planejado (M6) |
+| `collection` | sim, boards públicos (pronto, M1) | boards públicos. Boards privados: não testado | channels, sem precisar de token (planejado, M6) |
+| `get` | sim, com um link de pin real ou id numérico (pronto, M1) | sim, também em resultados de busca (pronto, M5) | blocks, sem precisar de token (planejado, M6) |
 | `visualSearch` | não. Responde 401 | sim, um pin mais um crop opcional (pronto, M5. Testado em 2026-12-05) | não |
 
 O que foi medido em 2026-12-02, a partir do plano e dos ADRs:
@@ -51,7 +51,6 @@ O que foi medido em 2026-12-02, a partir do plano e dos ADRs:
 - Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `related` em um Handle desses resultados é recusado com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
 - `RelatedPinFeedResource` funciona sem login. `RelatedModulesResource` precisa de login.
 - `VisualSearchFlashlightUnifiedResource` responde 401 sem login. Com login funciona (testado em 2026-12-05).
-- A API v3 do Are.na responde 401 sem token.
 - 30 buscas seguidas e 10 em paralelo, sem login, não foram bloqueadas.
 
 ## Pinterest
@@ -124,9 +123,22 @@ O arquivo é lido na primeira chamada ao Pinterest e guardado depois de aceito. 
 
 ## Are.na
 
-> **Status:** planejado (M6, #7). Esta seção descreve o design.
+> **Status:** planejado (M6, #7). Esta seção descreve o design. Nada disso está em `src/` ainda.
 
-Um cliente da API v3 do Are.na com um token: search, channels (a Capability `collection`) e `get`. Os downloads serão limitados a hosts HTTPS da CDN do Are.na e a um limite de tamanho por arquivo. A variável de ambiente do token ainda não foi decidida.
+Um cliente da API v3 do Are.na, construído em duas etapas:
+
+1. **Sem token:** channels (a Capability `collection`) e `get`. `capabilities()` informa `search: false`, e `search` lança um `CapabilityError` que diz do que precisa. A ferramenta `search` já deixa de fora, por padrão, uma Source que informa `search: false`.
+2. **Com token:** `search`, informado como `true` só quando a conta pode usá-lo. A issue #7 propõe `BOTTICELLI_ARENA_TOKEN` como variável de ambiente.
+
+Os downloads serão limitados a hosts HTTPS da CDN do Are.na e a um limite de tamanho por arquivo.
+
+O que a API permite, conferido em 2026-12-28 com requisições sem token e no [documento OpenAPI](https://api.are.na/v3/openapi.json) publicado:
+
+- O conteúdo de um canal público e um bloco avulso respondem sem token. `/v3/search` responde 401.
+- O documento OpenAPI marca `/v3/search` como exclusivo do Premium. Um token de conta gratuita não foi testado.
+- Leituras por minuto, somando a API inteira: 30 sem token (contadas por endereço IP), 120 em uma conta gratuita, 300 no Premium. Passando do limite, a API responde 429.
+- Canais e blocos seguem a própria visibilidade. O que não é público precisa do token de uma conta que possa vê-lo.
+- A API não serve para scraping nem para coleta de dados em massa, e o download sistemático é proibido. O adapter lê uma página quando você pede e nunca percorre um canal inteiro por conta própria.
 
 ## Adicionar uma Source
 
