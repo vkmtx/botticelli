@@ -103,7 +103,15 @@ A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que
 
 Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funções de leitura: `listBoards(root)` devolve todos os Boards do índice. `readBoard(root, board)` devolve o nome de um Board, a pasta e as Refs salvas com os caminhos, ou `undefined` quando ele não existe. `listBoard(root, board)` devolve os Sidecars de um Board na ordem do índice, e uma lista vazia para um Board desconhecido.
 
-Um `index.json` que não é JSON válido, ou que tem um formato inesperado, interrompe o save com um erro que manda você corrigir ou apagar o arquivo. Ele nunca é substituído em silêncio.
+### Quando o `index.json` falta ou está quebrado
+
+Um conflito de merge pode quebrá-lo, e você pode apagá-lo sem querer. Nesse caso a lista é refeita a partir dos Sidecars em disco, e o resultado da ferramenta avisa em `rebuilt`:
+
+- O `library` e o `moodboard` usam a lista em memória. Eles nunca escrevem o `index.json`.
+- O próximo `save` escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
+- A lista nova só tem as imagens com nome dado pelo `save`, que existem e que têm um Sidecar válido, tudo dentro da Library. Elas ficam na ordem do número do arquivo.
+- Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele.
+- Uma Library sem Refs salvas continua vazia.
 
 ## Confinamento de caminho e segurança
 
@@ -119,7 +127,7 @@ Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os
 | Sem symlinks quebrados | Um symlink quebrado no caminho é recusado: o código nunca confia para onde ele aponta |
 | Sem sobrescrever | Um save primeiro confere o nome com `lstat`, então qualquer coisa que já esteja nele, até um symlink quebrado, conta como nome em uso. Depois o arquivo é criado com criação exclusiva (`O_EXCL`). Se o nome está em uso, um sufixo é acrescentado (`-2`, `-3`, ...) |
 | Sem saves pela metade | A imagem e o sidecar são criados juntos. Se o sidecar ou a atualização do índice falhar, os arquivos são removidos |
-| Índice atômico | O `index.json` é escrito em um arquivo temporário e renomeado por cima do antigo |
+| Índice atômico | O `index.json` é escrito em um arquivo temporário e renomeado por cima do antigo. Um arquivo quebrado é copiado para `index.json.broken-<time>` antes de ser substituído |
 | Um save por vez | Um save segura o `index.lock` na raiz da Library enquanto muda os arquivos, então dois processos nunca perdem as entradas um do outro |
 | Limite de tamanho | 30 MB por arquivo por padrão (opção `maxBytes`). Um arquivo maior é recusado |
 | Nomes de Board seguros | Um Board chamado `__proto__` ou `constructor` é uma chave comum, não um risco de protótipo |
@@ -176,7 +184,7 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 
 **`Path … is outside the library`.** Você passou um caminho que sai da Library, ou uma das pastas dela é um symlink que aponta para outro lugar. Use um caminho dentro da Library.
 
-**`index.json is not valid JSON`.** Corrija o arquivo à mão ou apague. Apagar faz esquecer a lista de Boards, não os arquivos. Um arquivo salvo que você quer de volta no índice precisa ser salvo de novo.
+**Um resultado diz `index.json is broken` ou `is missing`.** Você não perde nada: as Refs foram encontradas pelos Sidecars, e o próximo `save` escreve um `index.json` novo. Para manter os nomes dos Boards e uma ordem que você mudou à mão, corrija o arquivo você mesmo antes de salvar ([detalhes](#quando-o-indexjson-falta-ou-está-quebrado)).
 
 **`Another process … is saving to this Library`.** Outra sessão está escrevendo, ou uma foi interrompida no meio. Tente de novo: um lock deixado para trás é assumido em até um minuto. Se nenhum outro botticelli está rodando, você pode apagar o `index.lock`.
 

@@ -668,6 +668,8 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
 }
 ```
 
+Quando o `index.json` faltava ou estava quebrado, o save escreve um novo a partir dos Sidecars e o resultado avisa em `rebuilt` ([detalhes](./library-and-moodboards.md#quando-o-indexjson-falta-ou-está-quebrado)).
+
 A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
 
 **Erros**
@@ -681,7 +683,6 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
 | `Another process (pid 4242 on studio) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Em `failed`: outra sessão segurou a Library por mais de 10 segundos |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
 
 ### `moodboard`
 
@@ -762,14 +763,13 @@ Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, 
 }
 ```
 
-Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`.
+Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
 
 **Erros**
 
 | Mensagem | Causa |
 |---|---|
 | `There is no Board "nope" in the Library. It has: poster typography, warm light` | Não há Board com esse nome |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
 
 Os erros sobre uma Library fora do projeto são os mesmos do [`save`](#save).
 

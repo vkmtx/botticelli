@@ -659,3 +659,32 @@ describe('library', () => {
     expect(json<Listed>(await call(client, 'library', { board: 'x' })).refs[0]!.palette).toEqual(['#112233']);
   });
 });
+
+describe('a missing or broken index.json', () => {
+  const spoiled = async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'Warm Light' });
+    await writeFile(path.join(ctx.root, 'index.json'), '<<<<<<< HEAD');
+    return { ctx, client };
+  };
+
+  it('library and moodboard say the list was rebuilt, and leave the file alone', async () => {
+    const { ctx, client } = await spoiled();
+    const boards = json<{ rebuilt: string }>(await call(client, 'library', {}));
+    expect(boards).toMatchObject({ boards: [{ board: 'warm-light', refs: 1 }] });
+    expect(boards.rebuilt).toContain('index.json is broken');
+    const board = json<{ rebuilt: string }>(await call(client, 'library', { board: 'Warm Light' }));
+    expect(board).toMatchObject({ total: 1, refs: [{ title: 'a' }], rebuilt: boards.rebuilt });
+    expect(json<{ rebuilt: string }>(await call(client, 'moodboard', { board: 'Warm Light' })).rebuilt).toBe(boards.rebuilt);
+    expect(await readFile(path.join(ctx.root, 'index.json'), 'utf8')).toBe('<<<<<<< HEAD');
+  });
+
+  it('save says it wrote a new one, once', async () => {
+    const { ctx, client } = await spoiled();
+    const out = json<{ rebuilt: string }>(await call(client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' }));
+    expect(out.rebuilt).toMatch(/was broken and was rebuilt .* kept as index\.json\.broken-/);
+    expect((await readdir(ctx.root)).filter((f) => f.includes('broken'))).toHaveLength(1);
+    expect(json<object>(await call(client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' }))).not.toHaveProperty('rebuilt');
+    expect(json<object>(await call(client, 'library', {}))).not.toHaveProperty('rebuilt');
+  });
+});

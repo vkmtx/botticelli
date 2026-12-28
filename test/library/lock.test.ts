@@ -173,9 +173,9 @@ describe('the lock file', () => {
 
   it('is released when a save fails', async () => {
     await mkdir(root);
-    await writeFile(path.join(root, 'index.json'), 'broken');
-    await expect(save('a')).rejects.toThrow(/not valid JSON/);
-    expect(await readdir(root)).toEqual(['index.json']);
+    await writeFile(path.join(root, 'b'), 'a file where the Board folder goes');
+    await expect(save('a')).rejects.toThrow(/EEXIST/);
+    expect(await readdir(root)).toEqual(['b']);
   });
 
   it('is never read or written through a symlink out of the library', async () => {

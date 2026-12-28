@@ -1,4 +1,5 @@
-import { type FileHandle, lstat, open, rm } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { type FileHandle, lstat, open, rename, rm, writeFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 /**
@@ -56,4 +57,17 @@ export async function createExclusive(file: string, data: Uint8Array | string): 
     throw err;
   }
   return true;
+}
+
+/** Writes beside the target and renames over it, so a reader sees the old file or the new one. `check` runs just before that. */
+export async function replaceFile(target: string, data: string, check: () => Promise<void>): Promise<void> {
+  const tmp = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    await writeFile(tmp, data, { flag: 'wx' });
+    await check();
+    await retryBusy(() => rename(tmp, target));
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
 }

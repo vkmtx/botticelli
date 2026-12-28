@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { boardFolder, listBoards, MAX_BOARD_NAME, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import { boardFolder, MAX_BOARD_NAME, openLibrary, type OpenLibrary, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -24,6 +24,8 @@ const message = (err: unknown) => (err instanceof Error && err.message ? err.mes
 export interface SaveOutcome {
   /** The Board's own name: a slug, or the same name in another case, opens it too. */
   board: string;
+  /** index.json was missing or broken: what was done about it. */
+  rebuilt?: string;
   saved: Array<{ input: string; stable: string; title?: string; path: string; sidecarPath: string; bytes: number }>;
   failed: Array<{ input: string; error: string }>;
 }
@@ -32,7 +34,7 @@ async function saveOne(
   ctx: ServerContext,
   board: string,
   input: string
-): Promise<{ board: string; entry: SaveOutcome['saved'][number] }> {
+): Promise<{ board: string; rebuilt?: string; entry: SaveOutcome['saved'][number] }> {
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
   // Shown so that a wrong pick is seen now, not when the Board is opened. As short as in the lists.
@@ -44,14 +46,14 @@ async function saveOne(
   );
   if (found && existing) {
     const file = { path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
-    return { board: found.name, entry: { input, stable, title, ...file } };
+    return { board: found.name, rebuilt: found.rebuilt, entry: { input, stable, title, ...file } };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
   const prepared = (await prepare(ctx, [ref])).refs[0];
   const extra = prepared ? { palette: prepared.palette, dhash: prepared.dhash } : undefined;
-  const { board: name, ...saved } = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
-  return { board: name, entry: { input, stable, title, ...saved } };
+  const { board: name, rebuilt, ...saved } = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
+  return { board: name, rebuilt, entry: { input, stable, title, ...saved } };
 }
 
 const optionalText = z.string().optional().catch(undefined);
@@ -120,10 +122,10 @@ const readable = (saved: SavedEntry[]): SavedRef[] =>
   });
 
 /** The Boards that can be opened, with how many Refs each holds. One that cannot be read never hides the rest. */
-async function openBoards(root: string): Promise<{ board: string; refs: number }[]> {
+async function boardList(library: OpenLibrary): Promise<{ board: string; refs: number }[]> {
   const boards = await Promise.all(
-    (await listBoards(root)).map(async ({ slug }) => {
-      const found = await readBoard(root, slug).catch(() => undefined);
+    library.boards.map(async ({ slug }) => {
+      const found = await library.read(slug).catch(() => undefined);
       return found && { board: found.name, refs: readable(found.saved).length };
     })
   );
@@ -156,8 +158,9 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       const out: SaveOutcome = { board, saved: [], failed: [] };
       for (const input of refs) {
         try {
-          const { board: name, entry } = await saveOne(ctx, board, input);
+          const { board: name, rebuilt, entry } = await saveOne(ctx, board, input);
           out.board = name;
+          if (rebuilt) out.rebuilt = rebuilt;
           out.saved.push(entry);
         } catch (err) {
           out.failed.push({ input, error: message(err) });
@@ -204,12 +207,12 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
     async ({ board, limit, offset = 0 }) => {
       try {
         await assertLibraryRoot(ctx);
-        if (board === undefined) {
-          return toolResult({ boards: await openBoards(ctx.root) });
-        }
-        const found = await readBoard(ctx.root, board);
+        const library = await openLibrary(ctx.root);
+        const { rebuilt } = library;
+        if (board === undefined) return toolResult({ boards: await boardList(library), rebuilt });
+        const found = await library.read(board);
         if (!found) {
-          const names = (await openBoards(ctx.root)).map((b) => b.board);
+          const names = (await boardList(library)).map((b) => b.board);
           throw new RefusedError(
             `There is no Board ${JSON.stringify(board)} in the Library. ${names.length > 0 ? `It has: ${names.join(', ')}` : 'It is empty'}`
           );
@@ -226,7 +229,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
             savedAt,
             path: file,
           }));
-        return toolResult({ board: found.name, total: all.length, refs, ...(end < all.length ? { next: end } : {}) });
+        return toolResult({ board: found.name, rebuilt, total: all.length, refs, ...(end < all.length ? { next: end } : {}) });
       } catch (err) {
         return toolError(err);
       }

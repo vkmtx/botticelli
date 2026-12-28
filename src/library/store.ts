@@ -1,9 +1,9 @@
-import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
-import { createExclusive, retryBusy } from './files.js';
+import { createExclusive } from './files.js';
+import { isLibraryFile, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
 import { withLock } from './lock.js';
 import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName } from './paths.js';
 
@@ -28,6 +28,8 @@ export interface SavedRef {
   path: string;
   sidecarPath: string;
   bytes: number;
+  /** Set when this save wrote a new index.json from the Sidecars: what happened, for the user. */
+  rebuilt?: string;
 }
 
 export interface BoardEntry {
@@ -45,11 +47,6 @@ export interface SaveRefOptions {
   maxBytes?: number;
   /** How long to wait for another process that is saving to the same Library. */
   lockWaitMs?: number;
-}
-
-interface LibraryIndex {
-  version: 1;
-  boards: Record<string, { name: string; files: string[] }>;
 }
 
 const DEFAULT_MAX_BYTES = 30 * 1024 * 1024;
@@ -82,74 +79,6 @@ function safeKey(key: string): string {
     .slice(0, MAX_KEY)
     .replace(/-+$/g, '');
   return safe || 'ref';
-}
-
-const indexPath = (root: string) => path.join(root, 'index.json');
-
-/** Refuses an index.json that is a symlink out of the Library: a cloned project can ship one. */
-async function readIndex(root: string): Promise<LibraryIndex> {
-  assertInside(root, indexPath(root));
-  let text: string;
-  try {
-    text = await retryBusy(() => readFile(indexPath(root), 'utf8'));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, boards: cleanBoards({}) };
-    throw err;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    throw new Error(`${indexPath(root)} is not valid JSON; fix or delete it before saving more refs`);
-  }
-  const boards = (parsed as Partial<LibraryIndex> | null)?.boards;
-  if (!boards || typeof boards !== 'object' || Array.isArray(boards)) {
-    throw new Error(`${indexPath(root)} has an unexpected shape; fix or delete it before saving more refs`);
-  }
-  return { version: 1, boards: cleanBoards(boards) };
-}
-
-/**
- * Null-prototype map, so a board slug like `constructor` or `__proto__` is an ordinary key.
- * Entries with an unexpected shape are dropped; non-string file names are ignored.
- */
-function cleanBoards(raw: object): LibraryIndex['boards'] {
-  const boards: LibraryIndex['boards'] = Object.create(null);
-  for (const [slug, entry] of Object.entries(raw)) {
-    const { name, files } = (entry ?? {}) as { name?: unknown; files?: unknown };
-    if (typeof name !== 'string' || !Array.isArray(files)) continue;
-    boards[slug] = { name, files: files.filter((f): f is string => typeof f === 'string') };
-  }
-  return boards;
-}
-
-async function writeIndexAtomic(root: string, index: LibraryIndex, check: () => Promise<void>): Promise<void> {
-  const target = indexPath(root);
-  const tmp = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    await writeFile(tmp, `${JSON.stringify(index, null, 2)}\n`);
-    await check();
-    await retryBusy(() => rename(tmp, target));
-  } catch (err) {
-    await rm(tmp, { force: true });
-    throw err;
-  }
-}
-
-/**
- * index.json is plain data a user or another tool may edit, so a listed file name is never
- * trusted: it must be a bare name, and its sidecar must resolve (symlinks included) inside
- * the Library. Anything else is skipped.
- */
-async function readSidecar(root: string, boardDir: string, file: string): Promise<Sidecar | undefined> {
-  if (!file || file === '.' || file === '..' || file !== path.basename(file) || file.includes('\\')) return undefined;
-  if (/\p{Surrogate}/u.test(file)) return undefined; // half a character: no URL can hold it
-  try {
-    const sidecarPath = assertInside(root, path.join(boardDir, `${file}.json`));
-    return JSON.parse(await readFile(sidecarPath, 'utf8')) as Sidecar;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Saves within one process take turns here; the lock file (lock.ts) is for the other processes. */
@@ -193,7 +122,7 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
     }
   } catch (err) {
     // Nothing will be written, so no lock and no folder: only a ref that is already there is an answer.
-    const { boards } = await readIndex(root);
+    const { boards } = (await readIndex(root)).index;
     const slug = findBoard(boards, board);
     const saved = slug && (await findSaved(root, boards, slug, ref));
     if (saved) return saved;
@@ -201,13 +130,16 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
   }
 
   const task = async (check: () => Promise<void>): Promise<SavedRef> => {
-    const index = await readIndex(root);
+    const { index, rebuilt } = await openIndex(root, check);
+    const told = rebuilt ? { rebuilt } : {};
     const slug = findBoard(index.boards, board) ?? freeSlugs.find((s) => !index.boards[s]);
     if (!slug) throw new RefusedError(`The folder for Board ${JSON.stringify(board)} is taken by a Board with another name`);
     const boardDir = assertInside(root, path.join(root, slug));
     const saved = await findSaved(root, index.boards, slug, ref);
-    if (saved) return saved;
+    if (saved) return { ...saved, ...told };
     const entry = index.boards[slug] ?? { name: board, files: [] };
+    // A rebuilt Board gets its name back from the first save that types it; its slug is not that name.
+    if (!entry.name && board !== slug) entry.name = board;
     index.boards[slug] = entry;
 
     await mkdir(boardDir, { recursive: true });
@@ -250,24 +182,15 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
 
     try {
       entry.files.push(file);
-      await writeIndexAtomic(root, index, check);
+      await writeIndex(root, index, check);
     } catch (err) {
       await rm(filePath, { force: true });
       await rm(sidecarPath, { force: true });
       throw err;
     }
-    return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes };
+    return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes, ...told };
   };
   return serialized(root, () => withLock(root, task, opts.lockWaitMs));
-}
-
-/** True for a file whose real place, symlinks followed, is inside the Library. */
-async function isLibraryFile(root: string, file: string): Promise<boolean> {
-  try {
-    return (await stat(assertInside(root, file))).isFile();
-  } catch {
-    return false;
-  }
 }
 
 /** One saved ref: its image, which exists inside the Library, and its Sidecar. */
@@ -300,37 +223,63 @@ function findBoard(boards: LibraryIndex['boards'], typed: string): string | unde
   return (
     candidates.find((slug) => boards[slug]!.name === typed) ??
     candidates.find((slug) => sameName(shownName(boards, slug), typed)) ??
+    // A rebuilt index has no names. The folder with the hash of this name is surely its own; the others are where it would go.
+    [newSlugs(typed)[1]!, ...candidates].find((slug) => boards[slug]?.name === '') ??
     Object.keys(boards).find((slug) => boards[slug]!.name === typed && isSlug(slug))
   );
 }
 
 /** The folder a Board has, or would get: checked to be inside the Library before anything is downloaded for it. */
 export async function boardFolder(root: string, board: string): Promise<string> {
-  const { boards } = await readIndex(root);
+  const { boards } = (await readIndex(root)).index;
   return assertInside(root, path.join(root, findBoard(boards, board) ?? newSlugs(board)[0]!));
 }
 
-/**
- * A board's folder and saved refs, in index order; undefined when there is no such board. An entry whose image or
- * Sidecar is missing, broken or outside the Library is left out.
- */
-export async function readBoard(
-  root: string,
-  board: string
-): Promise<{ name: string; dir: string; saved: SavedEntry[] } | undefined> {
-  const { boards } = await readIndex(root);
-  const slug = findBoard(boards, board);
-  const boardDir = path.join(root, slug ?? newSlugs(board)[0]!);
-  assertInside(root, boardDir);
-  if (!slug) return undefined;
-  const entry = boards[slug]!;
-  const saved: SavedEntry[] = [];
-  for (const file of entry.files) {
-    const sidecar = await readSidecar(root, boardDir, file);
-    const image = path.join(boardDir, file);
-    if (sidecar && (await isLibraryFile(root, image))) saved.push({ path: image, sidecar });
-  }
-  return { name: shownName(boards, slug), dir: boardDir, saved };
+/** A Board that was opened: its name, its folder and its saved refs in index order. */
+export interface OpenBoard {
+  name: string;
+  dir: string;
+  saved: SavedEntry[];
+  /** Set when index.json is missing or broken and the refs were found by their Sidecars: what to tell the user. */
+  rebuilt?: string;
+}
+
+export interface OpenLibrary {
+  boards: BoardEntry[];
+  /** Undefined when there is no such Board. An entry whose image or Sidecar is missing, broken or outside the Library is left out. */
+  read: (board: string) => Promise<OpenBoard | undefined>;
+  rebuilt?: string;
+}
+
+/** The Library as it is now, from one reading of the index. Writes nothing. */
+export async function openLibrary(root: string): Promise<OpenLibrary> {
+  const { index, rebuilt } = await readIndex(root);
+  const { boards } = index;
+  const told = rebuilt ? { rebuilt } : {};
+  return {
+    ...told,
+    // A hand-made key that is not a slug opens another board, or none: left out.
+    boards: Object.entries(boards)
+      .filter(([key]) => isSlug(key))
+      .map(([slug, { files }]) => ({ slug, name: shownName(boards, slug), files: [...files] })),
+    async read(board) {
+      const slug = findBoard(boards, board);
+      const dir = assertInside(root, path.join(root, slug ?? newSlugs(board)[0]!));
+      if (!slug) return undefined;
+      const saved: SavedEntry[] = [];
+      for (const file of boards[slug]!.files) {
+        const sidecar = await readSidecar(root, dir, file);
+        const image = path.join(dir, file);
+        if (sidecar && (await isLibraryFile(root, image))) saved.push({ path: image, sidecar });
+      }
+      return { name: shownName(boards, slug), dir, saved, ...told };
+    },
+  };
+}
+
+/** One Board, for whoever needs no other. */
+export async function readBoard(root: string, board: string): Promise<OpenBoard | undefined> {
+  return (await openLibrary(root)).read(board);
 }
 
 /** Sidecars of a board, in index order. A missing board is empty. */
@@ -338,8 +287,7 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
   return ((await readBoard(root, board))?.saved ?? []).map((s) => s.sidecar);
 }
 
-/** Every board in the library, as recorded in index.json. A hand-made key that is not a slug opens another board, or none: left out. */
+/** Every board in the library, as recorded in index.json, or found by its Sidecars when that is missing or broken. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
-  const { boards } = await readIndex(root);
-  return Object.entries(boards).filter(([key]) => isSlug(key)).map(([slug, { files }]) => ({ slug, name: shownName(boards, slug), files: [...files] }));
+  return (await openLibrary(root)).boards;
 }

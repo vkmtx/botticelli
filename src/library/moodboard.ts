@@ -264,7 +264,7 @@ ${input.sidecars.map(credit).join('\n')}
 export async function writeMoodboard(
   root: string,
   board: string
-): Promise<{ path: string; refs: number; palette: string[] }> {
+): Promise<{ path: string; refs: number; palette: string[]; rebuilt?: string }> {
   // The file name comes from the checked entry: a Sidecar can say anything.
   const found = await readBoard(root, board);
   const sidecars = (found?.saved ?? []).map((s) => ({ ...s.sidecar, file: path.basename(s.path) }));
@@ -290,5 +290,5 @@ export async function writeMoodboard(
     await rm(tmp, { force: true });
     throw err;
   }
-  return { path: target, refs: sidecars.length, palette };
+  return { path: target, refs: sidecars.length, palette, ...(found.rebuilt ? { rebuilt: found.rebuilt } : {}) };
 }

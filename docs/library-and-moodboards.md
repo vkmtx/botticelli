@@ -103,7 +103,15 @@ The key is the slug. `name` is the name you typed. `files` is the order of savin
 
 An agent reads the Library with the [`library`](./tools.md#library) tool. Reading functions: `listBoards(root)` returns every Board in the index. `readBoard(root, board)` returns a Board's name, folder and saved Refs with their paths, or `undefined` when there is none. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
 
-An `index.json` that is not valid JSON, or has an unexpected shape, stops the save with an error that tells you to fix or delete it. It is never silently replaced.
+### When `index.json` is missing or broken
+
+A merge conflict can break it, and you may delete it by accident. Then the list is made again from the Sidecars on disk, and the tool result says so in `rebuilt`:
+
+- `library` and `moodboard` use the list in memory. They never write `index.json`.
+- The next `save` writes a new `index.json`. A broken one is first kept beside it as `index.json.broken-<time>`. Delete that copy when you do not need it.
+- The new list holds only the images that `save` named, that exist, and that have a valid Sidecar, all inside the Library. They are in file-number order.
+- A Sidecar does not hold the name of its Board, so a rebuilt Board shows its slug. Its old name still opens it, and comes back with the next Ref you save under it.
+- A Library with no saved Refs stays empty.
 
 ## Path confinement and safety
 
@@ -119,7 +127,7 @@ Saving writes files, and a cloned project can ship a Library, so both ways are b
 | No broken symlinks | A dangling symlink on the path is refused: the code never trusts where it points |
 | No overwriting | A save first checks the name with `lstat`, so anything on it, a dangling symlink included, counts as taken. Then the file is created with exclusive create (`O_EXCL`). If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |
-| Atomic index | `index.json` is written to a temporary file and renamed over the old one |
+| Atomic index | `index.json` is written to a temporary file and renamed over the old one. A broken one is copied to `index.json.broken-<time>` before it is replaced |
 | One save at a time | A save holds `index.lock` in the Library root while it changes files, so two processes never lose each other's entries |
 | Size limit | 30 MB per file by default (`maxBytes` option). A bigger file is refused |
 | Safe board names | A board called `__proto__` or `constructor` is an ordinary key, not a prototype hazard |
@@ -176,7 +184,7 @@ A Moodboard is a static HTML page for one Board: the saved Refs, the consolidate
 
 **`Path … is outside the library`.** You passed a path that leaves the Library, or one of its folders is a symlink pointing elsewhere. Use a path inside the Library.
 
-**`index.json is not valid JSON`.** Fix the file by hand or delete it. Deleting it forgets the Board list, not the files. A saved file you want back in the index must be re-saved.
+**A result says `index.json is broken` or `is missing`.** You lose nothing: the Refs were found by their Sidecars, and the next `save` writes a new `index.json`. To keep the Board names and an order you changed by hand, fix the file yourself before you save ([details](#when-indexjson-is-missing-or-broken)).
 
 **`Another process … is saving to this Library`.** Another session is writing, or one was stopped in the middle. Try again: a lock left behind is taken over within a minute. If no other botticelli is running, you can delete `index.lock`.
 

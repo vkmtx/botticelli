@@ -171,15 +171,16 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters or digits | Pick another name |
+| `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters, digits or symbols a folder can be named after | Pick another name |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library, for example through a symlink | Use a folder inside the Library |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `BOTTICELLI_LIBRARY`, or remove the symlink |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in `botticelli.config.json` leaves the working directory, directly or through a symlink | Point `library` inside the project, or set `BOTTICELLI_LIBRARY` to that folder |
 | `Path <path> goes through a broken symlink` | A dangling symlink on the path | Remove it |
 | `Cannot save "<mime>": not a supported image or video type` | The download was not an image (`jpg`, `png`, `gif`, `webp`, `mp4`) | Check the URL |
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index was edited into something broken | Fix it, or delete it. Deleting forgets the Board list, not the files |
-| `<root>/index.json has an unexpected shape; fix or delete it before saving more refs` | The index is JSON but not an index | Same |
+| `index.json is broken, so this comes from the Sidecars on disk. …` (or `is missing`), in `rebuilt` | A merge conflict or a hand edit broke the index, or it was deleted | Nothing is lost. The next `save` writes a new one. To keep Board names and order, fix the file first ([details](./library-and-moodboards.md#when-indexjson-is-missing-or-broken)) |
+| `index.json was broken and was rebuilt from the Sidecars on disk. The broken file is kept as …`, in `rebuilt` | A `save` wrote a new index | Delete the copy when you do not need it |
+| `Another process (pid <n> on <host>) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Another session held the Library for more than 10 seconds, or was stopped in the middle | Try again. A lock left behind is taken over within a minute |
 | `There is no Board "<name>" in the Library. It has: …` | `library` on an unknown Board | Use one of the names it lists |
 | `Board "<name>" has no saved refs` | `moodboard` on an unknown or empty Board | Use the name you gave `save` |
 | `<path> is a directory` | A folder sits where `moodboard.html` goes | Rename the folder |
