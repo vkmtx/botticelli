@@ -8,7 +8,7 @@
 
 O Pinterest funciona sem login: search, related (um salto), boards e detalhes de pin. Visual search e related encadeado precisam de um [login](./login.md) opcional, que está pronto. Are.na está planejado: os canais e blocos públicos dele podem ser lidos sem token, e a busca precisa do token de uma conta Premium. Rode `capabilities()` em uma Source para ver o que ela consegue fazer agora.
 
-Uma Source é um lugar de onde vêm as Refs. Cada Source diz o que sabe fazer por meio de `capabilities()`. Uma Capability pode depender de login.
+Uma Source é um lugar de onde vêm as Refs. Cada Source diz o que sabe fazer por meio de `capabilities()`. Uma Capability pode depender de login. `whyNot(capability)` diz o que falta: sem login, a Source Pinterest explica ali como fazer login para o `visualSearch` e para o `related` a partir de um resultado de busca.
 
 ## Matriz de Capabilities
 
@@ -62,7 +62,7 @@ Pronto no M1. Lê os recursos JSON de `www.pinterest.com` sem navegador e sem lo
 | Entrada | Formas aceitas |
 |---|---|
 | Pin (`related`, `get`, `visualSearch`) | Um id numérico. Uma URL `pinterest.<tld>/pin/<id>/` em qualquer domínio regional do Pinterest. Um link curto `pin.it` |
-| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, ou `<user>/<board>` |
+| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/` em qualquer domínio regional do Pinterest, ou `<user>/<board>`. Seções de board não são suportadas: um link que passa do board é recusado e o erro diz o link do board. As páginas do próprio Pinterest (`/pin/…`, `/search/…`, `/ideas/…`, `/today/…`, `/settings/…`) e as abas de um perfil (`/<user>/_saved/`) são recusadas com "is not a board" antes de qualquer requisição |
 | Id anônimo | Um id `e1_…`, quando aparece, é recusado com um `CapabilityError` que diz o que fazer. Resultados sem id nenhum são recusados com "… is not a pin" |
 
 Uma URL de pin pode trazer um slug antes do id (`/pin/<slug>--<id>`). O id é extraído.
@@ -73,9 +73,9 @@ O adapter segue um link curto à mão, um salto por vez: `pin.it`, depois o redi
 
 ### Cursores
 
-`search`, `related` e `collection` devolvem `next` quando existem mais Refs. Passe-o de volta como `cursor` na mesma chamada. Trate-o como opaco. Ele guarda o bookmark que busca uma página e quantas Refs dessa página você já recebeu, então nenhuma página é cortada e perdida.
+`search`, `related` e `collection` devolvem `next` quando existem mais Refs. Passe-o de volta como `cursor` na mesma chamada. Trate-o como opaco. Ele guarda o endpoint que o emitiu, o bookmark que busca uma página e quantas Refs dessa página você já recebeu, então nenhuma página é cortada e perdida.
 
-Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o primeiro Candidate de endpoint, porque um bookmark pertence ao recurso que o emitiu ([Resiliência](./resilience.md#regras-de-failover)).
+Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o Candidate de endpoint que o emitiu, porque um bookmark pertence a um só recurso. Quando esse endpoint não está mais em uso, o cursor é recusado: faça a chamada de novo sem ele ([Resiliência](./resilience.md#regras-de-failover)).
 
 Uma chamada lê no máximo 12 páginas. Quando o adapter é chamado pelo código sem `limit`, o padrão é 20 para `search` e `related`, e 25 para `collection`. As ferramentas MCP usam `search.limit` no lugar ([De onde vêm os padrões](#de-onde-vêm-os-padrões)). Anúncios (pins promovidos) são descartados.
 
@@ -168,6 +168,8 @@ O código chama `collection!` e `related!` porque os dois métodos são opcionai
 ## Solução de problemas / FAQ
 
 **`Not a cursor from this source`.** Você passou um cursor que não é do adapter do Pinterest, ou o alterou. Passe o `next` de volta sem mudar nada.
+
+**`This cursor comes from an endpoint that Pinterest … does not use now`.** O endpoint mudou desde a primeira página, ou o cursor é de outra chamada (um cursor de `search` em `related`). Faça a chamada de novo sem `cursor`.
 
 **`The short link … did not lead to a pin`.** O link `pin.it` está morto ou aponta para um board ou perfil. Use um link de pin.
 

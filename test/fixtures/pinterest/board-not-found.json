@@ -1,0 +1,16 @@
+{
+ "resource_response": {
+  "error": {
+   "status": "failure",
+   "http_status": 404,
+   "code": 40,
+   "message": "Board not found.",
+   "api_error_code": 40,
+   "extra_data": {
+    "message": "None"
+   }
+  },
+  "data": null,
+  "endpoint_name": "v3_get_board"
+ }
+}

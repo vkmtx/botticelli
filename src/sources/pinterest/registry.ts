@@ -2,6 +2,7 @@
 // candidate Pinterest resources. Bundled defaults ship with the package; candidates that
 // worked when the first choice failed (or that the hunter discovered) are persisted to a
 // small JSON file and tried first from then on. Fixing a moved endpoint is data, not code.
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +59,29 @@ function readLearned(file: string): EndpointTable {
   }
 }
 
+/**
+ * Replace `file` in one step: a new owner-only file in the same folder is renamed over it, so a process
+ * that reads meanwhile sees the old content or the new one, never half. A symlink keeps pointing where it did.
+ */
+function replaceFile(file: string, text: string): void {
+  let target = file;
+  try {
+    target = fs.realpathSync(file);
+  } catch {
+    // not there yet
+  }
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    // Owner-only: what the Hunter learned is private to this user.
+    fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, target);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
+}
+
 export function createRegistry({
   defaults = DEFAULT_ENDPOINTS,
   file = defaultRegistryFile(),
@@ -80,15 +104,14 @@ export function createRegistry({
 
     promote(capability, candidate) {
       const k = keyOf(candidate);
-      learned = {
-        ...learned,
-        [capability]: [candidate, ...(learned[capability] ?? []).filter((c) => keyOf(c) !== k)],
-      };
+      const promoted = (table: EndpointTable): EndpointTable => ({
+        ...table,
+        [capability]: [candidate, ...(table[capability] ?? []).filter((c) => keyOf(c) !== k)],
+      });
+      learned = promoted(learned);
       try {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        // Owner-only: what the Hunter learned is private to this user. `mode` only applies on creation.
-        fs.writeFileSync(file, JSON.stringify(learned, null, 2), { mode: 0o600 });
-        if (process.platform !== 'win32') fs.chmodSync(file, 0o600);
+        // Onto the file as it is now, not as it was at the start: another process may have saved its own since.
+        replaceFile(file, JSON.stringify(promoted(readLearned(file)), null, 2));
       } catch (err) {
         process.stderr.write(
           `[botticelli] could not save endpoint registry to ${file}: ${err instanceof Error ? err.message : String(err)}\n`

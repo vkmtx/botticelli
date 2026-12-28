@@ -60,10 +60,10 @@ Os placeholders são `{name}` dentro de qualquer string, inclusive em valores an
 ### Promoção e persistência
 
 - `candidates(capability)` devolve primeiro os Candidates aprendidos, depois os padrões, sem duplicatas (um Candidate é o mesmo quando resource, handler, sourceUrl e options são todos iguais).
-- Quando um Candidate funciona depois que um anterior falhou na mesma chamada, ele é promovido: vai para a frente e o Endpoint registry é escrito em disco.
+- Quando um Candidate responde de verdade (Refs, o pin pedido ou um board) depois que um anterior falhou na mesma chamada, ele é promovido: vai para a frente e o Endpoint registry é escrito em disco.
 - Arquivo: `BOTTICELLI_ENDPOINTS_FILE`, senão `~/.config/botticelli/endpoints.json`. A pasta é criada se não existir. No macOS e no Linux o arquivo é gravado só para o dono (`0600`, também por cima de um arquivo antigo).
 - O arquivo é um objeto JSON do nome da Capability para uma lista de Candidates. Entradas com formato ruim são ignoradas. Um arquivo ilegível conta como vazio.
-- O arquivo é lido uma vez, quando a Source Pinterest é criada. Um processo em execução não o lê de novo.
+- O arquivo é lido uma vez, quando a Source Pinterest é criada. Um processo em execução não o lê de novo para escolher um Candidate. Antes de gravar uma promoção, ele lê o arquivo de novo e muda só aquela Capability, então vários servidores no mesmo arquivo guardam o que cada um aprendeu. O arquivo novo substitui o antigo de uma vez, então nenhum processo lê metade dele.
 - `promote` nunca lança erro. Se não conseguir escrever, imprime `[botticelli] could not save endpoint registry to <file>: <reason>` no stderr e segue em frente.
 
 Para consertar um endpoint quebrado por conta própria, adicione um Candidate. Veja [CONTRIBUTING.md](../../CONTRIBUTING.md#fixing-a-broken-endpoint).
@@ -72,14 +72,16 @@ Para consertar um endpoint quebrado por conta própria, adicione um Candidate. V
 
 Estas regras estão em `call()` em `src/sources/pinterest/pinterest.ts` e são testadas em `test/pinterest/failover.test.ts`.
 
-1. **Erros de rede nunca fazem failover.** Um `NetworkError` (DNS, TCP, TLS, timeout, um corpo travado ou cortado) encerra a chamada na hora. Outro endpoint não conserta a sua conexão.
+1. **Erros de rede nunca fazem failover.** Um `NetworkError` (DNS, TCP, TLS, timeout, um corpo travado ou cortado) encerra a chamada na hora, com as páginas já lidas quando houver ([Proteções de paginação](#proteções-de-paginação)). Outro endpoint não conserta a sua conexão.
 2. **Só um `SourceError` faz failover.** Isso é um status de erro HTTP, um erro no nível do recurso dentro do JSON, ou um corpo que não é JSON.
-3. **Só a primeira página faz failover.** Um bookmark pertence ao recurso que o emitiu. Uma chamada com bookmark tenta só o primeiro Candidate.
-4. **Um cursor prende a chamada ao primeiro Candidate.** Um cursor sem bookmark (`{skip: N}`) conta Refs da página do primeiro Candidate, então outro Candidate daria uma lista diferente. Com qualquer cursor, só o primeiro Candidate é tentado.
-5. **A promoção precisa de uma falha antes.** Sucesso no primeiro Candidate não muda nada.
+3. **Só a primeira página faz failover.** Um bookmark pertence ao recurso que o emitiu, então as páginas seguintes de uma chamada ficam no Candidate que serviu a primeira.
+4. **Um cursor prende a chamada ao Candidate que o emitiu.** O cursor diz o seu recurso, então a página 2 vai para lá mesmo quando outra chamada promoveu um Candidate diferente nesse meio-tempo. Vale também para um cursor sem bookmark: ele conta Refs da página daquele Candidate. Quando o recurso não está mais registrado, o cursor é recusado com `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` Um cursor de uma versão anterior não diz o recurso e vai para o primeiro Candidate, como antes.
+5. **A promoção precisa de uma falha antes, e de uma resposta útil.** Sucesso no primeiro Candidate não muda nada. Um reserva que responde sem Refs devolve essa página vazia, mas não é promovido nem salvo, então um primeiro Candidate que só estava ocupado por um momento volta na chamada seguinte.
 6. **O erro diz o que foi tentado.** Ele aparece como `Pinterest <capability> failed on every known endpoint: <each message>`, ou `…on the endpoint that issued the cursor: …` nas regras 3 e 4. Ele traz o último status HTTP.
 
-Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes, esperando 1 s e depois 2 s. Downloads de imagem e vídeo tentam de novo uma vez.
+Uma chamada de resource segue no máximo 3 redirecionamentos, só por `https` e só para `pinterest.com`, `www.pinterest.com` ou um host regional `xx.pinterest.com`. Qualquer outro redirecionamento conta como falha daquele Candidate, e nada é enviado para lá.
+
+Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes, esperando 1 s e depois 2 s. Downloads de imagem e vídeo tentam de novo uma vez. Quando um `429` diz quanto esperar (`Retry-After`), uma espera de até 10 s é respeitada. Uma espera maior encerra a tentativa na hora, e o erro diz quanto tempo o Pinterest pede.
 
 ## Extração por formato
 
@@ -98,7 +100,10 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 
 - Uma página que não traz nada de novo é tentada de novo, até 3 vezes, esperando 300 ms, 600 ms, 900 ms. Sem bookmark, o cookie de sessão é limpo antes, porque uma sessão degradada continua servindo o mesmo feed curto.
 - Em uma primeira chamada, um `-end-` cedo demais é tentado de novo quando a contagem de pins do board diz que deveria haver mais.
+- Uma página é nova quando traz um pin que a chamada ainda não leu, mesmo um que o filtro de mídia descarta.
+- Depois de duas páginas seguidas sem nada de novo, cada uma já relida, a chamada termina com o que tem. O `next` continua dali.
 - Uma chamada lê no máximo 12 páginas.
+- Quando uma releitura falha, vale a página já lida. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
 
 ## Timeouts
 
@@ -108,13 +113,17 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 | Silêncio entre blocos do corpo | O mesmo valor. Um download longo não tem problema enquanto os bytes continuam chegando |
 | Falha | Um `NetworkError` que diz o host. Ele menciona `BOTTICELLI_PROXY` quando nenhum proxy está definido |
 
-Defina `BOTTICELLI_TIMEOUT_MS` com um número positivo. Zero ou algo que não seja número volta ao padrão. Um valor negativo não é recusado hoje.
+Defina `BOTTICELLI_TIMEOUT_MS` com um número de 1 a 2147483647 (o máximo que um timer aguenta, uns 24 dias). Qualquer outro valor volta ao padrão.
+
+### Cancelar uma chamada
+
+`search`, `related`, `collection`, `get`, `visualSearch`, `health`, `fetchImage` e `fetchVideo` aceitam um `signal`. Quando ele aborta, a requisição ou a espera em andamento termina na hora, nada mais começa, e a chamada é rejeitada com o motivo do `signal`. Um cancelamento não diz nada sobre o endpoint: ele não é tentado de novo, não faz failover, não promove nada, não inicia caçada e não devolve página parcial. Uma caçada que já está rodando continua, porque outras chamadas podem estar esperando por ela; a chamada cancelada só para de esperar.
 
 ## Hunter e health
 
 > **Status:** pronto (M4, #5). O Hunter roda sozinho; o `health` é uma ferramenta.
 
-**O Hunter** roda quando todos os Candidates de uma Capability falham numa primeira chamada.
+**O Hunter** roda quando todos os Candidates de uma Capability falham numa primeira chamada, e as falhas dizem que o próprio endpoint mudou ([Limites](#limites-do-hunter)).
 
 1. Ele abre um Chrome ou Chromium sem interface com `playwright-core`, na [ordem de abertura do navegador](#ordem-de-abertura-do-navegador) abaixo, sempre com o sandbox do Chromium ligado. Ele nunca baixa um navegador ([ADR 0003](../adr/0003-no-native-deps.md)). O `playwright-core` é uma dependência opcional e só é carregado quando uma caçada roda de fato.
 2. Ele carrega a página equivalente do site de verdade, montada a partir do Candidate padrão embutido (nunca de um aprendido), só em `https://www.pinterest.com`. Ele rola a página até três vezes.
@@ -138,10 +147,11 @@ O que o Hunter se recusa a guardar, porque uma requisição capturada é dado de
 | Nenhum placeholder para a identidade da chamada (`{query}` na busca, `{pin}` em related, `get` e busca visual, `{board_id}` ou `{board_path}` num board) | Uma busca capturada por "poster" responderia "poster" para sempre |
 | A busca da chamada (3 caracteres ou mais; crua, com `%` ou com `+`), o id do pin ou o board ainda em algum lugar fora de um placeholder, URLs aninhadas e texto livre incluídos. Uma busca que é uma palavra das próprias requisições fixas do Pinterest (`pins`, `typed`, `search`…) não dá para distinguir e não é conferida | O arquivo aprendido guardaria uma busca privada, e a repetiria, para sempre |
 
-Limites:
+#### Limites do Hunter
 
 - Uma vez por Capability por processo. Todos os chamadores dividem essa caçada: uma chamada que falha enquanto ela roda espera por ela e depois repete o resultado com a própria busca. Uma caçada que falhou não se repete até o servidor reiniciar.
 - Nenhuma caçada num erro de rede, numa entrada recusada, numa Capability sem suporte, ou numa chamada com `cursor` (essa chamada tem que ficar no endpoint que emitiu o cursor).
+- Nenhuma caçada quando o endpoint está bem e a resposta é sobre outra coisa: um limite de requisições (`429`), um erro do servidor (`5xx`) como última resposta, ou um `404` com o `Pin not found` ou `Board not found` do próprio Pinterest. Uma chamada assim não gasta a caçada da sua Capability. Um nome de recurso que o Pinterest não conhece mais também responde `404`, mas sem `resource_response` (medido em 2026-12-28), então ele ainda aciona uma caçada.
 - `BOTTICELLI_HUNTER=off` o desliga, no caminho automático e no `health` ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 - Com login, o navegador recebe os cookies do login, só para `.pinterest.com`. Nenhum valor de cookie aparece num motivo, num log ou no resultado de uma ferramenta ([ADR 0004](../adr/0004-optional-login.md)).
 - O navegador passa pelo mesmo proxy de toda outra requisição (`BOTTICELLI_PROXY`, depois as variáveis padrão). Um `usuário:senha` na URL do proxy vai para o navegador separado do servidor e nunca aparece num motivo ou num log.
@@ -166,6 +176,8 @@ O Hunter tenta nesta ordem e fica com o primeiro que abre. Ele nunca baixa um. O
 Toda abertura do Hunter é sem interface; a [janela de login](./login.md) usa a mesma ordem, mas abre uma janela visível. O sandbox do Chromium fica ligado nos dois casos, e a abertura passa pelo proxy quando há um. Quando nenhum abre, o motivo é `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Solução de problemas / FAQ
+
+**`PinResource: Pin not found` ou `BoardResource: Board not found`.** O pin ou o board não existe, foi apagado, ou o link tem um erro de digitação. O Pinterest diz `Board not found` também para um usuário que não existe. O endpoint funciona, então o Hunter não roda.
 
 **A busca de repente falha com HTTP 4xx em todos os endpoints.** O Pinterest provavelmente mudou o recurso. Abra uma issue "source broken" com o texto do erro e a data. Não cole cookies.
 
