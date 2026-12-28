@@ -21,6 +21,8 @@ export function registerHealthTools(server: McpServer, ctx: ServerContext): void
       description:
         'Check every Capability of every Source with one small real request each; a Source may repair a broken endpoint meanwhile. No params.',
       inputSchema: {},
+      // Not read-only: the Hunter may save a repaired Candidate. It deletes nothing of the user's.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     guard(async () => {
       const sources: unknown[] = [];

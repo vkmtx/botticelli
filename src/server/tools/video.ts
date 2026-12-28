@@ -10,7 +10,7 @@ import { RefusedError } from '../../core/errors.js';
 import { decode, renderSheet } from '../../pipeline/index.js';
 import { createFfmpegFrames } from '../../video/ffmpeg.js';
 import type { FrameExtractor } from '../../video/types.js';
-import { resolveRef, sourceFor, toolError, toolResult, type ServerContext } from '../context.js';
+import { READ_ONLY, resolveRef, sourceFor, toolError, toolResult, type ServerContext } from '../context.js';
 
 const DEFAULT_COUNT = 8;
 /** Width of each extracted still. The Sheet stays under the sheet's 1568 px at four per row. */
@@ -67,6 +67,7 @@ export function registerVideoTools(server: McpServer, ctx: ServerContext): void 
         ref: z.string().trim().min(1),
         count: z.number().int().min(4).max(12).optional(),
       },
+      annotations: READ_ONLY,
     },
     guard(async ({ ref: input, count }) => {
       const n = count ?? DEFAULT_COUNT;

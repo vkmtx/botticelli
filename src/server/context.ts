@@ -30,6 +30,9 @@ export const SEARCH_TTL_MS = 24 * 60 * 60 * 1000;
 export const THUMB_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_IN_FLIGHT = 6;
 
+/** Annotations of a tool that writes nothing of the user's (caches aside) and asks a live site. */
+export const READ_ONLY = { readOnlyHint: true, openWorldHint: true };
+
 /** The Source with this id; an unknown id is refused. */
 export function sourceFor(ctx: ServerContext, id: string): Source {
   const source = ctx.sources.find((s) => s.id === id);

@@ -21,6 +21,7 @@ import {
   cachedSearch,
   ownerOf,
   prepare,
+  READ_ONLY,
   requireCapability,
   resolveRef,
   sourceFor,
@@ -263,6 +264,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         filters: filtersShape.optional(),
         sheet: z.boolean().optional(),
       },
+      annotations: READ_ONLY,
     },
     guard(async ({ query, sources, limit, cursor, filters, sheet }) => {
       const n = limit ?? ctx.config.search.limit;
@@ -296,6 +298,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       description:
         'Look closer at chosen refs: one contact sheet of their images at thumb, medium or large size, labelled with the handles you gave. Does not renumber.',
       inputSchema: { refs: refList, size: z.enum(['thumb', 'medium', 'large']).optional() },
+      annotations: READ_ONLY,
     },
     guard(async ({ refs, size }) => {
       const s: ImageSize & keyof typeof CELL = size ?? 'medium';
@@ -325,6 +328,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     {
       description: 'More refs like this one, in the source\'s own order. `ref` is a handle (#3, p:3f9a) or a page URL / id.',
       inputSchema: { ref: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
+      annotations: READ_ONLY,
     },
     guard(async ({ ref, limit, cursor, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
@@ -355,6 +359,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         cursor: text.min(1).optional(),
         sheet: z.boolean().optional(),
       },
+      annotations: READ_ONLY,
     },
     guard(async ({ ref, crop, limit, cursor, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'visualSearch');
@@ -372,6 +377,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     {
       description: 'The refs inside a collection (a Pinterest board, an Are.na channel) given its URL.',
       inputSchema: { url: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
+      annotations: READ_ONLY,
     },
     guard(async ({ url, limit, cursor, sheet }) => {
       const source = ownerOf(ctx, url) ?? firstWith(ctx, 'collection');
@@ -397,6 +403,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       description:
         'Every known field of one ref (description, image URL, links, collection) from a handle (#3, p:3f9a) or a page URL / id. The list tools show only the main ones. Does not renumber.',
       inputSchema: { ref: text.min(1) },
+      annotations: READ_ONLY,
     },
     guard(async ({ ref }) => {
       const known = ctx.handles.resolve(ref);
@@ -416,6 +423,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     {
       description: 'The colour palette (up to 5 hex colours) of each ref, plus one merged palette for the whole set.',
       inputSchema: { refs: refList },
+      annotations: READ_ONLY,
     },
     guard(async ({ refs }) => {
       const resolved: { input: string; ref: Ref }[] = [];

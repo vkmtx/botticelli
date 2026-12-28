@@ -49,3 +49,18 @@ describe('unknown params', () => {
     expect((res.content as Content)[0]!.text).toContain('Unrecognized key: "bogus"');
   });
 });
+
+describe('annotations', () => {
+  const read = { readOnlyHint: true, openWorldHint: true };
+
+  it.each(['search', 'look', 'related', 'visual_search', 'collection', 'get', 'palette', 'frames'])(
+    '%s says it only reads',
+    (name) => {
+      expect(tool(name).annotations).toEqual(read);
+    }
+  );
+
+  it('health says it may write (a repaired Candidate) but destroys nothing', () => {
+    expect(tool('health').annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true });
+  });
+});
