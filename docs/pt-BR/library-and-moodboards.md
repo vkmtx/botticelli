@@ -122,7 +122,7 @@ Uma Ref salva não precisa mais da Source dela:
 - O `save` em outro Board copia a imagem, a paleta e o dhash. A nota fica com o primeiro Board.
 - O `palette` lê a miniatura, e responde com a paleta do Sidecar quando a miniatura não pode ser baixada.
 
-A imagem só é usada quando está dentro da Library, é um arquivo JPEG, PNG, GIF ou WebP do tamanho que o Sidecar diz, e o Sidecar traz a mesma Source, key e URL de imagem da Ref. O `look` não decodifica WebP, GIF nem uma imagem muito grande (acima de 4096 px, um JPEG a partir de uns 10 megapixels, ou um JPEG com mais de 64 scans), então essas falham com o erro da própria Source. Uma imagem da Library nunca entra no cache compartilhado. Os motivos estão no [ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md).
+A imagem só é usada quando está dentro da Library, é um arquivo JPEG, PNG, GIF ou WebP do tamanho que o Sidecar diz, e o Sidecar traz a mesma Source, key e URL de imagem da Ref. O `look` não decodifica WebP, GIF nem uma imagem muito grande (acima de 4096 px, um JPEG a partir de uns 10 megapixels, ou um JPEG com mais de 64 scans), então essas falham com o erro da própria Source. O `palette` ainda responde por elas com as cores do Sidecar. Uma imagem da Library nunca entra no cache compartilhado. Os motivos estão no [ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md).
 
 ## Confinamento de caminho e segurança
 

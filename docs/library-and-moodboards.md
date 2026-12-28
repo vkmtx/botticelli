@@ -122,7 +122,7 @@ A saved Ref does not need its Source any more:
 - `save` to another Board copies the image, its palette and its dhash. The note stays with the first Board.
 - `palette` reads the thumbnail, and answers with the palette in the Sidecar when the thumbnail cannot be fetched.
 
-The image is used only when it is inside the Library, is a JPEG, PNG, GIF or WebP file as long as its Sidecar says, and the Sidecar names the same Source, key and image URL as the Ref. `look` cannot decode WebP, GIF or a very large image (over 4096 px, a JPEG of roughly 10 megapixels and up, or a JPEG with more than 64 scans), so those fail with the Source's own error. An image from the Library never enters the shared cache. The reasons are in [ADR 0007](./adr/0007-saved-images-stand-for-their-refs.md).
+The image is used only when it is inside the Library, is a JPEG, PNG, GIF or WebP file as long as its Sidecar says, and the Sidecar names the same Source, key and image URL as the Ref. `look` cannot decode WebP, GIF or a very large image (over 4096 px, a JPEG of roughly 10 megapixels and up, or a JPEG with more than 64 scans), so those fail with the Source's own error. `palette` still answers for them with the colours in the Sidecar. An image from the Library never enters the shared cache. The reasons are in [ADR 0007](./adr/0007-saved-images-stand-for-their-refs.md).
 
 ## Path confinement and safety
 

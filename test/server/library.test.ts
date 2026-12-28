@@ -955,6 +955,18 @@ describe('remove with a broken index.json', () => {
       expect(asked).toEqual(['https://i.example/a.jpg']);
     }
   });
+  it('palette answers with the stored colours of an image it cannot decode, for a looked-up Ref too', async () => {
+    const { client, source } = await offline(async ([s]) => {
+      const bytes = Buffer.from('GIF89a and the rest');
+      await writeFile(s!.path, bytes);
+      await writeFile(s!.sidecarPath, JSON.stringify({ ...(await sidecarAt(s!.sidecarPath)), bytes: bytes.length, palette: ['#112233'] }));
+    });
+    source.get = async () => makeRef('a');
+    const r = await call(client, 'palette', { refs: ['https://www.pinterest.com/pin/a/'] });
+    expect(r.isError).toBeFalsy();
+    expect(json<{ refs: { palette: string[] }[] }>(r).refs[0]!.palette).toEqual(['#112233']);
+  });
+
 
   it('look goes to the Source for an image over the decode limit, and save still copies it', async () => {
     const { client, a, asked } = await offline(async ([s]) => {
