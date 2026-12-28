@@ -2,11 +2,17 @@
 // file and nothing else: the arguments are an array (no shell) and `-protocol_whitelist file` makes
 // ffmpeg unable to open a URL, whatever the file says. The network stays with the Source.
 import { spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { findProgram } from './lookup.js';
 import type { FrameExtractor } from './types.js';
 
 export interface FfmpegOptions {
   /** Where `BOTTICELLI_FFMPEG` is read, at each call. Defaults to `process.env`. */
   env?: NodeJS.ProcessEnv;
+  /** Whose lookup rules apply. Defaults to this machine's. */
+  platform?: NodeJS.Platform;
   /** Per ffmpeg run. Default 30 s. */
   timeoutMs?: number;
 }
@@ -44,15 +50,45 @@ function reason(stderr: string): string {
   return lines.slice(-3).join(' | ').slice(0, 400) || 'no message';
 }
 
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The folder ffmpeg runs in: the video's own (a temp folder of ours), never the server's, which is
+ * the user's project. A folder that does not exist would read as a missing ffmpeg.
+ */
+function folderOf(file: string): string {
+  const dir = path.dirname(file);
+  return path.isAbsolute(file) && existsSync(dir) ? dir : tmpdir();
+}
+
 /** An ffmpeg-backed FrameExtractor. */
 export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  const binary = () => (opts.env ?? process.env).BOTTICELLI_FFMPEG || 'ffmpeg';
 
-  function run(args: string[]): Promise<Run> {
-    const bin = binary();
+  /** The program to start and the name to call it in an error. Read at each call. */
+  function binary(): { name: string; program: string } {
+    const env = opts.env ?? process.env;
+    const name = env.BOTTICELLI_FFMPEG || 'ffmpeg';
+    const program = findProgram(name, { platform: opts.platform ?? process.platform, env, cwd: process.cwd(), isFile });
+    if (program === undefined) throw new FfmpegMissingError(name);
+    return { name, program };
+  }
+
+  async function run(file: string, args: string[]): Promise<Run> {
+    const { name, program } = binary();
     return new Promise((resolve, reject) => {
-      const child = spawn(bin, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const child = spawn(program, args, {
+        cwd: folderOf(file),
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
       const out: Buffer[] = [];
       let outSize = 0;
       let stderr = '';
@@ -84,7 +120,7 @@ export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
         done(() =>
           reject(
             err.code === 'ENOENT'
-              ? new FfmpegMissingError(bin)
+              ? new FfmpegMissingError(name)
               : new Error(`ffmpeg could not start: ${err.code ?? err.message}`)
           )
         );
@@ -97,7 +133,7 @@ export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
   const input = ['-nostdin', '-hide_banner', '-protocol_whitelist', 'file'];
 
   async function frame(file: string, time: number, width: number): Promise<Uint8Array> {
-    const res = await run([
+    const res = await run(file, [
       ...input,
       '-loglevel',
       'error',
@@ -129,7 +165,7 @@ export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
   return {
     async duration(file) {
       // Without an output ffmpeg exits 1 after printing the input's details, `Duration:` among them.
-      const res = await run([...input, '-i', file]);
+      const res = await run(file, [...input, '-i', file]);
       const m = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(res.stderr);
       if (!m) {
         throw new Error(

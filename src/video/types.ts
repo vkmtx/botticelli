@@ -1,6 +1,7 @@
 // The port the `frames` tool uses to get stills out of a local video file. The real adapter is
 // ffmpeg (ffmpeg.ts, ADR 0005); tests inject a fake. It only ever sees a local path, never a URL.
 
+/** `file` is an absolute path. */
 export interface FrameExtractor {
   /** Length of the video file in seconds. */
   duration(file: string): Promise<number>;
