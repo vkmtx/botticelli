@@ -74,9 +74,9 @@ The adapter follows a short link by hand, one hop at a time: `pin.it`, then Pint
 
 ### Cursors
 
-`search`, `related` and `collection` return `next` when more refs exist. Pass it back as `cursor` with the same call. Treat it as opaque. It records the bookmark that fetches a page and how many of that page's refs you already got, so no page is cut short and lost.
+`search`, `related` and `collection` return `next` when more refs exist. Pass it back as `cursor` with the same call. Treat it as opaque. It records the endpoint that issued it, the bookmark that fetches a page and how many of that page's refs you already got, so no page is cut short and lost.
 
-A cursor that does not come from this source is refused. A call with a cursor only tries the first endpoint Candidate, because a bookmark belongs to the resource that issued it ([Resilience](./resilience.md#failover-rules)).
+A cursor that does not come from this source is refused. A call with a cursor only tries the endpoint Candidate that issued it, because a bookmark belongs to one resource. When that endpoint is no longer in use, the cursor is refused: run the call again without it ([Resilience](./resilience.md#failover-rules)).
 
 One call reads at most 12 pages. When the adapter is called from code without a `limit`, the default is 20 for `search` and `related`, and 25 for `collection`. The MCP tools use `search.limit` instead ([Where the defaults come from](#where-the-defaults-come-from)). Ads (promoted pins) are dropped.
 
@@ -156,6 +156,8 @@ The code calls `collection!` and `related!` because both methods are optional in
 ## Troubleshooting / FAQ
 
 **`Not a cursor from this source`.** You passed a cursor that is not from the Pinterest adapter, or you changed it. Pass `next` back unchanged.
+
+**`This cursor comes from an endpoint that Pinterest … does not use now`.** The endpoint changed since the first page, or the cursor belongs to another call (a `search` cursor in `related`). Run the call again without `cursor`.
 
 **`The short link … did not lead to a pin`.** The `pin.it` link is dead or points to a board or profile. Use a pin link.
 

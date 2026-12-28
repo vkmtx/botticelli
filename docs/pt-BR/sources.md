@@ -74,9 +74,9 @@ O adapter segue um link curto à mão, um salto por vez: `pin.it`, depois o redi
 
 ### Cursores
 
-`search`, `related` e `collection` devolvem `next` quando existem mais Refs. Passe-o de volta como `cursor` na mesma chamada. Trate-o como opaco. Ele guarda o bookmark que busca uma página e quantas Refs dessa página você já recebeu, então nenhuma página é cortada e perdida.
+`search`, `related` e `collection` devolvem `next` quando existem mais Refs. Passe-o de volta como `cursor` na mesma chamada. Trate-o como opaco. Ele guarda o endpoint que o emitiu, o bookmark que busca uma página e quantas Refs dessa página você já recebeu, então nenhuma página é cortada e perdida.
 
-Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o primeiro Candidate de endpoint, porque um bookmark pertence ao recurso que o emitiu ([Resiliência](./resilience.md#regras-de-failover)).
+Um cursor que não vem desta Source é recusado. Uma chamada com cursor só tenta o Candidate de endpoint que o emitiu, porque um bookmark pertence a um só recurso. Quando esse endpoint não está mais em uso, o cursor é recusado: faça a chamada de novo sem ele ([Resiliência](./resilience.md#regras-de-failover)).
 
 Uma chamada lê no máximo 12 páginas. Quando o adapter é chamado pelo código sem `limit`, o padrão é 20 para `search` e `related`, e 25 para `collection`. As ferramentas MCP usam `search.limit` no lugar ([De onde vêm os padrões](#de-onde-vêm-os-padrões)). Anúncios (pins promovidos) são descartados.
 
@@ -156,6 +156,8 @@ O código chama `collection!` e `related!` porque os dois métodos são opcionai
 ## Solução de problemas / FAQ
 
 **`Not a cursor from this source`.** Você passou um cursor que não é do adapter do Pinterest, ou o alterou. Passe o `next` de volta sem mudar nada.
+
+**`This cursor comes from an endpoint that Pinterest … does not use now`.** O endpoint mudou desde a primeira página, ou o cursor é de outra chamada (um cursor de `search` em `related`). Faça a chamada de novo sem `cursor`.
 
 **`The short link … did not lead to a pin`.** O link `pin.it` está morto ou aponta para um board ou perfil. Use um link de pin.
 

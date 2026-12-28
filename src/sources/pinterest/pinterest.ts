@@ -144,8 +144,12 @@ const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.repl
 // Inputs: cursors, pin references, short links, boards
 // ---------------------------------------------------------------------------------------
 
-/** `bm` is the bookmark that fetches the page (none for the first one); `skip` counts the refs of that page already handed out. */
+/**
+ * `r` is the resource that issued the cursor (absent in cursors from before it was recorded); `bm` is the bookmark
+ * that fetches the page (none for the first one); `skip` counts the refs of that page already handed out.
+ */
 interface Cursor {
+  r?: string;
   bm?: string;
   skip: number;
 }
@@ -161,11 +165,11 @@ function decodeCursor(raw: string): Cursor {
     throw refuse();
   }
   if (!isObj(value)) throw refuse();
-  const { bm, skip } = value;
+  const { r, bm, skip } = value;
   if (typeof skip !== 'number' || !Number.isInteger(skip) || skip < 0) throw refuse();
-  if (bm === undefined) return { skip };
-  if (typeof bm !== 'string' || bm === '') throw refuse();
-  return { bm, skip };
+  if (r !== undefined && (typeof r !== 'string' || r === '')) throw refuse();
+  if (bm !== undefined && (typeof bm !== 'string' || bm === '')) throw refuse();
+  return { ...(r === undefined ? {} : { r }), ...(bm === undefined ? {} : { bm }), skip };
 }
 
 /** A URL, with or without scheme; null when the text does not look like one. */
@@ -587,19 +591,25 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /**
    * Ask the endpoints of a capability, in order, until one answers. Failover rules:
    * only a SourceError moves on to the next endpoint (a NetworkError ends the call at once);
-   * `solo` (a cursor is in play) tries the first endpoint only; an endpoint that really
+   * with `cursor` only the endpoint that issued it is asked (the first one when the cursor does not say); an endpoint that really
    * answers (see `accepts`) after an earlier one failed is promoted in the registry.
    */
   async function call(
     capability: string,
     vars: Vars,
     bookmark: string | undefined,
-    solo: boolean,
+    cursor: Cursor | undefined,
     check?: (reply: Reply) => void
   ): Promise<{ candidate: Candidate; reply: Reply }> {
     const known = registry.candidates(capability);
     if (known.length === 0) throw new SourceError(SOURCE, `Pinterest ${capability}: no endpoint is registered`);
-    const tried = solo ? known.slice(0, 1) : known;
+    const issuer = cursor?.r === undefined ? known[0] : known.find((c) => c.resource === cursor.r);
+    if (!issuer) {
+      throw new RefusedError(
+        `This cursor comes from an endpoint that Pinterest ${capability} does not use now. Run the call again without the cursor.`
+      );
+    }
+    const tried = cursor ? [issuer] : known;
 
     const failures: string[] = [];
     let status: number | undefined;
@@ -622,10 +632,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         settled ||= err.status === 429 || isMissingItem(err);
       }
     }
-    const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
+    const where = cursor ? 'the endpoint that issued the cursor' : 'every known endpoint';
     const msg = `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`;
     const failed = new SourceError(SOURCE, msg, status);
-    if (solo || bookmark || settled || (last?.status ?? 0) >= 500) throw failed;
+    if (cursor || bookmark || settled || (last?.status ?? 0) >= 500) throw failed;
 
     const found = huntOnce(capability, vars);
     if (!found) throw failed;
@@ -774,8 +784,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   async function walk(w: Walk): Promise<Page> {
     const limit = Number.isFinite(w.opts.limit) ? Math.max(1, Math.floor(w.opts.limit!)) : w.defaultLimit;
     const media = w.opts.media ?? 'any';
-    const start: Cursor = w.opts.cursor ? decodeCursor(w.opts.cursor) : { skip: 0 };
-    const solo = Boolean(w.opts.cursor);
+    const given = w.opts.cursor ? decodeCursor(w.opts.cursor) : undefined;
+    const start: Cursor = given ?? { skip: 0 };
 
     const wanted = (r: Ref) => media === 'any' || (media === 'video') === Boolean(r.video);
     const out: Ref[] = [];
@@ -798,7 +808,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (chosen) {
           reply = await attempt(w.capability, chosen, w.vars, bm);
         } else {
-          const first = await call(w.capability, w.vars, bm, solo);
+          const first = await call(w.capability, w.vars, bm, given);
           chosen = first.candidate;
           reply = first.reply;
         }
@@ -854,7 +864,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       bm = page.next;
       if (n === MAX_PAGES - 1) next = { bm, skip: 0 };
     }
-    return { refs: out, ...(next ? { next: encodeCursor(next) } : {}) };
+    return { refs: out, ...(next ? { next: encodeCursor({ ...(chosen ? { r: chosen.resource } : {}), ...next }) } : {}) };
   }
 
   // ---- pin links ----
@@ -1047,7 +1057,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     async get(ref) {
       const pin = await pinId(ref, 'get');
-      const { reply } = await call('pin', { pin }, undefined, false, (r) => {
+      const { reply } = await call('pin', { pin }, undefined, undefined, (r) => {
         if (extractRefs(r.body, { byId: true }).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
       });
       return extractRefs(reply.body, { byId: true }).refs[0]!;
@@ -1055,7 +1065,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     async collection(input, pageOpts = {}): Promise<CollectionPage> {
       const board = parseBoard(input);
-      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, false, (r) => {
+      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, undefined, (r) => {
         const data = isObj(r.body) && isObj(r.body.resource_response) ? r.body.resource_response.data : undefined;
         if (!isObj(data) || (typeof data.id !== 'string' && typeof data.id !== 'number')) {
           throw new SourceError(SOURCE, 'BoardResource: the answer holds no board');

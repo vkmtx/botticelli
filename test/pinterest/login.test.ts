@@ -258,7 +258,7 @@ describe('visualSearch', () => {
     const src = make(f.transport, cookieFile());
     const first = await src.visualSearch!(PIN, { limit: 2 });
     expect(first.refs.map((r) => r.key)).toEqual(['1', '2']);
-    expect(decodeCursor(first.next)).toEqual({ bm: 'bm1', skip: 0 });
+    expect(decodeCursor(first.next)).toEqual({ r: 'VisualSearchFlashlightUnifiedResource', bm: 'bm1', skip: 0 });
 
     const second = await src.visualSearch!(PIN, { limit: 2, cursor: first.next });
     expect(second.refs.map((r) => r.key)).toEqual(['3', '4']);

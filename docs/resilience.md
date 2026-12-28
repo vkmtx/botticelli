@@ -74,8 +74,8 @@ These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are test
 
 1. **Network errors never fail over.** A `NetworkError` (DNS, TCP, TLS, timeout, a stalled or cut body) ends the call at once. Another endpoint cannot fix your connection.
 2. **Only a `SourceError` fails over.** That is an HTTP error status, a resource-level error in the JSON, or a body that is not JSON.
-3. **Only the first page fails over.** A bookmark belongs to the resource that issued it. A call that carries a bookmark tries the first Candidate only.
-4. **A cursor pins the call to the first Candidate.** A cursor with no bookmark (`{skip: N}`) counts refs of the first Candidate's page, so another Candidate would give a different list. With any cursor, only the first Candidate is tried.
+3. **Only the first page fails over.** A bookmark belongs to the resource that issued it, so later pages of a call stay on the Candidate that served the first one.
+4. **A cursor pins the call to the Candidate that issued it.** The cursor names its resource, so page 2 goes there even when another call promoted a different Candidate in between. The same holds for a cursor with no bookmark: it counts refs of that Candidate's page. When the resource is no longer registered, the cursor is refused with `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` A cursor from an older version names no resource and goes to the first Candidate, as before.
 5. **Promotion needs a failure first, and a usable answer.** Success on the first Candidate changes nothing. A fallback that answers with no refs gives you that empty page, but it is not promoted or saved, so a first Candidate that was only busy for a moment is back on the next call.
 6. **The error says what was tried.** It reads `Pinterest <capability> failed on every known endpoint: <each message>`, or `…on the endpoint that issued the cursor: …` for rules 3 and 4. It carries the last HTTP status.
 

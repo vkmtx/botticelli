@@ -74,8 +74,8 @@ Estas regras estão em `call()` em `src/sources/pinterest/pinterest.ts` e são t
 
 1. **Erros de rede nunca fazem failover.** Um `NetworkError` (DNS, TCP, TLS, timeout, um corpo travado ou cortado) encerra a chamada na hora. Outro endpoint não conserta a sua conexão.
 2. **Só um `SourceError` faz failover.** Isso é um status de erro HTTP, um erro no nível do recurso dentro do JSON, ou um corpo que não é JSON.
-3. **Só a primeira página faz failover.** Um bookmark pertence ao recurso que o emitiu. Uma chamada com bookmark tenta só o primeiro Candidate.
-4. **Um cursor prende a chamada ao primeiro Candidate.** Um cursor sem bookmark (`{skip: N}`) conta Refs da página do primeiro Candidate, então outro Candidate daria uma lista diferente. Com qualquer cursor, só o primeiro Candidate é tentado.
+3. **Só a primeira página faz failover.** Um bookmark pertence ao recurso que o emitiu, então as páginas seguintes de uma chamada ficam no Candidate que serviu a primeira.
+4. **Um cursor prende a chamada ao Candidate que o emitiu.** O cursor diz o seu recurso, então a página 2 vai para lá mesmo quando outra chamada promoveu um Candidate diferente nesse meio-tempo. Vale também para um cursor sem bookmark: ele conta Refs da página daquele Candidate. Quando o recurso não está mais registrado, o cursor é recusado com `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` Um cursor de uma versão anterior não diz o recurso e vai para o primeiro Candidate, como antes.
 5. **A promoção precisa de uma falha antes, e de uma resposta útil.** Sucesso no primeiro Candidate não muda nada. Um reserva que responde sem Refs devolve essa página vazia, mas não é promovido nem salvo, então um primeiro Candidate que só estava ocupado por um momento volta na chamada seguinte.
 6. **O erro diz o que foi tentado.** Ele aparece como `Pinterest <capability> failed on every known endpoint: <each message>`, ou `…on the endpoint that issued the cursor: …` nas regras 3 e 4. Ele traz o último status HTTP.
 
