@@ -6,7 +6,7 @@ import type { FetchedImage, Ref } from '../core/types.js';
 import { createExclusive, replaceFile, retryBusy } from './files.js';
 import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
 import { withLock } from './lock.js';
-import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName } from './paths.js';
+import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName, sameWithoutAccents } from './paths.js';
 
 /** `<file>.json`: where a saved ref came from, next to the image itself. */
 export interface Sidecar {
@@ -239,6 +239,7 @@ function findBoard(boards: LibraryIndex['boards'], typed: string): string | unde
   return (
     candidates.find((slug) => boards[slug]!.name === typed) ??
     candidates.find((slug) => sameName(shownName(boards, slug), typed)) ??
+    candidates.find((slug) => sameWithoutAccents(shownName(boards, slug), typed)) ??
     // A rebuilt index has no names. The folder with the hash of this name is surely its own; the others are where it would go.
     [newSlugs(typed)[1]!, ...candidates].find((slug) => boards[slug]?.name === '') ??
     Object.keys(boards).find((slug) => boards[slug]!.name === typed && isSlug(slug))

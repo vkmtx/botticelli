@@ -659,6 +659,20 @@ describe('library', () => {
     }
   });
 
+  it('a name typed without its accents opens the Board that has them, and never the other way round', async () => {
+    const { client } = await setup();
+    const save = async (ref: string, board: string) => json<SaveResult>(await call(client, 'save', { refs: [ref], board }));
+    await save('#1', 'Ação Gráfica');
+    for (const typed of ['acao grafica', 'Acao  Grafica']) {
+      const out = await save('#2', typed);
+      expect([out.board, (out as { created?: boolean }).created]).toEqual(['Ação Gráfica', undefined]);
+    }
+    expect((await save('#1', 'Açao Gráfica')).board).toBe('Açao Gráfica'); // other accents: another name
+    await save('#1', 'Poster');
+    expect((await save('#1', 'Pôster')).board).toBe('Pôster');
+    expect((await save('#2', 'poster')).board).toBe('Poster');
+  });
+
   it('save answers with the name of the Board it saved into, not with the slug typed', async () => {
     const { client } = await setup();
     const save = async (ref: string, board: string) => json<SaveResult>(await call(client, 'save', { refs: [ref], board }));

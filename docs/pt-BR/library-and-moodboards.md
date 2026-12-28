@@ -31,7 +31,7 @@ Regras de nome:
 
 - A pasta de um Board é o nome do Board como slug: sem acentos (`Ação` vira `acao`), minúsculas, só `a-z`, `0-9`, `-` e `_`, as outras sequências viram `-`, no máximo 60 caracteres. Um nome com mais de 120 caracteres é recusado, e também um sem nenhuma letra, dígito ou símbolo aproveitável.
 - Quando o slug perderia mais do que acentos e pontuação, ele ganha um hash curto do nome: `日本 2026` vira `2026-2309553b`, e `ポスター` vira `board-` mais o hash. O mesmo vale para um nome cortado em 60 caracteres e para um nome que o Windows reserva para dispositivos (`con`, `nul`, `com1`).
-- Dois nomes diferentes nunca dividem um Board. Quando o slug é de um Board com outro nome, o Board novo também ganha o hash: depois que `Pôster` fica com `poster`, `Póster` vira `poster-` mais o hash. Maiúsculas, espaços e hífens não tornam um nome diferente.
+- Dois nomes diferentes nunca dividem um Board. Quando o slug é de um Board com outro nome, o Board novo também ganha o hash: depois que `Pôster` fica com `poster`, `Póster` vira `poster-` mais o hash. Maiúsculas, espaços e hífens não tornam um nome diferente. Um nome digitado sem acento abre o Board que os tem: `acao grafica` abre `Ação Gráfica`, a não ser que `acao grafica` seja um Board próprio.
 - Para abrir um Board, digite o nome ou o slug (o nome da pasta). Um Board criado pela 0.5.0 ou antes mantém a pasta: `Ação` ainda abre `a-o` em uma Library que já o tem. Nada é movido nem renomeado.
 - Um arquivo é `NN_<key>.<ext>`. `NN` é o maior número que já existe naquele Board mais um, com pelo menos dois dígitos. `<key>` é a `key` da Ref limpa para `A-Z a-z 0-9 - _`, com no máximo 60 caracteres.
 - A extensão vem do tipo MIME: `jpg`, `png`, `gif`, `webp` ou `mp4`. Qualquer outro tipo é recusado.

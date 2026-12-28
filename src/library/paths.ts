@@ -40,11 +40,20 @@ export function sameName(a: string, b: string): boolean {
   return a.length <= MAX_BOARD_NAME && b.length <= MAX_BOARD_NAME && foldName(a) === foldName(b);
 }
 
+const noAccents = (folded: string) => folded.normalize('NFKD').toLowerCase().replace(/\p{M}+/gu, '');
+
+/** True when `typed` has no accents and is `name` with its accents off: `acao` for `Ação`, never the other way round. */
+export function sameWithoutAccents(name: string, typed: string): boolean {
+  if (name.length > MAX_BOARD_NAME || typed.length > MAX_BOARD_NAME) return false;
+  const folded = foldName(typed);
+  return /^\p{ASCII}+$/u.test(folded) && noAccents(foldName(name)) === folded;
+}
+
 /** The slug of a name, and the same with a hash of the name in it. The hash is on disk in folder names: never change it. */
 function slugs(name: string): { plain: string; hashed: string; lossy: boolean } {
   checkLength(name);
   const folded = foldName(name);
-  const base = folded.normalize('NFKD').toLowerCase().replace(/\p{M}+/gu, '');
+  const base = noAccents(folded);
   const plain = dashed(base);
   const lost = LOST.test(base);
   if (!plain && !lost) throw new RefusedError(`Board name ${JSON.stringify(name)} leaves nothing usable for a folder name`);

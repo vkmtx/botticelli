@@ -31,7 +31,7 @@ Naming rules:
 
 - A Board folder is the Board name as a slug: accents removed (`Ação` becomes `acao`), lowercase, only `a-z`, `0-9`, `-` and `_`, other runs become `-`, at most 60 characters. A name of more than 120 characters is refused, and so is one with no letter, digit or symbol to use.
 - When a slug would lose more than accents and punctuation, it gets a short hash of the name: `日本 2026` becomes `2026-2309553b`, and `ポスター` becomes `board-` plus its hash. The same happens to a name cut at 60 characters and to a name Windows keeps for devices (`con`, `nul`, `com1`).
-- Two different names never share a Board. When the slug belongs to a Board with another name, the new Board gets the hash too: after `Pôster` takes `poster`, `Póster` becomes `poster-` plus its hash. Case, spacing and dashes do not make a different name.
+- Two different names never share a Board. When the slug belongs to a Board with another name, the new Board gets the hash too: after `Pôster` takes `poster`, `Póster` becomes `poster-` plus its hash. Case, spacing and dashes do not make a different name. A name typed with no accents opens the Board that has them: `acao grafica` opens `Ação Gráfica`, unless `acao grafica` is a Board of its own.
 - To find a Board, type its name or its slug (the folder name). A Board made by 0.5.0 or earlier keeps its folder: `Ação` still opens `a-o` in a Library that has it. Nothing is moved or renamed.
 - A file is `NN_<key>.<ext>`. `NN` is the highest number already in that Board plus one, with at least two digits. `<key>` is the Ref's `key` cleaned to `A-Z a-z 0-9 - _`, at most 60 characters.
 - The extension comes from the MIME type: `jpg`, `png`, `gif`, `webp` or `mp4`. Any other type is refused.
