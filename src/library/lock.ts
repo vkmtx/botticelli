@@ -147,6 +147,11 @@ async function tryLock(root: string): Promise<Held | { busy: string }> {
   };
 }
 
+/** True while the first lock is there, held or left over. For whoever only reads. */
+export async function isLocked(root: string): Promise<boolean> {
+  return (await look(assertInside(root, path.join(root, 'index.lock')))) !== undefined;
+}
+
 /** Runs the task while no other process changes the Library. `check` says whether that still holds. */
 export async function withLock<T>(
   root: string,

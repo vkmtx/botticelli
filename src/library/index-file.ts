@@ -1,7 +1,9 @@
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createExclusive, replaceFile, retryBusy } from './files.js';
+import { isLocked } from './lock.js';
 import { assertInside, isSlug } from './paths.js';
 import type { Sidecar } from './store.js';
 
@@ -36,8 +38,9 @@ export function isSavedFile(file: string, sidecar: Sidecar | undefined): sidecar
   return isSavedName(file) && sidecar?.file === file && filled(ref?.source) && filled(ref?.key) && filled(ref?.imageUrl);
 }
 
-/** What index.json says; `broken` when it is there and is not an index. */
+/** What index.json says; `broken` when it is there and is not an index. Refuses one that is a symlink out of the Library: a cloned project can ship it. */
 async function parseIndex(root: string): Promise<LibraryIndex | 'missing' | 'broken'> {
+  assertInside(root, indexPath(root));
   let text: string;
   try {
     text = await retryBusy(() => readFile(indexPath(root), 'utf8'));
@@ -55,13 +58,23 @@ async function parseIndex(root: string): Promise<LibraryIndex | 'missing' | 'bro
   }
 }
 
-/** Reads the index and writes nothing. Refuses one that is a symlink out of the Library: a cloned project can ship it. */
+/** Reads the index and writes nothing. */
 export async function readIndex(root: string): Promise<LoadedIndex> {
-  return (await load(root)).loaded;
+  const { loaded, state } = await load(root);
+  if (state !== 'missing') return loaded;
+  // Whoever only reads takes no lock, so this may be the middle of the first save: its image is there and index.json
+  // comes a moment later. The wait is short, because a lock can also be left over.
+  for (let tries = 0; tries < 20; tries++) {
+    const saving = await isLocked(root);
+    const now = await parseIndex(root);
+    if (typeof now === 'object') return { index: now };
+    if (!saving) break;
+    await sleep(10);
+  }
+  return loaded;
 }
 
 async function load(root: string): Promise<{ loaded: LoadedIndex; state: 'ok' | 'missing' | 'broken' }> {
-  assertInside(root, indexPath(root));
   const found = await parseIndex(root);
   if (typeof found === 'object') return { loaded: { index: found }, state: 'ok' };
   const index = await indexFromSidecars(root);
