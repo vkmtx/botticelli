@@ -154,7 +154,7 @@ O Pipeline não depende da Source. Cada passo é uma função pura da sua entrad
 | Código de imagem | `decode`, `resize`, `encodeJpeg` | JPEG e PNG em JS puro. Recusa imagens com mais de 4096 px de lado |
 | Filtros | `applyFilters` | Descarta Refs e diz por quê. Veja abaixo |
 | Dedupe | `dhash`, `hamming`, `dedupe` | Hash de diferença de 64 bits da miniatura. Um Repost é uma Ref a até 6 bits de uma que já foi mantida e cujos pixels também batem |
-| Paleta | `palette`, `mergePalettes` | Até 5 cores por k-means em L\*a\*b\* sobre no máximo 64×64 pixels. `mergePalettes` monta uma paleta para um conjunto |
+| Paleta | `palette`, `mergePalettes` | Até 5 cores da imagem. O k-means em L\*a\*b\* sobre no máximo 64×64 pixels acha 16 grupos. Os próximos se juntam, os minúsculos e as misturas de borda saem, e o resto é escolhido por tamanho e diferença. `mergePalettes` monta uma paleta para um conjunto |
 | Rank | `rank`, `score` | Ordenação estável: origem conhecida +2, baixa resolução −3, log10(saves+1), largura até 1600 |
 | Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, 1568 px de largura por padrão |
 

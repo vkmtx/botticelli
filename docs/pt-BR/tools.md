@@ -542,7 +542,7 @@ Resultado:
 }
 ```
 
-Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
+Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. Cada uma é uma cor da imagem, não uma média de cores diferentes. Quando a imagem tem mais de 5, a escolha é por tamanho e por diferença entre elas, então um detalhe pequeno de outra cor pode ganhar de mais um tom da cor principal. Uma cor em menos de cerca de 1% da imagem fica de fora. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
 
 ### `frames`
 
