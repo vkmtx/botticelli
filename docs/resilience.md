@@ -60,7 +60,7 @@ Placeholders are `{name}` inside any string, including nested values. They are f
 ### Promotion and persistence
 
 - `candidates(capability)` returns learned Candidates first, then the defaults, with no duplicates (a Candidate is the same when resource, handler, sourceUrl and options are all equal).
-- When a Candidate succeeds after an earlier one failed in the same call, it is promoted: it moves to the front and the registry is written to disk.
+- When a Candidate really answers (refs, the pin asked for, or a board) after an earlier one failed in the same call, it is promoted: it moves to the front and the registry is written to disk.
 - File: `BOTTICELLI_ENDPOINTS_FILE`, else `~/.config/botticelli/endpoints.json`. The folder is created if missing. The file is written owner-only (`0600`, also over an older file) on macOS and Linux.
 - The file is a JSON object from Capability name to an array of Candidates. Entries with a bad shape are ignored. An unreadable file counts as empty.
 - The file is read once when the Pinterest source is created. A running process does not re-read it.
@@ -76,7 +76,7 @@ These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are test
 2. **Only a `SourceError` fails over.** That is an HTTP error status, a resource-level error in the JSON, or a body that is not JSON.
 3. **Only the first page fails over.** A bookmark belongs to the resource that issued it. A call that carries a bookmark tries the first Candidate only.
 4. **A cursor pins the call to the first Candidate.** A cursor with no bookmark (`{skip: N}`) counts refs of the first Candidate's page, so another Candidate would give a different list. With any cursor, only the first Candidate is tried.
-5. **Promotion needs a failure first.** Success on the first Candidate changes nothing.
+5. **Promotion needs a failure first, and a usable answer.** Success on the first Candidate changes nothing. A fallback that answers with no refs gives you that empty page, but it is not promoted or saved, so a first Candidate that was only busy for a moment is back on the next call.
 6. **The error says what was tried.** It reads `Pinterest <capability> failed on every known endpoint: <each message>`, or `…on the endpoint that issued the cursor: …` for rules 3 and 4. It carries the last HTTP status.
 
 Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once.

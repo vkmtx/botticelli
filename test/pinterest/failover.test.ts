@@ -141,6 +141,47 @@ describe('failover', () => {
   });
 });
 
+describe('promotion needs a usable answer', () => {
+  /** Runs a call with the waits between retries skipped. */
+  async function skipWaits<T>(run: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers();
+    const p = run();
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    return p;
+  }
+
+  it.each([429, 503])('an empty fallback is not promoted over an endpoint that answered %i for a moment', async (status) => {
+    const busy = json({}, status);
+    const f = fake({ RelatedPinFeedResource: [busy, busy, busy, relatedFeed()], RelatedModulesResource: [json(rr([]))] });
+    const { src, file } = source(f.transport);
+
+    expect((await skipWaits(() => src.related!(PIN_ID, { limit: 5 }))).refs).toEqual([]);
+    expect(fs.existsSync(file)).toBe(false);
+
+    // the first endpoint is back, for this source and for one started later on the same file
+    expect((await src.related!(PIN_ID, { limit: 5 })).refs).toHaveLength(5);
+    const later = createPinterestSource({ transport: f.transport, registryFile: file });
+    expect((await later.related!(PIN_ID, { limit: 5 })).refs).toHaveLength(5);
+  });
+
+  it('a fallback that brings refs is still promoted', async () => {
+    const busy = json({}, 503);
+    const f = fake({ RelatedPinFeedResource: [busy], RelatedModulesResource: [relatedFeed()] });
+    const { src, file } = source(f.transport);
+    expect((await skipWaits(() => src.related!(PIN_ID, { limit: 5 }))).refs).toHaveLength(5);
+    expect(createRegistry({ file }).candidates('related')[0]!.resource).toBe('RelatedModulesResource');
+  });
+
+  it('a search that finds nothing is an empty page, not an error', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([], '-end-'))] });
+    const { src, file } = source(f.transport);
+    expect(await src.search('zzqx')).toEqual({ refs: [] });
+    expect(f.calls).toEqual(['BaseSearchResource']);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
 /** A source whose learned file puts a dead candidate first, so every call must fail over. */
 function withDead(table: Record<string, Reply[]>) {
   const dead: Candidate = { resource: 'DeadFeedResource', handler: 'www/search/[scope].js', sourceUrl: '/search/pins/?q={query_uri}', options: { query: '{query}' } };

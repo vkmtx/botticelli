@@ -587,8 +587,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /**
    * Ask the endpoints of a capability, in order, until one answers. Failover rules:
    * only a SourceError moves on to the next endpoint (a NetworkError ends the call at once);
-   * `solo` (a cursor is in play) tries the first endpoint only; an endpoint that answers
-   * after an earlier one failed is promoted in the registry.
+   * `solo` (a cursor is in play) tries the first endpoint only; an endpoint that really
+   * answers (see `accepts`) after an earlier one failed is promoted in the registry.
    */
   async function call(
     capability: string,
@@ -611,7 +611,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       try {
         const reply = await attempt(capability, candidate, vars, bookmark);
         check?.(reply);
-        if (failures.length > 0) registry.promote(capability, candidate);
+        // An empty answer proves nothing: saving it could hide a first endpoint that was only busy for a moment.
+        if (failures.length > 0 && accepts(capability, reply.body, vars)) registry.promote(capability, candidate);
         return { candidate, reply };
       } catch (err) {
         if (!(err instanceof SourceError)) throw err;
