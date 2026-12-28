@@ -2,11 +2,17 @@
 // file and nothing else: the arguments are an array (no shell) and `-protocol_whitelist file` makes
 // ffmpeg unable to open a URL, whatever the file says. The network stays with the Source.
 import { spawn } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { findProgram } from './lookup.js';
 import type { FrameExtractor } from './types.js';
 
 export interface FfmpegOptions {
   /** Where `BOTTICELLI_FFMPEG` is read, at each call. Defaults to `process.env`. */
   env?: NodeJS.ProcessEnv;
+  /** Whose lookup rules apply. Defaults to this machine's. */
+  platform?: NodeJS.Platform;
   /** Per ffmpeg run. Default 30 s. */
   timeoutMs?: number;
 }
@@ -44,60 +50,100 @@ function reason(stderr: string): string {
   return lines.slice(-3).join(' | ').slice(0, 400) || 'no message';
 }
 
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The folder ffmpeg runs in: the video's own (a temp folder of ours), never the server's, which is
+ * the user's project. A folder that does not exist would read as a missing ffmpeg.
+ */
+function folderOf(file: string): string {
+  const dir = path.dirname(file);
+  return path.isAbsolute(file) && existsSync(dir) ? dir : tmpdir();
+}
+
 /** An ffmpeg-backed FrameExtractor. */
 export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
   const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
-  const binary = () => (opts.env ?? process.env).BOTTICELLI_FFMPEG || 'ffmpeg';
 
-  function run(args: string[]): Promise<Run> {
-    const bin = binary();
+  /** The program to start and the name to call it in an error. Read at each call. */
+  function binary(): { name: string; program: string } {
+    const env = opts.env ?? process.env;
+    const name = env.BOTTICELLI_FFMPEG || 'ffmpeg';
+    const program = findProgram(name, { platform: opts.platform ?? process.platform, env, cwd: process.cwd(), isFile });
+    if (program === undefined) throw new FfmpegMissingError(name);
+    return { name, program };
+  }
+
+  /** Settles only once ffmpeg is gone, so the caller can remove the folder it ran in. */
+  async function run(file: string, args: string[], signal?: AbortSignal): Promise<Run> {
+    const { name, program } = binary();
     return new Promise((resolve, reject) => {
-      const child = spawn(bin, args, { shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      const child = spawn(program, args, {
+        cwd: folderOf(file),
+        shell: false,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+      });
       const out: Buffer[] = [];
       let outSize = 0;
       let stderr = '';
-      let settled = false;
-      const done = (fn: () => void) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        fn();
-      };
-      const timer = setTimeout(() => {
+      let stopped: Error | undefined;
+      const stop = (why: Error) => {
+        stopped ??= why;
         child.kill('SIGKILL');
-        done(() => reject(new Error(`ffmpeg timed out after ${timeoutMs} ms`)));
-      }, timeoutMs);
+        // Already gone, with its pipes held by another process: no `exit` is left to wait for.
+        if (child.exitCode !== null || child.signalCode !== null) reject(stopped);
+      };
+      const onAbort = () => stop(new Error('ffmpeg was stopped'));
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const timer = setTimeout(() => stop(new Error(`ffmpeg timed out after ${timeoutMs} ms`)), timeoutMs);
+      const cleanUp = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+      };
 
       child.stdout.on('data', (chunk: Buffer) => {
+        if (stopped) return;
         outSize += chunk.length;
-        if (outSize > MAX_STDOUT) {
-          child.kill('SIGKILL');
-          done(() => reject(new Error('ffmpeg wrote more than 16 MB for one frame')));
-          return;
-        }
-        out.push(chunk);
+        if (outSize > MAX_STDOUT) stop(new Error('ffmpeg wrote more than 16 MB for one frame'));
+        else out.push(chunk);
       });
       child.stderr.on('data', (chunk: Buffer) => {
         if (stderr.length < MAX_STDERR) stderr += chunk.toString('utf8');
       });
       child.on('error', (err: NodeJS.ErrnoException) => {
-        done(() =>
-          reject(
-            err.code === 'ENOENT'
-              ? new FfmpegMissingError(bin)
-              : new Error(`ffmpeg could not start: ${err.code ?? err.message}`)
-          )
+        cleanUp();
+        reject(
+          err.code === 'ENOENT'
+            ? new FfmpegMissingError(name)
+            : new Error(`ffmpeg could not start: ${err.code ?? err.message}`)
         );
       });
-      child.on('close', (code) => done(() => resolve({ code, stdout: Buffer.concat(out), stderr })));
+      // A stopped run ends at `exit`: `close` also waits for whoever else holds the pipes.
+      child.on('exit', () => {
+        if (!stopped) return;
+        cleanUp();
+        reject(stopped);
+      });
+      child.on('close', (code) => {
+        cleanUp();
+        resolve({ code, stdout: Buffer.concat(out), stderr });
+      });
     });
   }
 
   // `-protocol_whitelist` is an input option: it comes before `-i`.
   const input = ['-nostdin', '-hide_banner', '-protocol_whitelist', 'file'];
 
-  async function frame(file: string, time: number, width: number): Promise<Uint8Array> {
-    const res = await run([
+  /** The still at `time`, or undefined when the video has no picture there (past its last one). */
+  async function frame(file: string, time: number, width: number, signal: AbortSignal): Promise<Uint8Array | undefined> {
+    const args = [
       ...input,
       '-loglevel',
       'error',
@@ -116,20 +162,19 @@ export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
       '-f',
       'image2pipe',
       'pipe:1',
-    ]);
-    // A seek past the end gives no packets: say so instead of quoting ffmpeg's internals.
-    if (res.stdout.length === 0 && /received no packets/.test(res.stderr)) {
-      throw new Error(`ffmpeg found no frame at ${time.toFixed(1)} s`);
-    }
+    ];
+    const res = await run(file, args, signal);
+    // A seek past the end gives no packets, which some versions count as a failure.
+    if (res.stdout.length === 0 && /received no packets/.test(res.stderr)) return undefined;
     if (res.code !== 0) throw new Error(`ffmpeg failed: ${reason(res.stderr)}`);
-    if (res.stdout.length === 0) throw new Error(`ffmpeg found no frame at ${time.toFixed(1)} s`);
+    if (res.stdout.length === 0) return undefined;
     return new Uint8Array(res.stdout);
   }
 
   return {
     async duration(file) {
       // Without an output ffmpeg exits 1 after printing the input's details, `Duration:` among them.
-      const res = await run([...input, '-i', file]);
+      const res = await run(file, [...input, '-i', file]);
       const m = /Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/.exec(res.stderr);
       if (!m) {
         throw new Error(
@@ -142,17 +187,35 @@ export function createFfmpegFrames(opts: FfmpegOptions = {}): FrameExtractor {
     },
 
     async extract(file, times, width) {
-      const frames = new Array<Uint8Array>(times.length);
+      const stills = new Array<Uint8Array | undefined>(times.length).fill(undefined);
+      const failed = new AbortController();
+      let failure: unknown;
       let next = 0;
       const worker = async (): Promise<void> => {
-        while (next < times.length) {
+        while (next < times.length && !failed.signal.aborted) {
           const i = next++;
-          frames[i] = await frame(file, times[i]!, width);
+          try {
+            stills[i] = await frame(file, times[i]!, width, failed.signal);
+          } catch (err) {
+            // The first failure ends the call; the runs it stops fail after it and say nothing new.
+            if (!failed.signal.aborted) failure = err;
+            failed.abort();
+          }
         }
       };
-      // Promise.all rejects on the first failure; the other runs end on their own within the timeout.
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, times.length) }, worker));
-      return frames;
+      if (failed.signal.aborted) throw failure;
+
+      // The length of a file is its longest stream, so the last times can fall after the last
+      // picture (sound that goes on, a slideshow). What was on screen then is the picture before.
+      const found = stills
+        .flatMap((still, i) => (still ? [{ time: times[i]!, still }] : []))
+        .sort((a, b) => a.time - b.time);
+      return stills.map((still, i) => {
+        const shown = still ?? (found.findLast((f) => f.time <= times[i]!) ?? found[0])?.still;
+        if (!shown) throw new Error(`ffmpeg found no frame at ${times.map((t) => t.toFixed(1)).join(', ')} s`);
+        return shown;
+      });
     },
   };
 }

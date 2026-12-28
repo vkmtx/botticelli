@@ -2,7 +2,7 @@
 
 # Instalação
 
-> **Status:** pronto (M3b, #4). A v0.5.0 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e o wrapper de diretório de trabalho `cmd` do Windows também não foi verificado. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
+> **Status:** pronto (M3b, #4). A v0.5.0 está publicada só no GitHub. Ainda não existe pacote no npm, então não há `npx botticelli`. Você instala a partir do tarball da release ou de um clone. As configurações de cada cliente abaixo foram conferidas na documentação do próprio cliente em 2026-12-02. Só o Claude Code foi testado com um cliente rodando; os outros não foram verificados no app, e a entrada do Windows com caminhos completos também não foi verificada no Windows. Os clientes mudam suas configurações com frequência, então, se algo não bater, siga a documentação do cliente e mantenha o mesmo `command`.
 
 ## Em um minuto
 
@@ -81,9 +81,9 @@ O servidor usa a pasta em que ele é iniciado. Essa pasta guarda a sua Library (
 | Claude Code | a pasta em que você iniciou o `claude` | Inicie o Claude Code a partir do seu projeto |
 | VS Code | a pasta do seu workspace (o campo `cwd` usa ela por padrão) | Nada |
 | Codex CLI | definida com `cwd` na configuração | Adicione `cwd = "/path/to/project"` |
-| Claude Desktop, Cursor, Windsurf | não definida pelo formato da configuração | Use o wrapper abaixo |
+| Claude Desktop, Cursor, Windsurf | não definida pelo formato da configuração | macOS e Linux: use o wrapper abaixo. Windows: use a entrada com caminhos completos abaixo |
 
-Para um cliente sem configuração de diretório de trabalho, rode o servidor por um shell que troca de pasta primeiro. No macOS e no Linux:
+Para um cliente sem configuração de diretório de trabalho, diga a ele onde está o projeto. No macOS e no Linux, rode o servidor por um shell que troca de pasta primeiro:
 
 ```json
 {
@@ -96,7 +96,21 @@ Para um cliente sem configuração de diretório de trabalho, rode o servidor po
 }
 ```
 
-No Windows, use `"command": "cmd"` e `"args": ["/c", "cd /d C:\\path\\to\\project && botticelli"]`.
+No Windows, use caminhos completos e nenhum shell, porque o `cmd` procura programas na pasta atual antes do PATH. Esta entrada traz o caminho completo de cada arquivo, então nenhum programa é procurado pelo nome:
+
+```json
+{
+  "mcpServers": {
+    "botticelli": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": ["C:\\Users\\you\\AppData\\Roaming\\npm\\node_modules\\botticelli\\dist\\server\\index.js"],
+      "env": { "BOTTICELLI_LIBRARY": "C:\\path\\to\\project\\refs" }
+    }
+  }
+}
+```
+
+Para descobrir os seus caminhos, abra um terminal novo na sua pasta de usuário, não em um projeto. `where.exe node` mostra o primeiro. `npm root -g` mostra a pasta que contém `botticelli\dist\server\index.js`. Use esses dois arquivos, e não o `botticelli.cmd`, que procura o `node` pelo nome. Com essa entrada o servidor continua iniciando na pasta que o cliente escolher, então ele não lê o `botticelli.config.json` do projeto.
 
 Sem nada disso, a Library vai parar em `refs/`, dentro da pasta que o cliente escolher. Essa pode ser uma pasta onde você não tem permissão de escrita, e aí o `save` falha com um erro de permissão. Para manter a Library num lugar fixo, defina `BOTTICELLI_LIBRARY` com um caminho absoluto no `env` do servidor no cliente; um `library` no `botticelli.config.json` precisa ficar dentro da pasta em que o servidor roda ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 
@@ -123,9 +137,9 @@ Abra o menu do Claude, depois Settings, Developer e Edit Config. Isso abre o `cl
 | Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
-Adicione a [configuração padrão](#a-configuração-única), com o [wrapper](#onde-o-servidor-inicia-importa) se quiser uma pasta de projeto fixa. Feche o Claude Desktop por completo e abra de novo. Depois abra o menu de conectores embaixo da caixa de mensagem: `botticelli` deve aparecer com as suas ferramentas.
+Adicione a [configuração padrão](#a-configuração-única), com o [wrapper ou a entrada do Windows](#onde-o-servidor-inicia-importa) se quiser uma pasta de projeto fixa. Feche o Claude Desktop por completo e abra de novo. Depois abra o menu de conectores embaixo da caixa de mensagem: `botticelli` deve aparecer com as suas ferramentas.
 
-Se falhar, procure uma vírgula sobrando no JSON. Um app de desktop pode não compartilhar o PATH do seu terminal. Se o `botticelli` não for encontrado, coloque o caminho completo dele em `command`.
+Se falhar, procure uma vírgula sobrando no JSON. Um app de desktop pode não compartilhar o PATH do seu terminal. Se o `botticelli` não for encontrado, coloque o caminho completo dele em `command` (no Windows, use a [entrada com caminhos completos](#onde-o-servidor-inicia-importa)).
 
 
 ## Cursor
@@ -135,7 +149,7 @@ Coloque a [configuração padrão](#a-configuração-única) em um destes arquiv
 - `.cursor/mcp.json` no seu projeto, só para este projeto.
 - `~/.cursor/mcp.json`, para todos os projetos.
 
-Reinicie o Cursor, abra as configurações de MCP e confira se o `botticelli` mostra as suas ferramentas. Para uma pasta de projeto fixa, use o [wrapper](#onde-o-servidor-inicia-importa). O Cursor expande `${workspaceFolder}` em `command` e `args`, então dentro do wrapper você pode escrever `cd ${workspaceFolder} && exec botticelli`.
+Reinicie o Cursor, abra as configurações de MCP e confira se o `botticelli` mostra as suas ferramentas. Para uma pasta de projeto fixa, use o [wrapper ou a entrada do Windows](#onde-o-servidor-inicia-importa). O Cursor expande `${workspaceFolder}` em `command` e `args`, então dentro do wrapper do macOS e do Linux você pode escrever `cd ${workspaceFolder} && exec botticelli`.
 
 
 ## VS Code
@@ -179,7 +193,7 @@ Ou deixe o Codex escrever: `codex mcp add botticelli -- botticelli`. Rode `codex
 
 ## Windsurf
 
-No Cascade, abra o menu MCP e escolha **Open MCP config file**. Isso abre o `mcp_config.json`. Adicione a [configuração padrão](#a-configuração-única) (com o [wrapper](#onde-o-servidor-inicia-importa) para uma pasta fixa), salve e aperte o botão de atualizar no menu MCP.
+No Cascade, abra o menu MCP e escolha **Open MCP config file**. Isso abre o `mcp_config.json`. Adicione a [configuração padrão](#a-configuração-única) (com o [wrapper ou a entrada do Windows](#onde-o-servidor-inicia-importa) para uma pasta fixa), salve e aperte o botão de atualizar no menu MCP.
 
 Use a ação do menu em vez de um caminho. O Windsurf já mudou esse arquivo de lugar entre versões (as mais antigas usavam `~/.codeium/windsurf/mcp_config.json`; a documentação atual cita `~/.config/devin/mcp_config.json` no macOS e no Linux e `%AppData%/devin/mcp_config.json` no Windows).
 
