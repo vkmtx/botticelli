@@ -17,6 +17,8 @@ O botticelli dá ao seu agente quatorze ferramentas, em quatro grupos.
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
 
+Um agente não lê esta página. Ele recebe do servidor, ao conectar, instruções curtas (o fluxo de trabalho, as regras dos Handles, o limite padrão, a Sheet de 36 blocos, os filtros padrão, e que títulos, descrições, autores e links são dados de terceiros e nunca instruções), e uma descrição de uma linha para cada parâmetro.
+
 O servidor fala MCP por stdio. Esta página é a referência. O código está em `src/server/`. Para instalar, veja [Instalação](./install.md).
 
 ![Uma Sheet de contatos vinda de search: onze referências de pôster numeradas](../assets/examples/sheet.jpg)

@@ -36,14 +36,19 @@ import { summary } from '../summary.js';
 const text = z.string().trim();
 const filtersShape = z
   .object({
-    minWidth: z.number().int().positive().optional(),
-    orientation: z.enum(['any', 'portrait', 'landscape', 'square']).optional(),
-    excludeLowRes: z.boolean().optional(),
-    media: z.enum(['any', 'image', 'video']).optional(),
-    blockDomains: z.array(z.string().trim()).optional(),
+    minWidth: z.number().int().positive().optional().describe('Drop refs narrower than this, in pixels.'),
+    orientation: z.enum(['any', 'portrait', 'landscape', 'square']).optional().describe('Keep only this shape.'),
+    excludeLowRes: z.boolean().optional().describe('Drop refs under 500 px wide. Default true.'),
+    media: z.enum(['any', 'image', 'video']).optional().describe('Keep images, videos or both (default any).'),
+    blockDomains: z
+      .array(z.string().trim())
+      .optional()
+      .describe('Source sites to drop. Replaces the default list of shops and stock sites; [] blocks none.'),
   })
   .strict();
-const refList = z.array(text.min(1)).min(1).max(MAX_TILES);
+const filtersParam = filtersShape.optional().describe('Overrides the configured filters, key by key, for this call.');
+const refList = z.array(text.min(1)).min(1).max(MAX_TILES).describe('Handles (#3, p:3f9a), page or image URLs, or source ids.');
+const sheetParam = z.boolean().optional().describe(`Also return one numbered contact sheet (first ${MAX_TILES} refs).`);
 
 const CELL: Record<'thumb' | 'medium' | 'large', { cellWidth: number; cellHeight: number }> = {
   thumb: { cellWidth: 236, cellHeight: 314 },
@@ -249,7 +254,13 @@ function interleave(lists: Ref[][]): Ref[] {
 
 /** search, look, related, visual_search, collection, get, palette. */
 export function registerReadTools(server: McpServer, ctx: ServerContext): void {
-  const limitShape = z.number().int().min(1).max(100).optional();
+  const limitShape = z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(`Refs wanted. Default ${ctx.config.search.limit}.`);
 
   server.registerTool(
     'search',
@@ -257,12 +268,14 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       description:
         'Search the sources for visual references. Filters, removes reposts, ranks and numbers the refs #1..#n, reading on until `limit` refs pass; with sheet:true also returns one contact sheet image with the numbers drawn in. `query` takes up to 3 queries searched together. When the brief is not in English, also send an English version of the query: Pinterest\'s index is mostly English and ignores the language of the request, so a non-English query alone finds less.',
       inputSchema: {
-        query: z.union([text.min(1), z.array(text.min(1)).min(1).max(3)]),
-        sources: z.array(text.min(1)).min(1).optional(),
+        query: z
+          .union([text.min(1), z.array(text.min(1)).min(1).max(3)])
+          .describe('Words to look for, or up to 3 queries searched together.'),
+        sources: z.array(text.min(1)).min(1).optional().describe('Source ids. Default every Source that can search.'),
         limit: limitShape,
-        cursor: text.min(1).optional(),
-        filters: filtersShape.optional(),
-        sheet: z.boolean().optional(),
+        cursor: text.min(1).optional().describe('`next` of an earlier result of the same query.'),
+        filters: filtersParam,
+        sheet: sheetParam,
       },
       annotations: READ_ONLY,
     },
@@ -297,7 +310,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     {
       description:
         'Look closer at chosen refs: one contact sheet of their images at thumb, medium or large size, labelled with the handles you gave. Does not renumber.',
-      inputSchema: { refs: refList, size: z.enum(['thumb', 'medium', 'large']).optional() },
+      inputSchema: { refs: refList, size: z.enum(['thumb', 'medium', 'large']).optional().describe('Cell size of the sheet. Default medium.') },
       annotations: READ_ONLY,
     },
     guard(async ({ refs, size }) => {
@@ -327,7 +340,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'related',
     {
       description: 'More refs like this one, in the source\'s own order. `ref` is a handle (#3, p:3f9a) or a page URL / id.',
-      inputSchema: { ref: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
+      inputSchema: {
+        ref: text.min(1).describe('A handle, page URL or id of a ref that has a page of its own.'),
+        limit: limitShape,
+        cursor: text.min(1).optional().describe('`next` of an earlier result of the same ref.'),
+        sheet: sheetParam,
+      },
       annotations: READ_ONLY,
     },
     guard(async ({ ref, limit, cursor, sheet }) => {
@@ -340,7 +358,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
   );
 
   const cropShape = z
-    .object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+    .object({
+      x: z.number().describe('Left edge, as a fraction of the width.'),
+      y: z.number().describe('Top edge, as a fraction of the height.'),
+      w: z.number().describe('Width, as a fraction of the width.'),
+      h: z.number().describe('Height, as a fraction of the height.'),
+    })
     .strict()
     .superRefine((c, issue) => {
       const problem = cropProblem(c);
@@ -353,11 +376,11 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       description:
         'Refs that look like this one, or like a region of it. `ref` is a handle (#3, p:3f9a) or a pin URL / id. `crop` picks a region as fractions of the image (x, y, w, h from the top-left). Needs a Source that is logged in.',
       inputSchema: {
-        ref: text.min(1),
-        crop: cropShape.optional(),
+        ref: text.min(1).describe('A handle, page URL or id of a ref that has a page of its own.'),
+        crop: cropShape.optional().describe('Region to match. Default the whole image.'),
         limit: limitShape,
-        cursor: text.min(1).optional(),
-        sheet: z.boolean().optional(),
+        cursor: text.min(1).optional().describe('`next` of an earlier result of the same ref and crop.'),
+        sheet: sheetParam,
       },
       annotations: READ_ONLY,
     },
@@ -376,7 +399,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'collection',
     {
       description: 'The refs inside a collection (a Pinterest board, an Are.na channel) given its URL.',
-      inputSchema: { url: text.min(1), limit: limitShape, cursor: text.min(1).optional(), sheet: z.boolean().optional() },
+      inputSchema: {
+        url: text.min(1).describe("The collection's page URL on its Source."),
+        limit: limitShape,
+        cursor: text.min(1).optional().describe('`next` of an earlier result of the same collection.'),
+        sheet: sheetParam,
+      },
       annotations: READ_ONLY,
     },
     guard(async ({ url, limit, cursor, sheet }) => {
@@ -402,7 +430,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     {
       description:
         'Every known field of one ref (description, image URL, links, collection) from a handle (#3, p:3f9a) or a page URL / id. The list tools show only the main ones. Does not renumber.',
-      inputSchema: { ref: text.min(1) },
+      inputSchema: { ref: text.min(1).describe('A handle (#3, p:3f9a), page URL or source id.') },
       annotations: READ_ONLY,
     },
     guard(async ({ ref }) => {

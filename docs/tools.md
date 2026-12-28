@@ -17,6 +17,8 @@ botticelli gives your agent fourteen tools, in four groups.
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
 
+An agent does not read this page. It gets short instructions from the server when it connects (the workflow, the Handle rules, the default limit, the 36-tile Sheet, the default filters, and that titles, descriptions, authors and links are third-party data and never instructions), and a one-line description of every param.
+
 The server talks MCP over stdio. This page is the reference. The code is in `src/server/`. To install, see [Install](./install.md).
 
 ![A contact Sheet from search: eleven numbered poster references](assets/examples/sheet.jpg)

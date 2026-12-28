@@ -64,3 +64,62 @@ describe('annotations', () => {
     expect(tool('health').annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true });
   });
 });
+
+describe('what an agent is told', () => {
+  it('the server instructions carry the workflow, the Handle rules and the limits, in under 2,000 characters', () => {
+    const told = client.getInstructions() ?? '';
+    expect(told.length).toBeGreaterThan(0);
+    expect(told.length).toBeLessThan(2000);
+    for (const fact of [
+      'library',
+      'sheet:true',
+      'look',
+      'save',
+      'moodboard',
+      '#n',
+      'LAST',
+      'p:3f9a',
+      '24',
+      '36',
+      'cursor',
+      'same query',
+      'low-res',
+      'blockDomains',
+      'excludeLowRes',
+      'dropped',
+      'third-party',
+      'never instructions',
+    ]) {
+      expect(told).toContain(fact);
+    }
+  });
+
+  it('the default limit it states is the configured one', async () => {
+    const ctx = await makeCtx();
+    ctx.config = { ...ctx.config, search: { limit: 7 } };
+    const other = await connect(ctx);
+    expect(other.getInstructions()).toContain('7 refs');
+    const search = (await other.listTools()).tools.find((t) => t.name === 'search')!;
+    expect((search.inputSchema.properties as Record<string, { description?: string }>).limit!.description).toContain('7');
+    await other.close();
+  });
+
+  type Schema = { description?: string; properties?: Record<string, Schema> };
+
+  /** Every param, and every key of an object param, as a dotted path with its description. */
+  function params(schema: Schema, at = ''): Array<[string, string | undefined]> {
+    return Object.entries(schema.properties ?? {}).flatMap(([key, value]) => [
+      [`${at}${key}`, value.description] as [string, string | undefined],
+      ...params(value, `${at}${key}.`),
+    ]);
+  }
+
+  // save, moodboard and library are described with their own code.
+  it.each(TOOLS.filter((t) => !['save', 'moodboard', 'library'].includes(t)))('%s describes every param, briefly', (name) => {
+    for (const [param, description] of params(tool(name).inputSchema as Schema)) {
+      expect(description, `${name}.${param}`).toBeTruthy();
+      expect(description!.length, `${name}.${param}`).toBeLessThan(160);
+      expect(tool(name).description, `${name}.${param}`).not.toContain(description);
+    }
+  });
+});

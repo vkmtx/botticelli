@@ -64,8 +64,8 @@ export function registerVideoTools(server: McpServer, ctx: ServerContext): void 
         'Needs ffmpeg installed (brew install ffmpeg, or set BOTTICELLI_FFMPEG to its path); every other tool works without it. ' +
         '`ref` is a handle (#3, p:3f9a) or a page URL / id of a ref that has a video.',
       inputSchema: {
-        ref: z.string().trim().min(1),
-        count: z.number().int().min(4).max(12).optional(),
+        ref: z.string().trim().min(1).describe('A handle, page URL or id of a video ref.'),
+        count: z.number().int().min(4).max(12).optional().describe(`Stills wanted. Default ${DEFAULT_COUNT}.`),
       },
       annotations: READ_ONLY,
     },
