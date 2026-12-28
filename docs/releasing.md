@@ -111,6 +111,8 @@ gh attestation verify botticelli-0.2.0.tgz -R vkmtx/botticelli
 
 The command checks the file against the attestation that the workflow signed for this repo. Run it once for each release.
 
+What a user installs is not exactly what CI tested. The tarball declares version ranges and carries no lockfile, so `npm install` resolves the dependencies on the day of the install and can pick newer compatible versions. The SBOM on the release (`botticelli.cdx.json`) lists the production dependencies that the release build installed from `package-lock.json`, the optional `playwright-core` included. It describes the tree the release was built and tested with, not the tree on a given machine. `npm ls -g --all` shows what one machine has.
+
 ### 7. Fix the release notes
 
 The notes come from the changelog only. The v0.1.0 release has an `## Install` block on top, so do the same for the new one. Copy that block from the previous release, change the version, and edit:
