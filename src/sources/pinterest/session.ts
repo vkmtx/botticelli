@@ -14,6 +14,9 @@ export interface Session {
   drop(): void;
 }
 
+/** Pinterest answered as if logged out: it says so by setting `_auth=0`, on a 200 too (seen 2026-12-28). */
+export const answeredLoggedOut = (res: Response): boolean => res.headers.getSetCookie().some((line) => /^\s*_auth\s*=\s*0\s*(?:;|$)/.test(line));
+
 /** `seed` is the cookies of a logged-in browser; without it the session starts anonymous. */
 export function createSession(seed?: Map<string, string>): Session {
   const jar = new Map<string, string>(seed);

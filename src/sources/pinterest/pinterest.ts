@@ -46,7 +46,7 @@ import {
   timeoutText,
 } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
-import { createSession, type Session } from './session.js';
+import { answeredLoggedOut, createSession, type Session } from './session.js';
 import { abortable, createHttp, defaultTransport, sleep, waitText } from './transport.js';
 
 export interface PinterestOptions {
@@ -119,6 +119,8 @@ const HEALTH_LIMIT = 5;
 /** The login call was cancelled by its caller (an MCP client's cancel or timeout). */
 const LOGIN_ABORTED = 'The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.';
 const NEEDS_LOGIN = 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)';
+/** How long the answer about a doubtful login stands before it is asked for again. */
+const LOGIN_CHECK_MS = 5 * 60 * 1000;
 /** `health` warns this long before the session cookie expires. */
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -571,8 +573,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     await ready();
     const sent = session;
     const sentLoggedIn = sent.loggedIn();
+    let doubtful = false;
     // Cookies go into the session that sent the request: an answer to one from before logout() never reaches the new jar.
-    const { res, url } = await sendResource(candidate, resourceRequest(candidate, vars, bookmark), sent, sent.absorb, signal);
+    // An answer given as logged out brings the cookies of a new anonymous session: they never replace the login's.
+    const onAnswer = (res: Response) => {
+      if (sentLoggedIn && answeredLoggedOut(res)) doubtful = true;
+      else sent.absorb(res);
+    };
+    const { res, url } = await sendResource(candidate, resourceRequest(candidate, vars, bookmark), sent, onAnswer, signal);
     const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT, signal));
 
     let body: unknown;
@@ -584,10 +592,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const answer = isObj(body) && isObj(body.resource_response) ? body.resource_response : undefined;
     const error = isObj(answer?.error) ? answer.error : undefined;
 
-    if (!res.ok || error) {
-      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res);
-      const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
-      if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
+    const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
+
+    if (sentLoggedIn && !keepLogin) {
+      const refused = status === 401 || status === 403 || (doubtful && res.ok && (await abortable(loginRefused(sent), signal)));
+      if (refused) {
         // Sent with a session that logout() or a new login has since replaced: not this login's refusal. Retry with the current one.
         if (sent !== session) return attempt(capability, candidate, vars, bookmark, o);
         // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
@@ -601,6 +610,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
         return attempt(capability, candidate, vars, bookmark, o);
       }
+    }
+    if (!res.ok || error) {
+      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res);
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
     }
     if (body === undefined) {
@@ -646,6 +658,23 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
     }
     return 'unknown';
+  }
+
+  /** The last question about a doubtful login: which session, when, and whether Pinterest refused it. */
+  let loginCheck: { of: Session; at: number; refused: Promise<boolean> } | undefined;
+
+  /**
+   * An answer to `sent` came back as logged out. One such answer is not proof, so visual search, which
+   * answers only to a login, is asked: only its refusal counts, never a failure to answer. Calls at the same
+   * time share the question, so it takes no cancel, and its answer stands for a while: a session that works
+   * is not asked about on every request. True too when `sent` is no longer the login in use.
+   */
+  function loginRefused(sent: Session): Promise<boolean> {
+    if (sent !== session || !login) return Promise.resolve(true);
+    if (loginCheck?.of !== sent || Date.now() - loginCheck.at >= LOGIN_CHECK_MS) {
+      loginCheck = { of: sent, at: Date.now(), refused: probeLogin(login.jar).then((answer) => answer === false) };
+    }
+    return loginCheck.refused;
   }
 
   /**
