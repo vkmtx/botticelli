@@ -685,6 +685,50 @@ describe('collection', () => {
     }
   );
 
+  it.each([
+    ['a regional host', 'https://br.pinterest.com/awsmd_com/app-design/'],
+    ['a regional tld', 'https://www.pinterest.com.mx/awsmd_com/app-design'],
+    ['extra slashes and a query', 'https://www.pinterest.com/awsmd_com/app-design//?invite_code=x#top'],
+  ])('accepts a board link with %s', async (_n, input) => {
+    const f = make();
+    await source(f.transport).src.collection!(input, { limit: 2 });
+    expect(sentOptions(f.urls[0]!)).toMatchObject({ username: 'awsmd_com', slug: 'app-design' });
+  });
+
+  it.each(['https://www.pinterest.com/awsmd_com/app-design/dark-mode/', 'br.pinterest.com/awsmd_com/app-design/dark-mode?x=1'])(
+    'refuses a board section (%s) before any request and names the board link',
+    async (input) => {
+      const f = make();
+      const err = await source(f.transport).src.collection!(input, { limit: 2 }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RefusedError);
+      expect((err as Error).message).toBe(
+        `"${input}" goes past a board. Board sections are not supported: pass the board link https://www.pinterest.com/awsmd_com/app-design/ for the whole board.`
+      );
+      expect(f.calls).toEqual([]);
+    }
+  );
+
+  it.each([
+    'https://www.pinterest.com/pin/123456/',
+    'https://www.pinterest.com/pin/123456/sent/',
+    'https://www.pinterest.com/Pin/123456/',
+    'https://www.pinterest.com/%70in/123456/',
+    'pin/123456',
+    'https://www.pinterest.com/search/pins/?q=cats',
+    'https://www.pinterest.com/ideas/art/961238559656/',
+    'https://www.pinterest.com/today/article/x/',
+    'https://www.pinterest.com/settings/profile/',
+    'https://www.pinterest.com/awsmd_com/_saved/',
+    'https://www.pinterest.com/awsmd_com/_created/',
+    'https://www.pinterest.com/awsmd_com/%5Fsaved/',
+  ])('refuses a Pinterest page that is not a board (%s) before any request', async (input) => {
+    const f = make();
+    const err = await source(f.transport).src.collection!(input, { limit: 2 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RefusedError);
+    expect((err as Error).message).toMatch(/is not a board\. Pass https:/);
+    expect(f.calls).toEqual([]);
+  });
+
   it('rejects input that is not a board', async () => {
     const { src } = source(make().transport);
     await expect(src.collection!('awsmd_com')).rejects.toBeInstanceOf(RefusedError);

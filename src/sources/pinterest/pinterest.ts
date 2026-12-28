@@ -211,6 +211,12 @@ interface Board {
   path: string;
 }
 
+/** First path segments that are Pinterest's own pages, never a user. Compared in lower case. */
+const NOT_A_USER = new Set([
+  'pin', 'search', 'ideas', 'today', 'settings', 'explore', 'categories', 'topics', 'source', 'business', 'resource',
+  'login', 'logout', 'password', 'oauth', 'notifications', 'news_hub', 'pin-builder', 'pin-creation-tool',
+]);
+
 function parseBoard(input: string): Board {
   const text = input.trim();
   const bad = () =>
@@ -235,7 +241,15 @@ function parseBoard(input: string): Board {
   };
   const username = decode(rawUser);
   const slug = decode(rawSlug);
-  return { username, slug, path: `/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/` };
+  // `_saved`, `_created`… are the tabs of a profile
+  if (NOT_A_USER.has(username.toLowerCase()) || slug.startsWith('_')) throw bad();
+  const path = `/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/`;
+  if (parts.length > 2) {
+    throw new RefusedError(
+      `"${text}" goes past a board. Board sections are not supported: pass the board link ${ORIGIN}${path} for the whole board.`
+    );
+  }
+  return { username, slug, path };
 }
 
 // ---------------------------------------------------------------------------------------

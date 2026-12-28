@@ -63,7 +63,7 @@ Pronto no M1. Lê os recursos JSON de `www.pinterest.com` sem navegador e sem lo
 | Entrada | Formas aceitas |
 |---|---|
 | Pin (`related`, `get`, `visualSearch`) | Um id numérico. Uma URL `pinterest.<tld>/pin/<id>/` em qualquer domínio regional do Pinterest. Um link curto `pin.it` |
-| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, ou `<user>/<board>` |
+| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/` em qualquer domínio regional do Pinterest, ou `<user>/<board>`. Seções de board não são suportadas: um link que passa do board é recusado e o erro diz o link do board. As páginas do próprio Pinterest (`/pin/…`, `/search/…`, `/ideas/…`, `/today/…`, `/settings/…`) e as abas de um perfil (`/<user>/_saved/`) são recusadas com "is not a board" antes de qualquer requisição |
 | Id anônimo | Um id `e1_…`, quando aparece, é recusado com um `CapabilityError` que diz o que fazer. Resultados sem id nenhum são recusados com "… is not a pin" |
 
 Uma URL de pin pode trazer um slug antes do id (`/pin/<slug>--<id>`). O id é extraído.

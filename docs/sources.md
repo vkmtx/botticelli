@@ -63,7 +63,7 @@ Built in M1. It reads the JSON resources of `www.pinterest.com` with no browser 
 | Input | Accepted forms |
 |---|---|
 | Pin (`related`, `get`, `visualSearch`) | A numeric id. A `pinterest.<tld>/pin/<id>/` URL on any regional Pinterest domain. A `pin.it` short link |
-| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, or `<user>/<board>` |
+| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/` on any regional Pinterest domain, or `<user>/<board>`. Board sections are not supported: a link that goes past the board is refused and the error names the board link. Pinterest's own pages (`/pin/…`, `/search/…`, `/ideas/…`, `/today/…`, `/settings/…`) and profile tabs (`/<user>/_saved/`) are refused as "is not a board" before any request |
 | Anonymous id | An `e1_…` id, when one shows up, is refused with a `CapabilityError` that says what to do. Results with no id at all are refused with "… is not a pin" |
 
 A pin URL may carry a slug before the id (`/pin/<slug>--<id>`). The id is extracted.
