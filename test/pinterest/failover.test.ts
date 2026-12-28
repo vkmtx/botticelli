@@ -120,6 +120,14 @@ describe('failover', () => {
     expect(createRegistry({ file }).candidates('pin')[0]!.resource).toBe('PinResource');
   });
 
+  it('get moves on when an endpoint answers with no pin', async () => {
+    const hollow: Candidate = { resource: 'HollowPinResource', handler: 'www/pin/[id].js', sourceUrl: '/pin/{pin}/', options: { id: '{pin}' } };
+    const f = fake({ HollowPinResource: [json(rr(null))], PinResource: [json(rr(pinData))] });
+    const { src } = source(f.transport, learned({ pin: [hollow] }));
+    expect((await src.get!(PIN_ID)).id).toBe(PIN_ID);
+    expect(f.calls).toEqual(['HollowPinResource', 'PinResource']);
+  });
+
   it('board metadata fails over too before the board feed is read', async () => {
     const moved: Candidate = { resource: 'MovedBoardResource', handler: 'www/[username]/[slug].js', sourceUrl: '{board_path}', options: { username: '{username}', slug: '{slug}' } };
     const f = fake({ BoardResource: [json(rr(boardData))], BoardFeedResource: [json(rr([pinData], '-end-'))] });

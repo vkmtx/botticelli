@@ -60,8 +60,21 @@ function sniffed(query: string): HuntResponse {
   };
 }
 
-/** A fake browser that fires a sniffed search request for every page it opens. */
-function fakeBrowser() {
+/** Any other resource request the real site sends, the way the browser reports it. */
+function sniffedCall(resource: string, handler: string, sourceUrl: string, options: Record<string, unknown>): HuntResponse {
+  const u = new URL(`${ORIGIN}/resource/${resource}/get/`);
+  u.searchParams.set('source_url', sourceUrl);
+  u.searchParams.set('data', JSON.stringify({ options, context: {} }));
+  const url = u.toString();
+  return {
+    url: () => url,
+    text: async () => '{"resource_response":{"data":{"images":{"orig":{"url":"https://i.pinimg.com/a.jpg"}}}}}',
+    request: () => ({ url: () => url, headers: () => ({ 'x-pinterest-pws-handler': handler }) }),
+  };
+}
+
+/** A fake browser that fires sniffed requests (a search by default) for every page it opens. */
+function fakeBrowser(responses: (pageUrl: string) => HuntResponse[] = (url) => [sniffed(new URL(url).searchParams.get('q') ?? '')]) {
   const seen = { gotos: [] as string[], cookies: [] as unknown[], close: 0 };
   const browser: HuntBrowser = {
     newContext: async () => ({
@@ -76,8 +89,7 @@ function fakeBrowser() {
           },
           goto: async (url) => {
             seen.gotos.push(url);
-            const q = new URL(url).searchParams.get('q') ?? '';
-            for (const fn of listeners) fn(sniffed(q));
+            for (const r of responses(url)) for (const fn of listeners) fn(r);
             return null;
           },
           waitForTimeout: async () => {},
@@ -181,6 +193,69 @@ describe('auto-hunt promotes only what it replayed', () => {
     const data = JSON.parse(new URL(replayed).searchParams.get('data')!);
     expect(data.options).toEqual({ query: 'cats', scope: 'pins' });
     expect(new URL(replayed).searchParams.get('source_url')).toBe('/search/pins/?q=cats&rs=typed');
+  });
+});
+
+describe('auto-hunt validates what a pin or a board endpoint answers', () => {
+  const PIN = '777';
+  const deadPin: Candidate = { ...DEFAULT_ENDPOINTS.pin![0]!, resource: 'DeadPinResource' };
+  const deadBoard: Candidate = { ...DEFAULT_ENDPOINTS.board_info![0]!, resource: 'DeadBoardResource' };
+
+  function huntFor(table: Record<string, Reply[]>) {
+    const b = fakeBrowser((url) =>
+      new URL(url).pathname.startsWith('/pin/')
+        ? [sniffedCall('NewPinResource', 'www/pin/[id].js', `/pin/${PIN}/`, { id: PIN })]
+        : [sniffedCall('NewBoardResource', 'www/[username]/[slug].js', '/ana/posters/', { username: 'ana', slug: 'posters' })]
+    );
+    const f = fake(table);
+    const file = tmpFile();
+    const src = createPinterestSource({
+      transport: f.transport,
+      registryFile: file,
+      endpoints: { ...DEFAULT_ENDPOINTS, pin: [deadPin], board_info: [deadBoard] },
+      launchBrowser: b.launchBrowser,
+    });
+    return { ...f, ...b, src, file };
+  }
+
+  it('a sniffed pin endpoint that answers with another pin is not promoted', async () => {
+    const t = huntFor({ NewPinResource: [json(rr(pin('888')))] });
+    const got = await t.src.get!(PIN).catch((e: unknown) => e);
+    expect(t.calls).toContain('NewPinResource');
+    expect(fs.existsSync(t.file)).toBe(false);
+    expect(got).toBeInstanceOf(SourceError);
+    expect((got as Error).message).toMatch(/Hunter: the site used no resource that answers pin: NewPinResource$/);
+  });
+
+  it('a sniffed pin endpoint that answers with the pin asked for is promoted', async () => {
+    const t = huntFor({ NewPinResource: [json(rr(pin(PIN)))] });
+    expect((await t.src.get!(PIN)).id).toBe(PIN);
+    expect(JSON.parse(fs.readFileSync(t.file, 'utf8')).pin).toEqual([
+      { resource: 'NewPinResource', handler: 'www/pin/[id].js', sourceUrl: '/pin/{pin}/', options: { id: '{pin}' } },
+    ]);
+  });
+
+  it.each([
+    ['no data', null],
+    ['data with no id', { name: 'Posters' }],
+    ['a list', [pin('1')]],
+  ])('a sniffed board endpoint that answers with %s is not promoted', async (_n, data) => {
+    const t = huntFor({ NewBoardResource: [json(rr(data))] });
+    const got = await t.src.collection!('ana/posters').catch((e: unknown) => e);
+    expect(t.calls).toContain('NewBoardResource');
+    expect(fs.existsSync(t.file)).toBe(false);
+    expect(got).toBeInstanceOf(SourceError);
+    expect((got as Error).message).toMatch(/Hunter: the site used no resource that answers board_info: NewBoardResource$/);
+  });
+
+  it('a sniffed board endpoint that answers with a board is promoted', async () => {
+    const t = huntFor({
+      NewBoardResource: [json(rr({ id: '555', name: 'Posters', pin_count: 1 }))],
+      BoardFeedResource: [json(rr([pin('1')], '-end-'))],
+    });
+    expect((await t.src.collection!('ana/posters')).collection.name).toBe('Posters');
+    const learned = JSON.parse(fs.readFileSync(t.file, 'utf8'));
+    expect(learned.board_info.map((c: Candidate) => c.resource)).toEqual(['NewBoardResource']);
   });
 });
 
