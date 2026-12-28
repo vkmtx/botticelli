@@ -620,7 +620,7 @@ botticelli runs `ffmpeg` from your `PATH`. To use another copy, set `BOTTICELLI_
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing |
 | `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason |
 | `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds |
-| `BOTTICELLI_FFMPEG is a relative path …` | Windows only. Set it to an absolute path to `ffmpeg.exe` |
+| `BOTTICELLI_FFMPEG is a relative path …` or `BOTTICELLI_FFMPEG has no drive …` | Windows only. Set it to an absolute path to `ffmpeg.exe`, drive included |
 | `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | The Ref's video URL is not on the Pinterest CDN |
 
 ## Keep
