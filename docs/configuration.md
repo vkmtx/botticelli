@@ -12,9 +12,9 @@ botticelli reads a few environment variables (a proxy, a timeout, a folder for l
 
 | Variable | Default | What it does | Defined in |
 |---|---|---|---|
-| `BOTTICELLI_PROXY` | none | HTTP(S) proxy URL for every Pinterest request. Wins over the standard variables. The Hunter's headless browser uses it too | `src/sources/pinterest/transport.ts:14` |
-| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | none | Used when `BOTTICELLI_PROXY` is empty, in this order | `src/sources/pinterest/transport.ts:14` |
-| `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. Zero or a non-number falls back to the default. A negative value is not rejected today, so set a positive one | `src/sources/pinterest/transport.ts:18` (default at line 10) |
+| `BOTTICELLI_PROXY` | none | HTTP(S) proxy URL for every Pinterest request. Wins over the standard variables. The Hunter's headless browser uses it too | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | none | Used when `BOTTICELLI_PROXY` is empty, in this order | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `BOTTICELLI_TIMEOUT_MS` | `20000` | Longest wait for response headers, and longest silence between body chunks. A number from 1 to 2147483647; any other value falls back to the default | `src/sources/pinterest/transport.ts` (`timeoutMs`) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Where learned Candidates are saved and read | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Root of the disk cache | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | none | Folder of the Library. Wins over `library` in `botticelli.config.json`. A relative path is resolved against the working directory. It is the only setting that may point outside the project: whoever launches the server sets it, so a folder elsewhere or a symlink there is allowed. Use it when the server can start in different folders (a worktree, a subfolder) and the refs should land in one place | `src/server/config.ts` |
@@ -98,7 +98,7 @@ These are not environment variables. They are arguments to the functions, for sc
 
 ## Troubleshooting / FAQ
 
-**I set `BOTTICELLI_TIMEOUT_MS=0` and nothing changed.** Zero and non-numbers fall back to 20000.
+**I set `BOTTICELLI_TIMEOUT_MS=0` and nothing changed.** Zero, negative numbers and non-numbers fall back to 20000.
 
 **Which proxy wins?** `BOTTICELLI_PROXY`, then `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
 

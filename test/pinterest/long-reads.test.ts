@@ -135,3 +135,51 @@ describe('a feed that repeats itself', () => {
     expect(value?.next).toBeDefined();
   });
 });
+
+describe('a rate limit that says how long to wait', () => {
+  const busy = (retryAfter: string) => new Response('{}', { status: 429, headers: { 'retry-after': retryAfter } });
+  const ok = () => json(rr([pin('1')], '-end-'));
+
+  it.each([
+    ['seconds', () => '7'],
+    ['a date', () => new Date(Date.now() + 7000).toUTCString()],
+  ])('a short wait given as %s is honoured, then the call goes on', async (_n, header) => {
+    vi.setSystemTime(Date.UTC(2027, 0, 1));
+    const f = feed((_name, _bm, n) => (n === 1 ? busy(header()) : ok()));
+    const { value, waited } = await settle(() => f.src.search('cats', { limit: 1 }));
+    expect(refIds(value)).toEqual(['1']);
+    expect(waited).toBe(7000);
+  });
+
+  it.each(['0', '-3', 'soon', ''])('a Retry-After of "%s" leaves the usual 1 s wait', async (header) => {
+    const f = feed((_name, _bm, n) => (n === 1 ? busy(header) : ok()));
+    const { waited } = await settle(() => f.src.search('cats', { limit: 1 }));
+    expect(waited).toBe(1000);
+  });
+
+  it.each([
+    ['90', '90 s'],
+    ['600', '10 minutes'],
+    ['18000', '5 hours'],
+    ['99999999999999999999', 'more than a day'],
+  ])('a wait of %s s fails at once and says how long', async (header, text) => {
+    const f = feed(() => busy(header));
+    const { error, waited } = await settle(() => f.src.search('cats', { limit: 1 }));
+    expect(error).toBeInstanceOf(SourceError);
+    expect((error as SourceError).status).toBe(429);
+    expect((error as Error).message).toBe(
+      `Pinterest search failed on every known endpoint: BaseSearchResource: HTTP 429 (Pinterest asks to wait ${text} before the next request)`
+    );
+    expect(f.calls).toHaveLength(1);
+    expect(waited).toBe(0);
+  });
+
+  it('downloads and short links say it too', async () => {
+    const src = createPinterestSource({ transport: async () => busy('600'), registryFile: tmpFile() });
+    for (const run of [() => src.fetchImage('https://i.pinimg.com/avatars/x.jpg', 'thumb'), () => src.get!('https://pin.it/abc')]) {
+      const { error } = await settle<unknown>(run);
+      expect(error).toBeInstanceOf(SourceError);
+      expect((error as Error).message).toContain('HTTP 429 (Pinterest asks to wait 10 minutes before the next request)');
+    }
+  });
+});

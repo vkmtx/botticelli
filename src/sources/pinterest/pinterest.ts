@@ -45,7 +45,7 @@ import {
 } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { createSession, type Session } from './session.js';
-import { createHttp, defaultTransport, sleep } from './transport.js';
+import { createHttp, defaultTransport, sleep, waitText } from './transport.js';
 
 export interface PinterestOptions {
   /** The network seam. Defaults to undici's fetch through the configured proxy. */
@@ -544,7 +544,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const error = isObj(answer?.error) ? answer.error : undefined;
 
     if (!res.ok || error) {
-      const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
+      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res);
       const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
       if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
         // Sent with a session that logout() or a new login has since replaced: not this login's refusal. Retry with the current one.
@@ -924,6 +924,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
       const location = res.headers.get('location');
       void res.body?.cancel().catch(() => {});
+      if (res.status === 429) throw new SourceError(SOURCE, `${start.href} answered HTTP ${res.status}${waitText(res)}`, res.status);
       if (res.status < 300 || res.status >= 400 || !location) throw dead();
 
       let next: URL;
@@ -976,7 +977,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       );
       if (!res.ok) {
         void res.body?.cancel().catch(() => {});
-        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}`, res.status);
+        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}${waitText(res)}`, res.status);
         continue;
       }
       const type = mimeOf(res);

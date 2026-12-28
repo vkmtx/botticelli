@@ -12,9 +12,9 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 
 | Variável | Padrão | O que faz | Definida em |
 |---|---|---|---|
-| `BOTTICELLI_PROXY` | nenhum | URL de proxy HTTP(S) para toda requisição ao Pinterest. Vence as variáveis padrão. O navegador sem interface do Hunter também a usa | `src/sources/pinterest/transport.ts:14` |
-| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | nenhum | Usadas quando `BOTTICELLI_PROXY` está vazia, nesta ordem | `src/sources/pinterest/transport.ts:14` |
-| `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
+| `BOTTICELLI_PROXY` | nenhum | URL de proxy HTTP(S) para toda requisição ao Pinterest. Vence as variáveis padrão. O navegador sem interface do Hunter também a usa | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | nenhum | Usadas quando `BOTTICELLI_PROXY` está vazia, nesta ordem | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Um número de 1 a 2147483647; qualquer outro valor volta ao padrão | `src/sources/pinterest/transport.ts` (`timeoutMs`) |
 | `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. É a única configuração que pode apontar para fora do projeto: quem inicia o servidor é quem a define, então uma pasta em outro lugar ou um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
@@ -98,7 +98,7 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 ## Solução de problemas / FAQ
 
-**Defini `BOTTICELLI_TIMEOUT_MS=0` e nada mudou.** Zero e valores que não são número voltam para 20000.
+**Defini `BOTTICELLI_TIMEOUT_MS=0` e nada mudou.** Zero, números negativos e valores que não são número voltam para 20000.
 
 **Qual proxy vence?** `BOTTICELLI_PROXY`, depois `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
 

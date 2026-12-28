@@ -79,7 +79,7 @@ Estas regras estão em `call()` em `src/sources/pinterest/pinterest.ts` e são t
 5. **A promoção precisa de uma falha antes, e de uma resposta útil.** Sucesso no primeiro Candidate não muda nada. Um reserva que responde sem Refs devolve essa página vazia, mas não é promovido nem salvo, então um primeiro Candidate que só estava ocupado por um momento volta na chamada seguinte.
 6. **O erro diz o que foi tentado.** Ele aparece como `Pinterest <capability> failed on every known endpoint: <each message>`, ou `…on the endpoint that issued the cursor: …` nas regras 3 e 4. Ele traz o último status HTTP.
 
-Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes, esperando 1 s e depois 2 s. Downloads de imagem e vídeo tentam de novo uma vez.
+Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes, esperando 1 s e depois 2 s. Downloads de imagem e vídeo tentam de novo uma vez. Quando um `429` diz quanto esperar (`Retry-After`), uma espera de até 10 s é respeitada. Uma espera maior encerra a tentativa na hora, e o erro diz quanto tempo o Pinterest pede.
 
 ## Extração por formato
 
@@ -111,7 +111,7 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 | Silêncio entre blocos do corpo | O mesmo valor. Um download longo não tem problema enquanto os bytes continuam chegando |
 | Falha | Um `NetworkError` que diz o host. Ele menciona `BOTTICELLI_PROXY` quando nenhum proxy está definido |
 
-Defina `BOTTICELLI_TIMEOUT_MS` com um número positivo. Zero ou algo que não seja número volta ao padrão. Um valor negativo não é recusado hoje.
+Defina `BOTTICELLI_TIMEOUT_MS` com um número de 1 a 2147483647 (o máximo que um timer aguenta, uns 24 dias). Qualquer outro valor volta ao padrão.
 
 ## Hunter e health
 

@@ -62,6 +62,15 @@ describe('timeouts', () => {
     await expect(s.fetchImage(CDN, 'thumb')).rejects.toBeInstanceOf(NetworkError);
   });
 
+  // setTimeout fires at once for a negative or an over-long wait, so each of these used to fail every request
+  it.each(['-5', '0.5', '1e12', '2147483648', 'Infinity', 'soon', '0', ''])('a BOTTICELLI_TIMEOUT_MS of "%s" counts as unset', async (ms) => {
+    const s = src(async () => {
+      await sleep(30);
+      return imageResponse(body([new Uint8Array([1])], 5));
+    }, ms);
+    expect((await s.fetchImage(CDN, 'thumb')).bytes).toHaveLength(1);
+  });
+
   it('a stalled resource body does not fail over to the next endpoint or promote anything', async () => {
     const dead: Candidate = { resource: 'FirstResource', handler: 'www/pin/[id].js', sourceUrl: '/pin/{pin}/', options: { pin: '{pin}' } };
     const file = tmpFile();

@@ -6,8 +6,12 @@ import { fetch as undiciFetch, ProxyAgent } from 'undici';
 import { NetworkError, RefusedError } from '../../core/errors.js';
 import type { Transport } from '../../core/types.js';
 
-/** Used when BOTTICELLI_TIMEOUT_MS is unset, zero or not a number. */
+/** Used when BOTTICELLI_TIMEOUT_MS is unset or not a wait a timer can hold. */
 export const DEFAULT_TIMEOUT_MS = 20_000;
+/** Timers count in 32 bits: a longer wait fires at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** The longest wait asked by a 429 that a call sits through. */
+const MAX_RETRY_AFTER_MS = 10_000;
 
 /** BOTTICELLI_PROXY wins over the standard variables. An empty value counts as unset. */
 export function proxyFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
@@ -15,10 +19,26 @@ export function proxyFromEnv(env: NodeJS.ProcessEnv = process.env): string | und
 }
 
 export function timeoutMs(): number {
-  return Number(process.env.BOTTICELLI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS; // read per request
+  const ms = Number(process.env.BOTTICELLI_TIMEOUT_MS); // read per request
+  return ms >= 1 && ms <= MAX_TIMER_MS ? ms : DEFAULT_TIMEOUT_MS;
 }
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The wait a 429 asks for, in ms (`Retry-After` in seconds or as a date); 0 when it asks for none. */
+function retryAfterMs(res: Response): number {
+  const raw = res.status === 429 ? (res.headers.get('retry-after')?.trim() ?? '') : '';
+  const ms = /^\d+$/.test(raw) ? Number(raw) * 1000 : /[a-z]/i.test(raw) ? Date.parse(raw) - Date.now() : 0;
+  return ms > 0 ? ms : 0;
+}
+
+/** ` (Pinterest asks to wait 10 minutes…)`, to end an error message with; empty when the answer names no wait. */
+export function waitText(res: Response): string {
+  const s = Math.ceil(retryAfterMs(res) / 1000);
+  if (s === 0) return '';
+  const wait = s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} minutes` : s <= 86_400 ? `${Math.ceil(s / 3600)} hours` : 'more than a day';
+  return ` (Pinterest asks to wait ${wait} before the next request)`;
+}
 
 /** undici's fetch, routed through the proxy when one is configured. */
 export function defaultTransport(): Transport {
@@ -57,7 +77,8 @@ const asNetworkError = (err: unknown, host: string): Error =>
 
 export interface Http {
   /**
-   * One request. `retries` extra attempts are made on 429 and 5xx answers, waiting 1 s, 2 s…
+   * One request. `retries` extra attempts are made on 429 and 5xx answers, waiting 1 s, 2 s… or as long
+   * as a 429 asks, up to 10 s. A 429 that asks for longer is returned at once: `waitText` says how long.
    * Throws NetworkError when the host cannot be reached or stays silent past the timeout.
    */
   send(url: string, init?: RequestInit, retries?: number): Promise<Response>;
@@ -104,9 +125,10 @@ export function createHttp(transport: Transport): Http {
       for (let attempt = 0; ; attempt++) {
         const res = await once(url, init);
         const transient = res.status === 429 || res.status >= 500;
-        if (!transient || attempt >= retries) return res;
+        const asked = retryAfterMs(res);
+        if (!transient || attempt >= retries || asked > MAX_RETRY_AFTER_MS) return res;
         void res.body?.cancel().catch(() => {});
-        await sleep(1000 * 2 ** attempt);
+        await sleep(Math.max(1000 * 2 ** attempt, asked));
       }
     },
 

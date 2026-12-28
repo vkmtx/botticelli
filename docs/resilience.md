@@ -79,7 +79,7 @@ These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are test
 5. **Promotion needs a failure first, and a usable answer.** Success on the first Candidate changes nothing. A fallback that answers with no refs gives you that empty page, but it is not promoted or saved, so a first Candidate that was only busy for a moment is back on the next call.
 6. **The error says what was tried.** It reads `Pinterest <capability> failed on every known endpoint: <each message>`, or `…on the endpoint that issued the cursor: …` for rules 3 and 4. It carries the last HTTP status.
 
-Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once.
+Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once. When a `429` says how long to wait (`Retry-After`), a wait of up to 10 s is honoured. A longer one ends the attempt at once, and the error says how long Pinterest asks to wait.
 
 ## Shape-based extraction
 
@@ -111,7 +111,7 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 | Silence between body chunks | The same value. A long download is fine while bytes keep arriving |
 | Failure | A `NetworkError` that names the host. It mentions `BOTTICELLI_PROXY` when no proxy is set |
 
-Set `BOTTICELLI_TIMEOUT_MS` to a positive number. Zero or a non-number falls back to the default; a negative value is not rejected today.
+Set `BOTTICELLI_TIMEOUT_MS` to a number from 1 to 2147483647 (the longest a timer holds, about 24 days). Any other value falls back to the default.
 
 ## Hunter and health
 
