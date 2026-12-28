@@ -79,6 +79,8 @@ These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are test
 5. **Promotion needs a failure first, and a usable answer.** Success on the first Candidate changes nothing. A fallback that answers with no refs gives you that empty page, but it is not promoted or saved, so a first Candidate that was only busy for a moment is back on the next call.
 6. **The error says what was tried.** It reads `Pinterest <capability> failed on every known endpoint: <each message>`, or `…on the endpoint that issued the cursor: …` for rules 3 and 4. It carries the last HTTP status.
 
+A resource call follows at most 3 redirects, only over `https` and only to `pinterest.com`, `www.pinterest.com` or a regional `xx.pinterest.com` host. Any other redirect counts as a failure of that Candidate, and nothing is sent there.
+
 Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once. When a `429` says how long to wait (`Retry-After`), a wait of up to 10 s is honoured. A longer one ends the attempt at once, and the error says how long Pinterest asks to wait.
 
 ## Shape-based extraction

@@ -28,6 +28,7 @@ import {
   type BrowserCookie,
   type CookieLogin,
   defaultCookieFile,
+  isLoginCookieHost,
   isPinterestHost,
   netscapeOf,
   readCookieFile,
@@ -97,6 +98,8 @@ const MAX_STALE_PAGES = 2;
 /** Waits before the 1st, 2nd and 3rd re-read of a page that came back empty-handed. */
 const REREAD_WAITS = [300, 600, 900];
 const MAX_SHORT_LINK_REQUESTS = 5;
+/** Redirects a resource call follows, all of them on Pinterest. */
+const MAX_RESOURCE_HOPS = 3;
 const EARLY_END_SHARE = 0.9;
 const IMAGE_LIMIT = 30 * 1024 * 1024;
 const VIDEO_LIMIT = 200 * 1024 * 1024;
@@ -485,12 +488,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---- one resource call ----
 
-  /** The URL and headers of one resource call, with the cookies of `sent`. */
+  /** The URL and headers of one resource call; `sendResource` adds the cookies. */
   function resourceRequest(
     candidate: Candidate,
     vars: Vars,
-    bookmark: string | undefined,
-    sent: Session
+    bookmark: string | undefined
   ): { url: string; headers: Record<string, string> } {
     const sourceUrl = fill(candidate.sourceUrl, vars);
     const options = fill(candidate.options, vars);
@@ -509,9 +511,43 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         'X-Pinterest-AppState': 'active',
         'X-Pinterest-PWS-Handler': candidate.handler,
         'X-Pinterest-Source-Url': sourceUrl,
-        ...sent.headers(),
       },
     };
+  }
+
+  /**
+   * One resource call with the cookies of `sent`. Redirects are followed here, never by the transport: 3 at
+   * most, and only to a host that may hold the login (pinterest.com, www or a regional subdomain) over https.
+   * So the cookies and the CSRF token stay on Pinterest, and `onAnswer` sees only Pinterest's own answers.
+   */
+  async function sendResource(
+    candidate: Candidate,
+    request: { url: string; headers: Record<string, string> },
+    sent: Session,
+    onAnswer?: (res: Response) => void,
+    signal?: AbortSignal
+  ): Promise<{ res: Response; url: string }> {
+    let { url } = request;
+    for (let hops = 0; ; hops++) {
+      // rebuilt per hop: the answer before may have set a cookie
+      const res = await http.send(url, { redirect: 'manual', headers: { ...request.headers, ...sent.headers() }, signal }, 2);
+      onAnswer?.(res);
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+      if (!location) return { res, url };
+      void res.body?.cancel().catch(() => {});
+      const refuse = (why: string) => new SourceError(SOURCE, `${candidate.resource}: redirects ${why}`, res.status);
+      if (hops === MAX_RESOURCE_HOPS) throw refuse(`more than ${MAX_RESOURCE_HOPS} times`);
+      let next: URL;
+      try {
+        next = new URL(location, url);
+      } catch {
+        throw refuse('to an address that cannot be read');
+      }
+      if (next.protocol !== 'https:' || next.port !== '' || next.username !== '' || next.password !== '' || !isLoginCookieHost(next.hostname)) {
+        throw refuse(`to ${next.host}, which is not a Pinterest address over https`);
+      }
+      url = next.href;
+    }
   }
 
   interface AttemptOptions extends ReadOptions {
@@ -535,11 +571,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     await ready();
     const sent = session;
     const sentLoggedIn = sent.loggedIn();
-    const { url, headers } = resourceRequest(candidate, vars, bookmark, sent);
-
-    const res = await http.send(url, { headers, signal }, 2);
-    // Into the session that sent it: an answer to a request from before logout() never reaches the new jar.
-    sent.absorb(res);
+    // Cookies go into the session that sent the request: an answer to one from before logout() never reaches the new jar.
+    const { res, url } = await sendResource(candidate, resourceRequest(candidate, vars, bookmark), sent, sent.absorb, signal);
     const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT, signal));
 
     let body: unknown;
@@ -595,8 +628,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const probe = createSession(jar);
     for (const candidate of registry.candidates('visual_search')) {
       try {
-        const { url, headers } = resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined, probe);
-        const res = await http.send(url, { headers }, 2);
+        const { res, url } = await sendResource(candidate, resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined), probe);
         const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
         if (res.status === 401 || res.status === 403) return false;
         let body: unknown;
@@ -610,7 +642,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (error?.http_status === 401 || error?.http_status === 403) return false;
         if (res.ok && answer && answer.error == null) return true;
       } catch {
-        // a network error or an oversized answer: this endpoint cannot tell; the message may not be reported
+        // a network error, a refused redirect or an oversized answer: this endpoint cannot tell; the message may not be reported
       }
     }
     return 'unknown';

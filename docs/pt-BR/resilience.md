@@ -79,6 +79,8 @@ Estas regras estão em `call()` em `src/sources/pinterest/pinterest.ts` e são t
 5. **A promoção precisa de uma falha antes, e de uma resposta útil.** Sucesso no primeiro Candidate não muda nada. Um reserva que responde sem Refs devolve essa página vazia, mas não é promovido nem salvo, então um primeiro Candidate que só estava ocupado por um momento volta na chamada seguinte.
 6. **O erro diz o que foi tentado.** Ele aparece como `Pinterest <capability> failed on every known endpoint: <each message>`, ou `…on the endpoint that issued the cursor: …` nas regras 3 e 4. Ele traz o último status HTTP.
 
+Uma chamada de resource segue no máximo 3 redirecionamentos, só por `https` e só para `pinterest.com`, `www.pinterest.com` ou um host regional `xx.pinterest.com`. Qualquer outro redirecionamento conta como falha daquele Candidate, e nada é enviado para lá.
+
 Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes, esperando 1 s e depois 2 s. Downloads de imagem e vídeo tentam de novo uma vez. Quando um `429` diz quanto esperar (`Retry-After`), uma espera de até 10 s é respeitada. Uma espera maior encerra a tentativa na hora, e o erro diz quanto tempo o Pinterest pede.
 
 ## Extração por formato

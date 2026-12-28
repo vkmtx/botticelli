@@ -92,7 +92,7 @@ Use an absolute path; `~` is not expanded inside JSON. Restart the agent after y
 - The file is read on the first Pinterest call. A refused file is read again on the next call, so a fix takes effect without a restart.
 - A file at the default path is checked on every call while botticelli is logged out, so a file you add later is picked up at once.
 - botticelli keeps only `pinterest.com` cookies, skips expired ones and requires `_pinterest_sess`.
-- Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it.
+- Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it. The session goes only to `pinterest.com`, `www.pinterest.com` and the regional `xx.pinterest.com` hosts: a redirect anywhere else is not followed.
 - If Pinterest refuses the session (401 or 403), botticelli drops it and carries on anonymously. `visual_search` then fails with a message that says it needs a login. Every tool result then carries a `Notice:` line that says the session expired, says to run `login pinterest` (in a terminal: `botticelli login pinterest`) or to replace the file, and names the file, until the login comes back.
 - The login comes back when the file changes: botticelli reads the file again on the next call and uses it when its content or modification time differs from the one that expired. The same expired file keeps botticelli anonymous.
 - `health` shows the login: whether it is on, where it comes from (`default` or `env`), the file path, the expiry date of the session cookie when the file carries one, and a warning when the session expires in less than 7 days. It never shows the cookie ([`health`](./tools.md#health)).
