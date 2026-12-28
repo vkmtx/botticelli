@@ -240,7 +240,7 @@ Resultado, cortado:
 
 As Refs são numeradas a partir de `#1`. Sem login elas não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Com um [login](./login.md) os ids são reais e o `related` encadeia. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
-**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela.
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela. Se você já está com login, ela diz `Search again, or pass a page link` em vez do login: a Ref foi achada, ou salva, sem login.
 
 ### `collection`
 

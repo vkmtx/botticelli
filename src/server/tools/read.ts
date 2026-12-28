@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import { cropProblem, type CollectionInfo, type FetchedImage, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../../core/types.js';
+import { type Capability, cropProblem, type CollectionInfo, type FetchedImage, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -252,18 +252,24 @@ async function lookupTarget(
   if (typeof resolved !== 'string') {
     const source = sourceFor(ctx, resolved.source);
     const arg = resolved.pageUrl || resolved.id;
-    if (!arg) throw new RefusedError(noPage(input, source, resolved));
+    if (!arg) {
+      await source.prepare?.(); // whether it is logged in is settled here
+      throw new RefusedError(noPage(input, source, resolved, cap));
+    }
     return { source, arg };
   }
   return { source: ownerOf(ctx, resolved) ?? firstWith(ctx, cap), arg: resolved };
 }
 
 /** Says so with the Handle the agent sent (never the Ref's internal key) and what does work. */
-function noPage(handle: string, source: Source, ref: Ref): string {
+function noPage(handle: string, source: Source, ref: Ref, cap: Capability): string {
   const collection = link(ref.collection?.url);
+  // A Source that says nothing about its login may need it.
+  const loggedOut = !source.whyNot || source.whyNot(cap) !== undefined;
+  const how = loggedOut ? `Log in with the login tool (source "${source.id}") and search again` : 'Search again, or pass a page link';
   return [
     `${handle} has no page of its own to look up.`,
-    source.login && `Log in with the login tool (source "${source.id}") and search again: refs found logged in can be looked up.`,
+    source.login && `${how}: refs found logged in can be looked up.`,
     collection && `The collection it is in opens with the collection tool: ${collection}`,
   ]
     .filter(Boolean)
