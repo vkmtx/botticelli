@@ -217,11 +217,11 @@ export interface SavedEntry {
 
 /**
  * The name a Board is shown under, which always opens this same Board: the stored name, or the slug when a
- * hand-edited name would lead to another Board or to none.
+ * hand-edited name would lead to another Board or to none, or has a line break or another control character.
  */
 function shownName(boards: LibraryIndex['boards'], slug: string): string {
   const name = boards[slug]!.name;
-  if (name.length > MAX_BOARD_NAME || (name !== slug && boards[name])) return slug;
+  if (name.length > MAX_BOARD_NAME || /\p{Cc}/u.test(name) || (name !== slug && boards[name])) return slug;
   try {
     return possibleSlugs(name).find((s) => boards[s]?.name === name) === slug ? name : slug;
   } catch {
@@ -231,18 +231,22 @@ function shownName(boards: LibraryIndex['boards'], slug: string): string {
 
 /**
  * The folder of the Board a typed name or slug opens. A Board with the same slug and a different name is not
- * it: refs would land in it unseen. Only the few folders the name can have are compared, so a big index stays cheap.
+ * it: refs would land in it unseen. The few folders the name can have come first. A name typed without its accents
+ * says nothing about the folder 0.5.0 made, or about a hash, so after those every Board is compared.
  */
 function findBoard(boards: LibraryIndex['boards'], typed: string): string | undefined {
   if (isSlug(typed) && boards[typed]) return typed;
   const candidates = possibleSlugs(typed).filter((slug) => boards[slug]);
+  const slugs = Object.keys(boards).filter(isSlug);
   return (
     candidates.find((slug) => boards[slug]!.name === typed) ??
     candidates.find((slug) => sameName(shownName(boards, slug), typed)) ??
     candidates.find((slug) => sameWithoutAccents(shownName(boards, slug), typed)) ??
     // A rebuilt index has no names. The folder with the hash of this name is surely its own; the others are where it would go.
     [newSlugs(typed)[1]!, ...candidates].find((slug) => boards[slug]?.name === '') ??
-    Object.keys(boards).find((slug) => boards[slug]!.name === typed && isSlug(slug))
+    slugs.find((slug) => boards[slug]!.name === typed) ??
+    slugs.find((slug) => sameName(boards[slug]!.name, typed)) ??
+    slugs.find((slug) => sameWithoutAccents(boards[slug]!.name, typed))
   );
 }
 

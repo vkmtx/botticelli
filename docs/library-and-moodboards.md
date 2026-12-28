@@ -29,9 +29,9 @@ refs/
 
 Naming rules:
 
-- A Board folder is the Board name as a slug: accents removed (`Ação` becomes `acao`), lowercase, only `a-z`, `0-9`, `-` and `_`, other runs become `-`, at most 60 characters. A name of more than 120 characters is refused, and so is one with no letter, digit or symbol to use.
+- A Board folder is the Board name as a slug: accents removed (`Ação` becomes `acao`), lowercase, only `a-z`, `0-9`, `-` and `_`, any other run, dashes included, becomes one `-` (`Black & White` is `black-white`), at most 60 characters. A name of more than 120 characters is refused, and so is one with no letter, digit or symbol to use.
 - When a slug would lose more than accents and punctuation, it gets a short hash of the name: `日本 2026` becomes `2026-2309553b`, and `ポスター` becomes `board-` plus its hash. The same happens to a name cut at 60 characters and to a name Windows keeps for devices (`con`, `nul`, `com1`).
-- Two different names never share a Board. When the slug belongs to a Board with another name, the new Board gets the hash too: after `Pôster` takes `poster`, `Póster` becomes `poster-` plus its hash. Case, spacing and dashes do not make a different name. A name typed with no accents opens the Board that has them: `acao grafica` opens `Ação Gráfica`, unless `acao grafica` is a Board of its own.
+- Two different names never share a Board. When the slug belongs to a Board with another name, the new Board gets the hash too: after `Pôster` takes `poster`, `Póster` becomes `poster-` plus its hash. Case, spacing and dashes do not make a different name. A name typed with no accents opens the Board that has them: `acao grafica` opens `Ação Gráfica`, unless `acao grafica` is a Board of its own. That holds for a Board made by 0.5.0 and for a long name too.
 - To find a Board, type its name or its slug (the folder name). A Board made by 0.5.0 or earlier keeps its folder: `Ação` still opens `a-o` in a Library that has it. Nothing is moved or renamed.
 - A file is `NN_<key>.<ext>`. `NN` is the highest number already in that Board plus one, with at least two digits. `<key>` is the Ref's `key` cleaned to `A-Z a-z 0-9 - _`, at most 60 characters.
 - The extension comes from the MIME type: `jpg`, `png`, `gif`, `webp` or `mp4`. Any other type is refused.
@@ -100,7 +100,7 @@ A real Sidecar, written by `save` on 2026-12-02 for a pin that was saved by its 
 }
 ```
 
-The key is the slug. `name` is the name you typed. `files` is the order of saving. It is plain data: you may edit it. The code does not trust it. A listed file name must be a bare name (no path), and its image and sidecar must exist inside the Library, or it is skipped. If you change `name` to something that gives another slug, the tools show the slug instead, so that what you see always opens the Board. The new name opens it too.
+The key is the slug. `name` is the name you typed. `files` is the order of saving. It is plain data: you may edit it. The code does not trust it. A listed file name must be a bare name (no path), and its image and sidecar must exist inside the Library, or it is skipped. If you change `name` to something that gives another slug, or that holds a line break or another control character, the tools show the slug instead, so that what you see always opens the Board. The new name opens it too.
 
 An agent reads the Library with the [`library`](./tools.md#library) tool. Reading functions: `listBoards(root)` returns every Board in the index. `readBoard(root, board)` returns a Board's name, folder and saved Refs with their paths, or `undefined` when there is none. `listBoard(root, board)` returns the Sidecars of one Board in index order, and an empty list for an unknown Board.
 
@@ -111,7 +111,7 @@ A merge conflict can break it, and you may delete it by accident. Then the list 
 - `library` and `moodboard` use the list in memory. They never write `index.json`.
 - The next `save` or `remove` writes a new `index.json`. A broken one is first kept beside it as `index.json.broken-<time>`. Delete that copy when you do not need it.
 - The new list holds only the images that `save` named, that exist, and that have a valid Sidecar, all inside the Library. They are in file-number order.
-- A Sidecar does not hold the name of its Board, so a rebuilt Board shows its slug. Its old name still opens it, and comes back with the next Ref you save under it.
+- A Sidecar does not hold the name of its Board, so a rebuilt Board shows its slug. Its old name still opens it, and comes back with the next Ref you save under it. Type the name with its accents: the first name you save under that is not the slug becomes the Board's name. If that is `acao grafica`, the Board is called that from then on, and `Ação Gráfica` makes a new one.
 - A Library with no saved Refs stays empty.
 
 ## Using a saved Ref again

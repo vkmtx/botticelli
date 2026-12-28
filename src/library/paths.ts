@@ -54,13 +54,14 @@ function slugs(name: string): { plain: string; hashed: string; lossy: boolean } 
   checkLength(name);
   const folded = foldName(name);
   const base = noAccents(folded);
-  const plain = dashed(base);
+  const clean = base.replace(/[^a-z0-9_]+/g, '-');
+  const plain = dashed(clean);
   const lost = LOST.test(base);
   if (!plain && !lost) throw new RefusedError(`Board name ${JSON.stringify(name)} leaves nothing usable for a folder name`);
   // JSON escapes half a character, which UTF-8 would turn into the same bytes as any other half.
   const hash = createHash('sha256').update(JSON.stringify(folded)).digest('hex').slice(0, 8);
   const head = (plain || 'board').slice(0, MAX_SLUG - hash.length - 1).replace(/-+$/, '');
-  const cut = base.replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').length > MAX_SLUG;
+  const cut = clean.replace(/^-|-$/g, '').length > MAX_SLUG;
   return { plain, hashed: `${head}-${hash}`, lossy: lost || cut || DEVICE.test(plain) };
 }
 
