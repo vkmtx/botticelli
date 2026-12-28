@@ -435,7 +435,7 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. The images are downloaded at most 6 at a time, and `refs`, `failed` and the tiles keep the order you passed. Thumbnails are cached for 7 days.
 
 #### The size of a `look` Sheet
 

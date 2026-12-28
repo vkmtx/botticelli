@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../../core/types.js';
+import { cropProblem, type CollectionInfo, type FetchedImage, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -104,6 +104,9 @@ interface Listing {
   next?: string;
 }
 
+/** Images `look` downloads at once, as many as `prepare` fetches. */
+const MAX_DOWNLOADS = 6;
+
 /** Extra requests per feed to replace Reposts and refs whose thumbnail failed. */
 const MAX_REFILLS = 2;
 
@@ -195,6 +198,31 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
 const messageOf = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
 const listed = ({ handle, stable, ref }: Numbered): object => ({ handle, stable, ...summary(ref) });
+
+/** One ref `look` was asked for: what it resolved to and its image, or why not. */
+interface Wanted {
+  input: string;
+  ref?: Ref;
+  image?: FetchedImage;
+  failure?: { err: unknown };
+}
+
+/** Fills in each image at `size`, at most 6 in flight, and starts none once `opts.signal` aborts. */
+async function download(ctx: ServerContext, wanted: Wanted[], size: ImageSize, opts: ReadOptions): Promise<void> {
+  const queue = wanted.filter((w) => w.ref);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (next < queue.length && !opts.signal?.aborted) {
+      const item = queue[next++]!;
+      try {
+        item.image = await thumbnail(ctx, item.ref!, size, opts);
+      } catch (err) {
+        item.failure = { err };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(MAX_DOWNLOADS, queue.length) }, worker));
+}
 
 /** `{reason, count}` for each distinct reason, in the order they first came up. Widths under one minimum, and thumbnails that failed alike, are one reason. */
 function countReasons(reasons: string[]): { reason: string; count: number }[] {
@@ -345,24 +373,35 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     },
     guard(async ({ refs, size }, { signal }) => {
       const s: ImageSize & keyof typeof CELL = size ?? 'medium';
-      const tiles: { image: ReturnType<typeof decode>; label: string }[] = [];
-      const shown: { input: string; stable: string }[] = [];
-      const failed: { input: string; error: string }[] = [];
-      let firstError: unknown;
+      const wanted: Wanted[] = [];
+      // One lookup at a time: for a URL or an id it asks the Source itself, not only its CDN.
       for (const input of refs) {
         signal?.throwIfAborted();
         try {
-          const ref = await resolveRef(ctx, input, { signal });
-          const image = await thumbnail(ctx, ref, s, { signal });
-          const stable = ctx.handles.stableFor(ref);
-          tiles.push({ image: decode(image.bytes, image.mimeType), label: HANDLE_INPUT.test(input) ? input : stable });
+          wanted.push({ input, ref: await resolveRef(ctx, input, { signal }) });
+        } catch (err) {
+          wanted.push({ input, failure: { err } });
+        }
+      }
+      await download(ctx, wanted, s, { signal });
+      signal?.throwIfAborted();
+
+      const tiles: { image: RawImage; label: string }[] = [];
+      const shown: { input: string; stable: string }[] = [];
+      const failed: { input: string; error: string }[] = [];
+      let firstError: unknown;
+      // Decoded one at a time, to bound the memory taken on the way.
+      for (const { input, ref, image, failure } of wanted) {
+        try {
+          if (failure) throw failure.err;
+          const stable = ctx.handles.stableFor(ref!);
+          tiles.push({ image: decode(image!.bytes, image!.mimeType), label: HANDLE_INPUT.test(input) ? input : stable });
           shown.push({ input, stable });
         } catch (err) {
           firstError ??= err;
           failed.push({ input, error: err instanceof Error ? err.message : 'failed' });
         }
       }
-      signal?.throwIfAborted();
       if (tiles.length === 0) throw firstError;
       const cells = tiles.length <= FEW ? { cellWidth: LONG_SIDE[s], cellHeight: LONG_SIDE[s], shapeToContent: true } : CELL[s];
       return toolResult({ refs: shown, failed }, renderSheet(tiles, cells));

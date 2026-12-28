@@ -435,7 +435,7 @@ Resultado:
 
 ![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
-Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. As miniaturas ficam em cache por 7 dias.
+Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. As imagens são baixadas no máximo 6 de cada vez, e `refs`, `failed` e os blocos mantêm a ordem que você passou. As miniaturas ficam em cache por 7 dias.
 
 #### O tamanho da Sheet do `look`
 

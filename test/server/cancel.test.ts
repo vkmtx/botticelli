@@ -106,15 +106,22 @@ describe('a cancelled list call', () => {
 describe('a cancelled inspect call', () => {
   const urls = ['https://i.example/a.jpg', 'https://i.example/b.jpg', 'https://i.example/c.jpg'];
 
-  it('look fetches no further image', async () => {
-    const source = fakeSource(keys(1));
+  it('look starts no download past the 6 in flight', async () => {
+    const source = fakeSource([]);
     const client = await connect(await makeCtx({ sources: [source] }));
-    await client.callTool({ name: 'search', arguments: { query: 'x' } });
-    source.calls.get.length = 0;
     const held = hold(source, 'fetchImage');
-    await cancelDuring(client, 'look', { refs: ['#1', ...urls] }, held);
+    const refs = Array.from({ length: 9 }, (_, i) => `https://i.example/${i}.jpg`);
+    await cancelDuring(client, 'look', { refs }, held, 6);
+    expect(held.signals).toHaveLength(6);
+  });
+
+  it('look looks up no further ref and downloads nothing', async () => {
+    const source = fakeSource([]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const held = hold(source, 'get');
+    await cancelDuring(client, 'look', { refs: urls }, held);
     expect(held.signals).toHaveLength(1);
-    expect(source.calls.get).toEqual([]);
+    expect(source.calls.fetchImage).toEqual([]);
   });
 
   it('palette looks up no further ref and fetches no thumbnail', async () => {

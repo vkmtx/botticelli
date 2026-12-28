@@ -3,7 +3,7 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decode, type RawImage } from '../../src/pipeline/image.js';
-import { RED, solid } from '../pipeline/helpers.js';
+import { BLUE, deltaE, GREEN, pixel, RED, type Rgb, solid, YELLOW } from '../pipeline/helpers.js';
 import { CDN, cleanup, connect, fakeSource, makeCtx } from './helpers.js';
 
 afterEach(cleanup);
@@ -126,5 +126,53 @@ describe('look shapes the cells of 1 to 4 refs to their images', () => {
     expect(large.width).toBeLessThanOrEqual(1568);
     expect(large.height).toBeLessThanOrEqual(1568);
     expect(painted(large, 2)).toBeGreaterThan(painted(medium, 2));
+  });
+});
+
+describe('look downloads several images at once', () => {
+  const COLOURS: Rgb[] = [RED, BLUE, GREEN, YELLOW];
+
+  /** 14 refs of which the 3rd and the 9th cannot be downloaded; the later ones answer first. */
+  async function slowClient() {
+    const urls = Array.from({ length: 14 }, (_, i) => `${CDN}${i}.jpg`);
+    const broken = [urls[2]!, urls[8]!];
+    const images = Object.fromEntries(
+      urls.filter((u) => !broken.includes(u)).map((u, tile) => [u, solid(360, 480, COLOURS[tile % 4]!)])
+    );
+    const source = fakeSource([], { images });
+    const real = source.fetchImage.bind(source);
+    const flight = { now: 0, peak: 0 };
+    source.fetchImage = async (url, size) => {
+      flight.peak = Math.max(flight.peak, ++flight.now);
+      await new Promise((resolve) => setTimeout(resolve, (urls.length - urls.indexOf(url)) * 3));
+      flight.now--;
+      if (broken.includes(url)) throw new Error(`no ${url}`);
+      return real(url, size);
+    };
+    return { client: await connect(await makeCtx({ sources: [source] })), urls, broken, flight };
+  }
+
+  it('at most 6 in flight, with refs, tiles and failures in the input order', async () => {
+    const { client, urls, broken, flight } = await slowClient();
+    const res = await client.callTool({ name: 'look', arguments: { refs: urls } });
+    const content = res.content as Content;
+    const body = JSON.parse(content[0]!.text!) as { refs: { input: string }[]; failed: { input: string; error: string }[] };
+
+    expect(flight.peak).toBe(6);
+    expect(body.refs.map((r) => r.input)).toEqual(urls.filter((u) => !broken.includes(u)));
+    expect(body.failed).toEqual(broken.map((input) => ({ input, error: `no ${input}` })));
+    // 12 medium cells of 360×480 in 4 columns: tile i has the i-th colour.
+    const sheet = decode(Buffer.from(content[1]!.data!, 'base64'), 'image/jpeg');
+    for (let i = 0; i < 12; i++) {
+      const [r, g, b] = pixel(sheet, 8 + (i % 4) * 368 + 180, 8 + Math.floor(i / 4) * 488 + 240);
+      expect(deltaE([r, g, b], COLOURS[i % 4]!), `tile ${i}`).toBeLessThan(8);
+    }
+  });
+
+  it('when every ref fails, the error is the first one of the input, not the first to arrive', async () => {
+    const { client, broken } = await slowClient();
+    const res = await client.callTool({ name: 'look', arguments: { refs: broken } });
+    expect(res.isError).toBe(true);
+    expect((res.content as Content)[0]!.text).toBe(`no ${broken[0]}`);
   });
 });
