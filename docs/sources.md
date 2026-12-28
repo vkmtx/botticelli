@@ -8,7 +8,7 @@
 
 Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned and needs a token. Run `capabilities()` on a source to see what it can do right now.
 
-A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login.
+A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login. `whyNot(capability)` says what is missing: logged out, the Pinterest source explains there how to log in for `visualSearch`, and for `related` from a search result.
 
 ## Capability matrix
 

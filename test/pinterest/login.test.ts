@@ -326,3 +326,42 @@ describe('visualSearch', () => {
     expect(resources(f.seen)).toHaveLength(1);
   });
 });
+
+describe('whyNot', () => {
+  const ALL = ['search', 'related', 'collection', 'get', 'visualSearch'] as const;
+  const noFile = path.join(os.tmpdir(), 'botticelli-no-such-folder', 'pinterest.cookie');
+
+  it('logged out: says what turns visualSearch and related on, naming the login tool and the file', () => {
+    vi.stubEnv('BOTTICELLI_PINTEREST_COOKIE_FILE', '');
+    const src = createPinterestSource({ transport: fake(() => feed([])).transport, registryFile: tmpFile(), defaultCookieFile: noFile });
+    const needs = `it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at ${noFile}, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run \`login pinterest\` (in a terminal: \`botticelli login pinterest\`)`;
+    expect(src.whyNot?.('visualSearch')).toBe(needs);
+    // related itself works logged out, from a link or an id: the reason says so
+    expect(src.whyNot?.('related')).toBe(
+      `logged out, it works only from a pin link or a numeric pin id, because logged-out results carry no pin id. To start from a result, ${needs}`
+    );
+    for (const cap of ['search', 'collection', 'get'] as const) expect(src.whyNot?.(cap)).toBeUndefined();
+  });
+
+  it('visualSearch fails with the same words', async () => {
+    vi.stubEnv('BOTTICELLI_PINTEREST_COOKIE_FILE', '');
+    const src = createPinterestSource({ transport: fake(() => feed([])).transport, registryFile: tmpFile(), defaultCookieFile: noFile });
+    const err = await src.visualSearch!(PIN).catch((e: unknown) => e);
+    expect((err as Error).message).toBe(`pinterest cannot visualSearch: ${src.whyNot?.('visualSearch')}`);
+  });
+
+  it('logged in: nothing to explain', async () => {
+    const src = make(fake(() => feed(['1'])).transport, cookieFile());
+    await src.search('cats', { limit: 1 });
+    expect(ALL.map((cap) => src.whyNot?.(cap))).toEqual(ALL.map(() => undefined));
+  });
+
+  it('after Pinterest refused the login: the expiry notice, with no cookie value', async () => {
+    const src = make(fake(() => refused(403)).transport, cookieFile());
+    await src.visualSearch!(PIN, { limit: 1 }).catch(() => {});
+    expect(src.notice!()).toContain('run `login pinterest`');
+    expect(src.whyNot?.('visualSearch')).toBe(src.notice!());
+    expect(src.whyNot?.('related')).toContain(src.notice!());
+    expect(src.whyNot?.('related')).not.toContain(SESS);
+  });
+});

@@ -374,10 +374,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const where = explicit
     ? { file: explicit, from: 'env' as const }
     : { file: opts.defaultCookieFile ?? defaultCookieFile(), from: 'default' as const };
-  const loginNeeded =
+  const howToLogIn =
     where.from === 'default'
       ? `it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at ${where.file}, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one`
       : 'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
+  const loginNeeded = `${howToLogIn}. Or run \`login pinterest\` (in a terminal: \`botticelli login pinterest\`)`;
   /** A login is configured: an explicit file, or a default cookie file that was there at the last read. */
   let present = where.from === 'env';
   /** The site refused the login: anonymous until a changed file is read. */
@@ -1036,6 +1037,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     capabilities(): Capabilities {
       return { search: true, related: true, collection: true, get: true, visualSearch: present && !dropped };
+    },
+
+    whyNot(capability): string | undefined {
+      if (present && !dropped) return undefined;
+      if (capability === 'visualSearch') return dropped ? expired(where.file) : loginNeeded;
+      if (capability !== 'related') return undefined;
+      // `related` is on while logged out; what is off is chaining it from a result.
+      const limit = 'logged out, it works only from a pin link or a numeric pin id, because logged-out results carry no pin id.';
+      return dropped ? `${limit} ${expired(where.file)}` : `${limit} To start from a result, ${loginNeeded}`;
     },
 
     async search(query, pageOpts = {}) {
