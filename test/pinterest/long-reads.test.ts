@@ -1,6 +1,7 @@
 // Long reads, offline: what a call keeps when a later page fails, when it stops paging, how long it
 // waits when Pinterest asks it to, and what a cancel does at each step.
 import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NetworkError, SourceError } from '../../src/core/errors.js';
 import type { Page, Transport } from '../../src/core/types.js';
@@ -246,7 +247,7 @@ describe('a cancelled call', () => {
     vi.useRealTimers(); // the cookie file is read with real I/O
     vi.stubEnv('BOTTICELLI_TIMEOUT_MS', '500');
     const file = tmpFile('pinterest.cookie');
-    fs.mkdirSync(file.slice(0, file.lastIndexOf('/')), { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '_pinterest_sess=FAKE', { mode: 0o600 });
     const ctl = new AbortController();
     const calls: string[] = [];

@@ -283,7 +283,7 @@ function cdnUrl(raw: string): URL {
 const RENDITION_LADDER: Record<ImageSize, string[]> = {
   thumb: ['236x', '474x', '736x', 'originals'],
   medium: ['474x', '736x', 'originals'],
-  large: ['736x', 'originals'],
+  large: ['1200x', '736x', 'originals'],
   original: ['originals'],
 };
 
