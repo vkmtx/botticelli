@@ -48,6 +48,8 @@ O `frames` é a única ferramenta que precisa de algo fora do Node: o programa `
 
 Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
 
+Toda ferramenta recusa um parâmetro que ela não tem, e diz qual é (`Unrecognized key: "orientation"`). Nada é descartado em silêncio, então um filtro no lugar errado nunca parece aplicado. O schema de entrada de cada ferramenta diz `additionalProperties: false`.
+
 ## Handles
 
 Um Handle é um nome curto para uma Ref dentro de uma sessão MCP. Existem duas formas.

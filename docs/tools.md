@@ -48,6 +48,8 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 Every result is JSON text. A tool that draws a Sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers. The messages are listed in [Troubleshooting](./troubleshooting.md).
 
+Every tool refuses a param it does not have, and names it (`Unrecognized key: "orientation"`). Nothing is dropped in silence, so a filter in the wrong place never looks applied. Each tool's input schema says `additionalProperties: false`.
+
 ## Handles
 
 A Handle is a short name for a Ref inside one MCP session. There are two forms.

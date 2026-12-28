@@ -90,6 +90,7 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | `Unknown source "<id>"` | `sources` names an unknown Source | Use `pinterest`, or leave `sources` out |
 | `No source supports search` / `No source is configured` | The server has no Source for the call | Reinstall |
 | `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: <reason> at <param>` | A param is missing, out of range or of the wrong type | Fix the param ([Tools](./tools.md)) |
+| `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: Unrecognized key: "<name>"` | The tool has no param with that name, for example `orientation` at the top level of `search` instead of inside `filters` | Remove it, or move it to where [Tools](./tools.md) lists it |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | `cursor` was edited, or is from another call | Pass the `next` of the same query unchanged |
 | `A search needs a query` | The query is empty (the schema normally stops this earlier) | Give a query |
 

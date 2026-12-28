@@ -90,6 +90,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `Unknown source "<id>"` | `sources` nomeia uma Source desconhecida | Use `pinterest`, ou deixe `sources` de fora |
 | `No source supports search` / `No source is configured` | O servidor não tem Source para a chamada | Reinstale |
 | `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: <reason> at <param>` | Um param está faltando, fora do intervalo ou com o tipo errado | Corrija o param ([Tools](./tools.md)) |
+| `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: Unrecognized key: "<name>"` | A ferramenta não tem parâmetro com esse nome, por exemplo `orientation` no nível de cima do `search` em vez de dentro de `filters` | Remova, ou leve para onde o [Tools](./tools.md) o lista |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | O `cursor` foi editado, ou é de outra chamada | Passe o `next` da mesma query, sem alterar |
 | `A search needs a query` | A query está vazia (o schema normalmente impede isso antes) | Informe uma query |
 
