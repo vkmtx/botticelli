@@ -1,6 +1,6 @@
 # State of the project, for agents
 
-> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-07.
+> Snapshot for an agent (or a person) picking botticelli up cold. Update it when a milestone lands. Last updated 2026-12-28.
 
 Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; a tradeoff recorded there is by design), `CONTRIBUTING.md` (rules), `docs/architecture.md`.
 
@@ -11,14 +11,14 @@ Read first, in this order: `CONTEXT.md` (domain terms), `docs/adr/` (decisions; 
 | Release | v0.5.0, GitHub release only (tarball + notes). No npm package (M7, #8) |
 | MCP server | 14 tools over stdio: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login`, `logout`. `visual_search` needs the optional login. `login` opens a browser window and saves the session (#50); `logout` is annotated `destructiveHint` (#52); `login` honours the call's cancel and sends progress (#55). A live login from Brazil (2026-12-07) set its session on `.pinterest.com` |
 | Sources | Pinterest only, anonymous by default; optional login from the default cookie file (`~/.config/botticelli/pinterest.cookie`) or `BOTTICELLI_PINTEREST_COOKIE_FILE`, which wins (M5; lifecycle #49: re-read without restart, expiry notice, `logout`, login state in `health`). Interactive login in a browser window is built (#50, ADR 0006): the `login` tool and `botticelli login <source>` open a visible Chromium, and botticelli writes the cookie file at 0600 itself. The Hunter (`src/sources/pinterest/hunter.ts`, M4) recovers a dead Candidate by itself with a headless Chrome; `BOTTICELLI_HUNTER=off` turns it off. Are.na is M6 (#7) |
-| Milestones | M0–M5 and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M6 Are.na (#7, waits for the owner's token), then M7 npm (#8) |
+| Milestones | M0–M5 and M9 done. M8 docs in progress (#9): every guide in `docs/` has a Portuguese twin in `docs/pt-BR/`; Glossary, Decisions, Roadmap, Brand, Releasing and the repo-root files (CONTRIBUTING, CONTEXT…) stay English only. Next: M6 Are.na (#7), then M7 npm (#8). M6 can start now with `collection` and `get`, which need no token; `search` needs a token of a Premium account and is reported off in that first step ([Sources](../sources.md#arena)) |
 | Open bugs | None. Known limit: on coarse-timestamp filesystems (FAT/exFAT) a same-size rewrite of the cookie file within one tick is not seen as a change (#52; not reproducible on APFS). #29 (Windows: a dangling symlink on a save name was not seen as taken) and #30 (`cursor` on `related`/`collection`) shipped in v0.1.1 (#29 with advisory GHSA-gcjr-r22j-mxc6) |
 
 ## How work flows
 
 - Branch from `dev` (`feat/`, `fix/`, `docs/`, `ci/`). PR into `dev`. `main` only takes release PRs from `dev` with a merge commit; a `vX.Y.Z` tag on `main` runs `release.yml`. See [Releasing](../releasing.md).
 - PR titles are linted on `pull_request` (`pull_request_target` is blocked by GitHub since 2026-12-02, #59; `labeler` skips fork PRs) (Conventional Commits with a scope, list in CONTRIBUTING and `.github/workflows/pr-title.yml`). Squash merges use the PR title.
-- Required checks: `test (22)`, `test (24)`. Also run on every PR: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)` (optional), `deps`, `docs`, CodeQL. `deps`, CodeQL and Scorecard are skipped while the repository is private (GitHub code security is not enabled for it), so a PR has no dependency or code scan until it is public again.
+- Required checks on `dev` and `main` (checked 2026-12-28): only `test (22)` and `test (24)`. Also run on every PR, without blocking the merge: `test (22.19)`, `smoke (ubuntu|macos|windows)`, `test-os (macos|windows)`, `deps`, `docs`, `analyze (javascript-typescript)` (CodeQL). Read their results before you merge. CodeQL also runs on push to `dev` and `main`; the OpenSSF Scorecard runs on push to `dev` and by hand.
 - Before a PR: `npm run lint && npm run typecheck && npm test`. After changing `src/server/**` or the Pinterest adapter, also run `npm run build && node scripts/e2e.mjs` (live Pinterest) and `node scripts/smoke.mjs <bin>`.
 
 ## Things that are easy to get wrong

@@ -6,7 +6,7 @@
 
 ## In one minute
 
-Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned and needs a token. Run `capabilities()` on a source to see what it can do right now.
+Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned: its public channels and blocks can be read without a token, and its search needs a token of a Premium account. Run `capabilities()` on a source to see what it can do right now.
 
 A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login.
 
@@ -40,10 +40,10 @@ The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 n
 
 | Capability | Pinterest, logged out | Pinterest, logged in | Are.na |
 |---|---|---|---|
-| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | planned (M6). Needs a token |
+| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | planned (M6). Needs a token of a Premium account |
 | `related` | yes, one hop. Needs a real pin link or numeric id (built, M1) | chained from search results (built, M5) | not in the v1 plan |
-| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | channels (planned, M6) |
-| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | planned (M6) |
+| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | channels, no token needed (planned, M6) |
+| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | blocks, no token needed (planned, M6) |
 | `visualSearch` | no. Answers 401 | yes, a pin plus an optional crop (built, M5. Probed 2026-12-05) | no |
 
 What was measured on 2026-12-02, from the plan and the ADRs:
@@ -51,7 +51,6 @@ What was measured on 2026-12-02, from the plan and the ADRs:
 - Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `related` on a Handle from those results is refused with "… is not a pin". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs a [login](./login.md) (M5), which gives real pin ids.
 - `RelatedPinFeedResource` works logged out. `RelatedModulesResource` needs a login.
 - `VisualSearchFlashlightUnifiedResource` answers 401 logged out. Logged in it works (probed 2026-12-05).
-- The Are.na v3 API answers 401 without a token.
 - 30 searches in a row and 10 in parallel, logged out, were not blocked.
 
 ## Pinterest
@@ -124,9 +123,22 @@ The file is read on the first Pinterest call and kept once it is accepted. If th
 
 ## Are.na
 
-> **Status:** planned (M6, #7). This describes the design.
+> **Status:** planned (M6, #7). This describes the design. None of it is in `src/` yet.
 
-A client for the Are.na v3 API with a token: search, channels (the `collection` Capability) and `get`. Downloads will be limited to HTTPS CDN hosts of Are.na and a size limit per file. The environment variable for the token is not decided yet.
+A client for the Are.na v3 API, built in two steps:
+
+1. **Without a token:** channels (the `collection` Capability) and `get`. `capabilities()` reports `search: false`, and `search` throws a `CapabilityError` that says what it needs. The `search` tool already leaves out, by default, a Source that reports `search: false`.
+2. **With a token:** `search`, reported `true` only when the account can use it. Issue #7 proposes `BOTTICELLI_ARENA_TOKEN` as the environment variable.
+
+Downloads will be limited to HTTPS CDN hosts of Are.na and a size limit per file.
+
+What the API allows, checked on 2026-12-28 with requests without a token and against the published [OpenAPI document](https://api.are.na/v3/openapi.json):
+
+- The contents of a public channel and a single block answer without a token. `/v3/search` answers 401.
+- The OpenAPI document marks `/v3/search` as Premium only. A token of a free account was not tried.
+- Reads per minute, across the whole API: 30 without a token (counted per IP address), 120 on a free account, 300 on Premium. Past the limit the API answers 429.
+- Channels and blocks follow their visibility. One that is not public needs a token of an account that can see it.
+- The API is not for scraping or bulk data collection, and systematic downloading is prohibited. The adapter reads a page when you ask for it and never walks a whole channel on its own.
 
 ## Adding a Source
 

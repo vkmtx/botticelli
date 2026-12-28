@@ -18,7 +18,8 @@
     "botticelli": "dist/server/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
     "node": ">=22.19.0"

@@ -39,7 +39,7 @@ The MCP server works. It has fourteen tools: `search`, `look`, `related`, `colle
 | M3b MCP server ([#4](https://github.com/vkmtx/botticelli/issues/4)) | Eight tools, session handles, config file, moodboard page | built |
 | M4 Hunter and health ([#5](https://github.com/vkmtx/botticelli/issues/5)) | Self-repair when Pinterest changes | built |
 | M5 Login ([#6](https://github.com/vkmtx/botticelli/issues/6)) | Optional cookie-file session, real pin ids, `visual_search` | built |
-| M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | A second source | planned, next |
+| M6 Are.na ([#7](https://github.com/vkmtx/botticelli/issues/7)) | A second source: channels and blocks first, search with a Premium account | planned, next |
 | M7 Release ([#8](https://github.com/vkmtx/botticelli/issues/8)) | `npm` package, install guide | planned |
 
 </details>
