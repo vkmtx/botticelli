@@ -9,3 +9,4 @@ coverage/
 .rumo/
 # local library of saved refs when testing inside the repo
 /refs/
+.vitest/
