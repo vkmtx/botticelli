@@ -17,14 +17,20 @@ function random(seed: number): () => number {
   };
 }
 
-/** A poster of `count` flat colours, ΔE ≥ 30 apart, in rectangles of unequal area. */
-function poster(count: number, seed: number): { img: RawImage; colours: Rgb[] } {
-  const rand = random(seed);
+/** `count` colours, ΔE ≥ 30 apart. */
+function distinctColours(count: number, rand: () => number): Rgb[] {
   const colours: Rgb[] = [];
   while (colours.length < count) {
     const c: Rgb = [Math.floor(rand() * 256), Math.floor(rand() * 256), Math.floor(rand() * 256)];
     if (colours.every((o) => deltaE(o, c) >= 30)) colours.push(c);
   }
+  return colours;
+}
+
+/** A poster of `count` flat colours, ΔE ≥ 30 apart, in rectangles of unequal area. */
+function poster(count: number, seed: number): { img: RawImage; colours: Rgb[] } {
+  const rand = random(seed);
+  const colours = distinctColours(count, rand);
   const rects = [{ x: 0, y: 0, w: 472, h: 472 }];
   while (rects.length < count) {
     rects.sort((a, b) => b.w * b.h - a.w * a.h);
@@ -58,6 +64,13 @@ function halfChroma(img: RawImage): RawImage {
       return Math.max(0, Math.min(255, Math.round(own + chroma)));
     }) as unknown as Rgb;
   });
+}
+
+/** Upright stripes, shrunk and with halved chroma. Every row is the same, so two are made and then repeated. */
+function stripes(colours: Rgb[]): RawImage {
+  const ends = [203, 331, 407, 472];
+  const rows = halfChroma(resize(make(472, 4, (x) => colours[ends.findIndex((end) => x < end)]!), 236, 2));
+  return make(236, 354, (x, y) => pixel(rows, x, y % 2).slice(0, 3) as unknown as Rgb);
 }
 
 const jpeg = (img: RawImage, quality = 88): RawImage => decode(encodeJpeg(img, quality), 'image/jpeg');
@@ -180,10 +193,8 @@ describe('palette of an image with more colours than it returns', () => {
   it('takes no colour from the fringes that halved chroma leaves along edges', () => {
     for (let seed = 1; seed <= 60; seed++) {
       // Four upright stripes: long edges, so the blends along them add up.
-      const { colours } = poster(4, seed * 100 + 4);
-      const ends = [203, 331, 407, 472];
-      const art = make(472, 708, (x) => colours[ends.findIndex((end) => x < end)]!);
-      const img = jpeg(halfChroma(resize(art, 236, 354)));
+      const colours = distinctColours(4, random(seed * 100 + 4));
+      const img = jpeg(stripes(colours));
       const invented = palette(img).filter((c) => colours.every((o) => deltaE(c, o) > 10));
       expect({ seed, invented }).toEqual({ seed, invented: [] });
     }

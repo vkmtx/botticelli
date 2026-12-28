@@ -185,7 +185,11 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
 
   let sheet: Uint8Array | undefined;
   if (opts.sheet && numbered.length > 0) {
-    sheet = renderSheet(numbered.slice(0, MAX_TILES).map((n) => ({ image: pixels.get(refId(n.ref))!, label: n.handle })));
+    const tiles = numbered.slice(0, MAX_TILES).flatMap(({ ref, handle }) => {
+      const image = pixels.get(refId(ref));
+      return image ? [{ image, label: handle }] : [];
+    });
+    if (tiles.length > 0) sheet = renderSheet(tiles);
   }
   const next = states.length === 1 ? states[0]!.next : undefined;
   const failed = states.flatMap(({ feed: { source, query }, failure }) =>

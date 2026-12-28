@@ -107,6 +107,20 @@ describe('cache', () => {
     expect(source.calls.search).toHaveLength(3);
   });
 
+  it('cachedSearch does not keep a page the Source could not finish', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const inner = source.search.bind(source);
+    let cut = true;
+    source.search = async (q, o) => ({ ...(await inner(q, o)), next: 'page2', ...(cut ? { partial: true } : {}) });
+    const ctx = await makeCtx({ sources: [source] });
+    expect((await cachedSearch(ctx, source, 'poster', { limit: 5 })).refs).toHaveLength(1);
+    cut = false;
+    await cachedSearch(ctx, source, 'poster', { limit: 5 });
+    expect(source.calls.search).toHaveLength(2);
+    await cachedSearch(ctx, source, 'poster', { limit: 5 });
+    expect(source.calls.search).toHaveLength(2);
+  });
+
   it('cachedSearch does not serve a result cached before the Capabilities changed (a login)', async () => {
     const source = fakeSource([makeRef('a')]);
     const ctx = await makeCtx({ sources: [source] });
@@ -234,11 +248,11 @@ describe('results and server', () => {
     expect(toolResult({ ok: true }).content).toHaveLength(1);
   });
 
-  it('a connected client sees the fourteen tools', async () => {
+  it('a connected client sees the fifteen tools', async () => {
     const client = await connect(await makeCtx());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'collection', 'frames', 'get', 'health', 'library', 'login', 'logout', 'look', 'moodboard', 'palette', 'related', 'save', 'search', 'visual_search',
+      'collection', 'frames', 'get', 'health', 'library', 'login', 'logout', 'look', 'moodboard', 'palette', 'related', 'remove', 'save', 'search', 'visual_search',
     ]);
     await client.close();
   });

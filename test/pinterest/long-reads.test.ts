@@ -73,10 +73,12 @@ describe('a page that fails late in a call', () => {
     const first = await settle(() => f.src.search('cats', { limit: 60 }));
     expect(refIds(first.value)).toEqual(ids(1, 50));
     expect(decodeCursor(first.value?.next)).toEqual({ r: 'BaseSearchResource', bm: 'b2', skip: 0 });
+    expect(first.value?.partial).toBe(true);
 
     broken = false;
     const second = await settle(() => f.src.search('cats', { limit: 60, cursor: first.value?.next }));
     expect(refIds(second.value)).toEqual(ids(51, 60));
+    expect(second.value).not.toHaveProperty('partial');
     expect(second.value?.next).toBeUndefined();
   });
 

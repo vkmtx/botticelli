@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Quatorze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
+| server | `src/server/` | Quinze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
-Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
+Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `remove`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
 
 ## A interface `Source`
 
@@ -147,7 +147,7 @@ Todos os passos estão prontos. A ferramenta `search` em `src/server/tools/read.
 
 ![TAB. II — Cribrum](../assets/plates/tab-ii-cribrum.jpg)
 
-O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)).
+O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)). O servidor faz uma exceção: uma imagem já salva na Library é reduzida para o `look` ([ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md)).
 
 | Passo | Função | O que faz |
 |---|---|---|

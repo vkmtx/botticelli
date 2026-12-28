@@ -2,17 +2,17 @@
 
 # Tools
 
-> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fourteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` and `logout`. The first eleven are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04), `visual_search` (2026-12-05, logged in) and `library` (2026-12-23). The `health`, `login` and `logout` examples show the shape only.
+> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fifteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `remove`, `moodboard`, `library`, `health`, `login` and `logout`. All but `remove`, `health`, `login` and `logout` are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04), `visual_search` (2026-12-05, logged in) and `library` (2026-12-23). The `remove`, `health`, `login` and `logout` examples show the shape only.
 
 ## In one minute
 
-botticelli gives your agent fourteen tools, in four groups.
+botticelli gives your agent fifteen tools, in four groups.
 
 | Group | Tools | What they do |
 |---|---|---|
 | **Find** | `search`, `related`, `collection`, `visual_search` | Get a numbered list of Refs, and optionally one contact Sheet |
 | **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
-| **Keep** | `save`, `moodboard`, `library` | Save Refs into a Board of your Library, build the Moodboard page, and see what is already saved |
+| **Keep** | `save`, `remove`, `moodboard`, `library` | Save Refs into a Board of your Library, take them out again, build the Moodboard page, and see what is already saved |
 | **Check** | `health`, `login`, `logout` | Check that every Capability still answers, and repair a broken endpoint. Log in to a Source in a browser window, or log out of it |
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
@@ -38,15 +38,16 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
 | [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
+| [`remove`](#remove) | Keep | Delete saved Refs from a Board | **Yes**, deletes files `save` wrote | a saved Board |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
 | [`library`](#library) | Keep | List the Boards, or the saved Refs of one | No | nothing |
 | [`health`](#health) | Check | One small real request per Capability; may start the Hunter | Only the learned endpoints file, when the Hunter recovers one | none (the Hunter needs Chrome or Chromium) |
 | [`login`](#login) | Check | Log in to a Source: open its own login page in a browser window and save the session | **Yes**, writes the cookie file (0600) | a Source with a login, and a Chrome or Chromium |
 | [`logout`](#logout) | Check | Log out of a Source: delete the login botticelli keeps for it at its default path | **Yes**, deletes the default cookie file | a Source with a login |
 
-"No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
+"No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save`, `remove` and `moodboard` write there, and only inside the Library folder.
 
-A call to a Find or Inspect tool, or to `health`, stops when the client cancels it or ends it by timeout: the server hands the cancel to the Source, starts no further request, renumbers no Handle and caches no partial page. A video frame extraction that is already running finishes first.
+A call to a Find or Inspect tool, to `save` or to `health`, stops when the client cancels it or ends it by timeout: the server hands the cancel to the Source, starts no further request, renumbers no Handle and caches no partial page. What `save` already wrote stays. A video frame extraction that is already running finishes first.
 
 MCP annotations let a client tell what to ask you about. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` and `frames` say they only read and reach the open web. `health` does not say read-only, because the Hunter may save a repaired Candidate, but it destroys nothing. `login`, `logout` and `library` describe theirs in their own sections.
 
@@ -382,7 +383,7 @@ This is the Sheet for that request: the top half of a search result for `swiss p
 
 | Message | Meaning |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | No login is set: no file at the default path (shown as `<path>`) and no `BOTTICELLI_PINTEREST_COOKIE_FILE`. Put a cookie file at the default path, or set the variable. See [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run …` | No login is set: no file at the default path (shown as `<path>`) and no `BOTTICELLI_PINTEREST_COOKIE_FILE`. Put a cookie file at the default path, or set the variable. See [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session. Make the file again |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | The region leaves the image |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` or `y` is below 0, or 1 or more |
@@ -435,7 +436,7 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. The images are downloaded at most 6 at a time, and `refs`, `failed` and the tiles keep the order you passed. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. The images are downloaded at most 6 at a time, and `refs`, `failed` and the tiles keep the order you passed. Thumbnails are cached for 7 days. When the image cannot be downloaded, a Ref saved in the Library is shown from its saved file ([details](./library-and-moodboards.md#using-a-saved-ref-again)).
 
 #### The size of a `look` Sheet
 
@@ -566,7 +567,7 @@ Result:
 }
 ```
 
-Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. Each one is a colour of the image, not an average of unlike colours. When an image has more than 5, they are chosen by size and by how different they are, so a small accent can win over one more shade of the main colour. A colour on less than about 1% of the picture is left out. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
+Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. Each one is a colour of the image, not an average of unlike colours. When an image has more than 5, they are chosen by size and by how different they are, so a small accent can win over one more shade of the main colour. A colour on less than about 1% of the picture is left out. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original. When the thumbnail cannot be fetched, a saved Ref answers with the palette in its Sidecar.
 
 ### `frames`
 
@@ -597,7 +598,7 @@ Result:
 
 ![A frames Sheet: eight stills of a kinetic typography video, labelled with their times](assets/examples/frames.jpg)
 
-The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a frame past the real end comes back empty. The Ref's own length is used only when the file cannot be measured.
+The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a time with no picture (sound that runs on, a slideshow) shows the nearest earlier still, else the nearest later one. The Ref's own length is used only when the file cannot be measured.
 
 The Source downloads the video file (the single-file MP4 rendition, never an HLS playlist, 200 MB at most) into a fresh temp folder. ffmpeg reads only that file and cannot open a URL. The folder is deleted when the call ends, also when it fails.
 
@@ -619,6 +620,7 @@ botticelli runs `ffmpeg` from your `PATH`. To use another copy, set `BOTTICELLI_
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing |
 | `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason |
 | `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds |
+| `BOTTICELLI_FFMPEG is a relative path …` | Windows only. Set it to an absolute path to `ffmpeg.exe` |
 | `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | The Ref's video URL is not on the Pinterest CDN |
 
 ## Keep
@@ -630,7 +632,8 @@ Download the original image of each ref into a Board of the Library, with a Side
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light` |
+| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light`. A Board that exists opens by its name or its slug ([naming rules](./library-and-moodboards.md#layout-on-disk)) |
+| `note` | string | none | 1 to 500 characters: why you keep these Refs. It goes into the Sidecar of every Ref of the call and under its image in the Moodboard |
 
 Request:
 
@@ -650,6 +653,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -657,6 +661,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -667,9 +672,11 @@ Result, trimmed (paths shortened):
 }
 ```
 
+`board` in the result is the name of the Board the Refs went into. It differs from what you typed when you typed a slug, or the same name in another case. `title` is there so that a wrong pick shows at once; a Ref with no title has none. `"created": true` is there when the save made a new Board. If you meant one you already have, the name was mistyped.
+
 Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
 
-Saving a Ref that is already in the Board writes nothing and answers from the Library (an image you deleted is downloaded again). Here is `#1` saved again:
+Saving a Ref that is already in the Board writes nothing and answers from the Library (an image you deleted is downloaded again). With a `note` it replaces the note in the Sidecar and changes nothing else. Here is `#1` saved again:
 
 ```json
 {
@@ -678,6 +685,7 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -687,18 +695,74 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
 }
 ```
 
-The tool downloads the image of a Ref at its largest size, not a video file. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
+When `index.json` was missing or broken, the save writes a new one from the Sidecars and the result says so in `rebuilt` ([details](./library-and-moodboards.md#when-indexjson-is-missing-or-broken)).
+
+The tool downloads the image of a Ref at its largest size, not a video file. A Ref that another Board already has is copied from there, with no download. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
 
 **Errors**
 
 | Message | Cause |
 |---|---|
-| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
+| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters, digits or symbols a folder can be named after |
+| `The folder for Board "C++" is taken by a Board with another name` | In `failed`: `index.json` was edited and no folder is left for this name. Use another name |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in the config file leaves the working directory, directly or through a symlink |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
 | `#2 is not in the last result (it has 1 ref)` | In `failed`: the Handle is stale |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited into something broken |
+| `Another process (pid 4242 on studio) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | In `failed`: another session held the Library for more than 10 seconds |
+
+### `remove`
+
+Delete saved Refs from a Board: the image, its Sidecar and its entry in `index.json`. **Deletes from disk**, inside the Library only, and it cannot be undone. The tool is marked `destructiveHint: true`, so an MCP client that honours tool annotations can ask you first.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `refs` | string[] | required | 1 to 36. A Handle (`p:3f9a` from `library`, or `#3` of the last result), an image file name, or the `path` that `library` shows |
+| `board` | string | required | The name or slug of the Board. A copy in another Board stays |
+
+Request:
+
+```json
+{
+  "refs": ["p:9dc1", "03_d3569e9409f2eebb.jpg"],
+  "board": "poster typography"
+}
+```
+
+Result (the shape, not a captured run):
+
+```json
+{
+  "board": "poster typography",
+  "removed": [
+    {
+      "input": "p:9dc1",
+      "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png"
+    }
+  ],
+  "failed": [
+    { "input": "03_d3569e9409f2eebb.jpg", "error": "\"03_d3569e9409f2eebb.jpg\" is not in the Board \"poster typography\"" }
+  ]
+}
+```
+
+- The numbers on a Moodboard (`Tab. 07`) are not Handles. `#7` is the seventh Ref of the last search. Use the `library` tool to find the Ref, and check its title.
+- It deletes only a file that is listed for that Board, that `save` wrote (its name and its Sidecar say so) and that is a regular file in the Board's own folder. It never deletes the Board folder, `moodboard.html` or a file you added.
+- One failed ref does not stop the others. When every ref failed, the call comes back with `isError` set.
+- `moodboard.html` still shows a removed Ref until you run `moodboard` again.
+- Within the same session, `save` with the `stable` Handle downloads a removed Ref again, if its Source still has it.
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | No Board with that name |
+| `"<file>" is not in the Board "<name>"`, `The ref is not in the Board "<name>"` | In `failed`: nothing listed there matches |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | In `failed`: the file is listed, but its name or its Sidecar is not what `save` writes, or it is a symlink |
+
+The errors about the lock and about a Library outside the project are the ones of [`save`](#save).
 
 ### `moodboard`
 
@@ -706,7 +770,7 @@ Build the static HTML page of a Board. **Writes to disk**: exactly one file, `<l
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `board` | string | required | A Board that has saved Refs. Same name you gave `save` |
+| `board` | string | required | A Board that has saved Refs. The name you gave `save`, or its slug |
 
 Request:
 
@@ -726,7 +790,7 @@ Result:
 }
 ```
 
-The page is plain HTML and CSS, with no script. It shows the Refs, the combined palette and the credits, in the look of [Visual identity](./brand.md). Run it again after you save more, and it replaces the page. It never touches the images, the Sidecars or `index.json`. See [Library and moodboards](./library-and-moodboards.md#moodboards).
+The page is plain HTML and CSS, with no script. It shows the Refs with their notes, the combined palette and the credits, in the look of [Visual identity](./brand.md). Run it again after you save more, and it replaces the page. It never touches the images, the Sidecars or `index.json`. See [Library and moodboards](./library-and-moodboards.md#moodboards).
 
 ![A Moodboard page for the poster typography Board](assets/examples/moodboard.jpg)
 
@@ -744,7 +808,7 @@ What is already saved. An agent can check it before it searches for something th
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `board` | string | none | Without it you get the list of Boards. With it, the saved Refs of that Board |
+| `board` | string | none | Without it you get the list of Boards. With it (a name or a slug), the saved Refs of that Board |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | How many Refs, newest first |
 | `offset` | integer from 0 | `0` | How many to skip. Pass the `next` of the result before |
 
@@ -779,14 +843,13 @@ With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, ca
 }
 ```
 
-Each Ref shows the same fields as in `search`, plus `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`.
+Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
 
 **Errors**
 
 | Message | Cause |
 |---|---|
 | `There is no Board "nope" in the Library. It has: poster typography, warm light` | No Board with that name |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited and broken |
 
 The errors about a Library outside the project are the ones of [`save`](#save).
 

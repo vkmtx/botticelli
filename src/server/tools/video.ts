@@ -27,7 +27,7 @@ const tenth = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * The file's own length. A Source may round (Pinterest stores whole seconds), and a last frame
- * past the real end comes back empty, so the Ref's seconds are only the fallback when the file
+ * past the real end has no picture of its own, so the Ref's seconds are only the fallback when the file
  * cannot be measured; with no fallback the measuring error is the one to show.
  */
 async function lengthOf(extractor: FrameExtractor, file: string, hint: number | undefined): Promise<number> {

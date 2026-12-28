@@ -983,6 +983,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     let skip = start.skip;
     let next: Cursor | undefined;
     let stalePages = 0;
+    let partial = false;
     for (let n = 0; n < MAX_PAGES; n++) {
       let page: Awaited<ReturnType<typeof readPage>>;
       try {
@@ -991,6 +992,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         signal?.throwIfAborted(); // a cancelled call gives no partial page
         if (out.length === 0 || !isFailedRead(err)) throw err;
         next = { bm, skip }; // what was read is good, and the caller can go on from the page that failed
+        partial = true;
         break;
       }
 
@@ -1021,7 +1023,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         break;
       }
     }
-    return { refs: out, ...(next ? { next: encodeCursor({ ...(chosen ? { r: chosen.resource } : {}), ...next }) } : {}) };
+    return { refs: out, ...(partial ? { partial } : {}), ...(next ? { next: encodeCursor({ ...(chosen ? { r: chosen.resource } : {}), ...next }) } : {}) };
   }
 
   // ---- pin links ----

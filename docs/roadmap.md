@@ -8,7 +8,7 @@
 
 ## In one minute
 
-botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The optional login (M5) is done too, and so are the Hunter and the `health` tool (M4), so the tool repairs itself when Pinterest renames a resource. The server has fourteen tools, and an agent can use them today. Next comes Are.na (M6), then the npm package (M7). v0.5.0 is already on GitHub.
+botticelli is built in small milestones, each one a pull request into `dev`. The foundation, the Pinterest adapter, the pipeline, the library and the MCP server are done. The optional login (M5) is done too, and so are the Hunter and the `health` tool (M4), so the tool repairs itself when Pinterest renames a resource. The server has fifteen tools, and an agent can use them today. Next comes Are.na (M6), then the npm package (M7). v0.5.0 is already on GitHub.
 
 ## Reading the chart
 

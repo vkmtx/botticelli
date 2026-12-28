@@ -35,7 +35,8 @@ function painted(sheet: RawImage, tiles: number): number {
   return red / tiles;
 }
 
-describe('look keeps the Sheet inside 1568 × 1568, and a bigger size never shows smaller tiles', () => {
+// Up to 108 real images are decoded and drawn per case, in pure JS: slow on a shared CI runner.
+describe('look keeps the Sheet inside 1568 × 1568, and a bigger size never shows smaller tiles', { timeout: 30_000 }, () => {
   const SHAPES: [string, [number, number]][] = [
     ['landscape', [736, 414]],
     ['portrait', [414, 736]],

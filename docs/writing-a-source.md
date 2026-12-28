@@ -407,7 +407,7 @@ Nothing else in `src/server/` names a Source. It only sees `Source`s ([ADR 0001]
 
 So implement `owns`: true for a URL on your own hosts (pages, short links, CDN), with no network, matching the whole host name. It is optional only so that a single-Source setup works without it.
 
-With more than one Source, `search` ranks each one on its own and lets them take turns, because scores do not compare across Sources (only some count saves). A Source that fails is listed in `failed`, and the others still answer.
+With more than one Source, `search` orders each one on its own and lets them take turns, because save counts do not compare across Sources. A Source that fails is listed in `failed`, and the others still answer.
 
 ## Documentation to update
 

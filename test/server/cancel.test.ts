@@ -154,6 +154,15 @@ describe('a cancelled inspect call', () => {
     expect([frames.calls.duration, frames.calls.extract]).toEqual([[], []]);
   });
 
+  it('save starts no further download, and hands the Source the signal', async () => {
+    const source = fakeSource(keys(3));
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await client.callTool({ name: 'search', arguments: { query: 'x' } });
+    const held = hold(source, 'fetchImage');
+    await cancelDuring(client, 'save', { refs: ['#1', '#2', '#3'], board: 'x' }, held);
+    expect(held.signals).toHaveLength(1);
+  });
+
   it('health checks no further Source', async () => {
     const first = fakeSource([], { id: 'a', health: async () => ({ source: 'a', checks: [] }) });
     let second = 0;

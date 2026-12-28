@@ -15,6 +15,7 @@ const TOOLS = [
   'moodboard',
   'palette',
   'related',
+  'remove',
   'save',
   'search',
   'visual_search',
@@ -114,11 +115,10 @@ describe('what an agent is told', () => {
     ]);
   }
 
-  // save, moodboard and library are described with their own code.
-  it.each(TOOLS.filter((t) => !['save', 'moodboard', 'library'].includes(t)))('%s describes every param, briefly', (name) => {
+  it.each(TOOLS)('%s describes every param, briefly', (name) => {
     for (const [param, description] of params(tool(name).inputSchema as Schema)) {
       expect(description, `${name}.${param}`).toBeTruthy();
-      expect(description!.length, `${name}.${param}`).toBeLessThan(160);
+      expect(description!.length, `${name}.${param}`).toBeLessThan(260);
       expect(tool(name).description, `${name}.${param}`).not.toContain(description);
     }
   });

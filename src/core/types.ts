@@ -63,6 +63,8 @@ export interface Ref {
 export interface Page {
   refs: Ref[];
   next?: string;
+  /** A later page failed, so this holds less than was asked for: good to use, not to cache. `next` goes on from there. */
+  partial?: boolean;
 }
 
 export interface CollectionInfo {

@@ -87,7 +87,7 @@ Uma chamada lê no máximo 12 páginas. Quando o adapter é chamado pelo código
 |---|---|
 | `thumb` | `236x`, `474x`, `736x`, `originals` |
 | `medium` | `474x`, `736x`, `originals` |
-| `large` | `736x`, `originals` |
+| `large` | `1200x`, `736x`, `originals` |
 | `original` | `originals` |
 
 Se nenhuma das versões responder, ele tenta a URL que você passou. As versões redimensionadas são sempre JPEG, então um original PNG, GIF ou WebP é pedido como `.jpg` nesses tamanhos ([ADR 0003](../adr/0003-no-native-deps.md)). A resposta precisa ter um content type `image/*`.

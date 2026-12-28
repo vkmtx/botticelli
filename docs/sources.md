@@ -87,7 +87,7 @@ One call reads at most 12 pages. When the adapter is called from code without a 
 |---|---|
 | `thumb` | `236x`, `474x`, `736x`, `originals` |
 | `medium` | `474x`, `736x`, `originals` |
-| `large` | `736x`, `originals` |
+| `large` | `1200x`, `736x`, `originals` |
 | `original` | `originals` |
 
 If none of the renditions answers, it tries the URL you gave. Resized renditions are always JPEG, so a PNG, GIF or WebP original is requested as `.jpg` at those sizes ([ADR 0003](./adr/0003-no-native-deps.md)). The answer must have an `image/*` content type.
