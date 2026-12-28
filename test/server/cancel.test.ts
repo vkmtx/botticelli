@@ -1,5 +1,6 @@
 // A cancelled or timed-out tool call stops working: the Source gets the call's signal, and nothing
 // else starts once it has aborted.
+import { existsSync } from 'node:fs';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadOptions } from '../../src/core/types.js';
@@ -161,6 +162,17 @@ describe('a cancelled inspect call', () => {
     const held = hold(source, 'fetchImage');
     await cancelDuring(client, 'save', { refs: ['#1', '#2', '#3'], board: 'x' }, held);
     expect(held.signals).toHaveLength(1);
+  });
+
+  it('save downloads nothing and writes nothing once cancelled during the lookup', async () => {
+    const source = fakeSource(keys(2));
+    const ctx = await makeCtx({ sources: [source] });
+    const client = await connect(ctx);
+    const held = hold(source, 'get');
+    await cancelDuring(client, 'save', { refs: ['r0', 'r1'], board: 'x' }, held);
+    expect(held.signals).toHaveLength(1);
+    expect(source.calls.fetchImage).toEqual([]);
+    expect(existsSync(ctx.root)).toBe(false);
   });
 
   it('health checks no further Source', async () => {

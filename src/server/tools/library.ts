@@ -53,7 +53,8 @@ async function saveOne(
   note?: string,
   signal?: AbortSignal
 ): Promise<{ board: string; created?: boolean; rebuilt?: string; entry: SaveOutcome['saved'][number] }> {
-  const ref = await resolveRef(ctx, input);
+  const ref = await resolveRef(ctx, input, { signal });
+  signal?.throwIfAborted();
   const stable = ctx.handles.stableFor(ref);
   // Shown so that a wrong pick is seen now, not when the Board is opened. As short as in the lists.
   const { title } = summary(ref) as { title?: string };
@@ -73,6 +74,7 @@ async function saveOne(
   }
   // Another Board may have it: then its file is copied, with the palette and dhash of its Sidecar. Its note stays there.
   const copy = await findImage(ctx.root, ref);
+  signal?.throwIfAborted();
   const image = copy?.image ?? (await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original', { signal }));
   const known = savedRef(copy?.sidecar)?.ref;
   // Otherwise dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
