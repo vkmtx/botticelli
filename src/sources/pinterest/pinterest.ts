@@ -950,8 +950,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           }
         } catch (err) {
           signal?.throwIfAborted();
-          // a re-read is a precaution: when it fails, the page already read stands
-          if (best && isFailedRead(err)) return { ...best, stale };
+          // a re-read is a precaution: when it fails, a page that brought pins stands. One that brought none
+          // is a page still to be read: its `-end-` is not the end of the feed.
+          if (best && distinct.size > known && isFailedRead(err)) return { ...best, stale };
           throw err;
         }
         const { refs: all, raw } = extractRefs(reply.body);

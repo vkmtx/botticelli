@@ -103,7 +103,7 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 - Uma página é nova quando traz um pin que a chamada ainda não leu, mesmo um que o filtro de mídia descarta.
 - Depois de duas páginas seguidas sem nada de novo, cada uma já relida, a chamada termina com o que tem. O `next` continua dali.
 - Uma chamada lê no máximo 12 páginas.
-- Quando uma releitura falha, vale a página já lida. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
+- Quando uma releitura falha, vale a página já lida, se ela trouxe algum pin novo. Uma página que não trouxe nenhum conta como uma página que falhou. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
 
 ## Timeouts
 

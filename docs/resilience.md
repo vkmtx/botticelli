@@ -103,7 +103,7 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 - A page is new when it brings a pin the call has not read yet, also one that the media filter drops.
 - After two pages in a row with nothing new, each already re-read, the call ends with what it has. `next` goes on from there.
 - One call reads at most 12 pages.
-- When a re-read fails, the page already read stands. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
+- When a re-read fails, the page already read stands if it brought a new pin. A page that brought none counts as a page that failed. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
 
 ## Timeouts
 
