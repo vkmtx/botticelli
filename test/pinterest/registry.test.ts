@@ -70,6 +70,66 @@ describe('registry', () => {
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
 
+  it('two processes on one file keep what each other learned', () => {
+    const file = tmpFile();
+    const one = createRegistry({ defaults: {}, file });
+    const two = createRegistry({ defaults: {}, file });
+    one.promote('search', A);
+    two.promote('board', B);
+    one.promote('search', HUNTED);
+    two.promote('search', B);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ search: [B, HUNTED, A], board: [B] });
+    // each one goes on with what it learned itself
+    expect(one.candidates('board')).toEqual([]);
+  });
+
+  it('an entry removed from the file by hand does not come back with the next promotion', () => {
+    const file = tmpFile();
+    const reg = createRegistry({ defaults: {}, file });
+    reg.promote('search', A);
+    fs.rmSync(file);
+    reg.promote('board', B);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ board: [B] });
+  });
+
+  // Windows does not let a file that is open be replaced
+  it.skipIf(process.platform === 'win32')('the file is replaced whole, never written in place, and nothing else is left in the folder', () => {
+    const file = tmpFile();
+    createRegistry({ defaults: {}, file }).promote('search', A);
+    const reader = fs.openSync(file, 'r'); // a process that is reading while another one saves
+    try {
+      createRegistry({ defaults: {}, file }).promote('board', B);
+      expect(JSON.parse(fs.readFileSync(reader, 'utf8'))).toEqual({ search: [A] });
+    } finally {
+      fs.closeSync(reader);
+    }
+    expect(fs.readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
+  });
+
+  it('a save that fails leaves the old file and no temporary one', () => {
+    const file = tmpFile();
+    fs.mkdirSync(file, { recursive: true }); // a folder where the file goes: the rename fails
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      createRegistry({ defaults: {}, file }).promote('search', A);
+      expect(write).toHaveBeenCalled();
+      expect(fs.readdirSync(path.dirname(file))).toEqual([path.basename(file)]);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('a symlinked file stays a link, and its target gets the new content', () => {
+    const file = tmpFile();
+    const target = tmpFile('dotfiles.json');
+    for (const f of [file, target]) fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(target, '{}');
+    fs.symlinkSync(target, file);
+    createRegistry({ defaults: {}, file }).promote('search', A);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(fs.readFileSync(target, 'utf8'))).toEqual({ search: [A] });
+  });
+
   it('BOTTICELLI_ENDPOINTS_FILE decides the default location', () => {
     const file = tmpFile();
     vi.stubEnv('BOTTICELLI_ENDPOINTS_FILE', file);
