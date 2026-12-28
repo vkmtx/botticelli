@@ -748,7 +748,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     const failures: string[] = [];
     let status: number | undefined;
-    /** The last answer; a 5xx here is Pinterest being down, not a moved endpoint. */
+    /**
+     * The last answer that says something about an endpoint; a 5xx here is Pinterest being down, not a moved
+     * endpoint. A login refusal does not count: logged out, the login-only fallback always gives one.
+     */
     let last: SourceError | undefined;
     /** A rate limit or a missing item settles it, whatever a later endpoint adds. */
     let settled = false;
@@ -764,7 +767,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (!(err instanceof SourceError)) throw err;
         failures.push(err.message);
         status = err.status ?? status;
-        last = err;
+        if (err.status !== 401 && err.status !== 412) last = err;
         settled ||= err.status === 429 || isMissingItem(err);
       }
     }
