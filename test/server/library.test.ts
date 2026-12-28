@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Sidecar } from '../../src/library/index.js';
 import { assertLibraryRoot, type ServerContext } from '../../src/server/context.js';
 import type { LibrarySource } from '../../src/server/config.js';
-import { cleanup, connect, fakeSource, makeCtx, makeRef, type FakeSource } from './helpers.js';
+import { decode } from '../../src/pipeline/image.js';
+import { make, pngBytes } from '../pipeline/helpers.js';
+import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage, type FakeSource } from './helpers.js';
 
 afterEach(cleanup);
 
@@ -526,7 +528,7 @@ describe('library', () => {
     const refs = out.refs.map((r) => r.stable);
     expect(source.calls).toEqual(fakeSource([]).calls);
     expect((await call(client, 'look', { refs })).isError).toBeFalsy();
-    expect(source.calls.fetchImage).toHaveLength(2);
+    expect(source.calls.fetchImage).toHaveLength(0);
     expect(json<{ refs: unknown[] }>(await call(client, 'palette', { refs })).refs).toHaveLength(2);
     source.get = async () => makeRef('b');
     expect(json<{ key: string }>(await call(client, 'get', { ref: refs[0] })).key).toBe('b');
@@ -811,5 +813,132 @@ describe('a missing or broken index.json', () => {
     expect((await readdir(ctx.root)).filter((f) => f.includes('broken'))).toHaveLength(1);
     expect(json<object>(await call(client, 'save', { refs: ['#1', '#2'], board: 'Warm Light' }))).not.toHaveProperty('rebuilt');
     expect(json<object>(await call(client, 'library', {}))).not.toHaveProperty('rebuilt');
+  });
+});
+
+describe('a saved Ref whose Source is out of reach', () => {
+  const RED = make(600, 900, () => [200, 20, 20]);
+  /** Saves `a` (all red) and `b`, then opens the Library in a later session with an empty cache and a Source that fails. */
+  async function offline(change?: (saved: SaveResult['saved'], root: string) => Promise<void>) {
+    const first = await setup();
+    first.source.fetchImage = async (url) => ({ bytes: pngBytes(url.endsWith('a.jpg') ? RED : seededImage(url)), mimeType: 'image/png', url });
+    const { saved } = json<SaveResult>(await call(first.client, 'save', { refs: ['#1', '#2'], board: 'x' }));
+    await change?.(saved, first.ctx.root);
+    const source = fakeSource([]);
+    const asked: string[] = [];
+    source.fetchImage = async (url) => {
+      asked.push(url);
+      throw new Error('offline');
+    };
+    const ctx = await makeCtx({ sources: [source], root: first.ctx.root });
+    ctx.config.libraryOrigin = { source: 'env', cwd: ctx.tmp };
+    const client = await connect(ctx);
+    await call(client, 'library', { board: 'x' });
+    const [a, b] = [ctx.handles.stableFor(makeRef('a')), ctx.handles.stableFor(makeRef('b'))];
+    return { ctx, client, source, asked, saved, a, b };
+  }
+  const sidecarAt = async (file: string) => JSON.parse(await readFile(file, 'utf8')) as Sidecar;
+  const failures = (r: CallResult) => (r.isError ? text(r) : json<{ failed: unknown[] }>(r).failed);
+
+  it.each(['thumb', 'medium', 'large'])('look at %s size shows the saved image and downloads nothing', async (size) => {
+    const { client, a, b, asked } = await offline();
+    const r = await call(client, 'look', { refs: [a, b], size });
+    expect(failures(r)).toEqual([]);
+    expect(asked).toEqual([]);
+    const sheet = decode(Buffer.from((r.content[1] as unknown as { data: string }).data, 'base64'), 'image/jpeg');
+    const middle = (Math.floor(sheet.height / 2) * sheet.width + Math.floor(sheet.width / 4)) * 4;
+    expect(sheet.data[middle]!).toBeGreaterThan(150);
+    expect(sheet.data[middle + 1]!).toBeLessThan(60);
+  });
+
+  it('palette answers with the stored colours when the thumbnail cannot be fetched', async () => {
+    const { client, a, asked, saved } = await offline();
+    const r = await call(client, 'palette', { refs: [a] });
+    expect(json<{ refs: { palette: string[] }[] }>(r).refs[0]!.palette).toEqual((await sidecarAt(saved[0]!.sidecarPath)).palette);
+    expect(asked).toHaveLength(1);
+  });
+
+  it('palette finds the stored colours for a Ref whose Handle came from the Source', async () => {
+    const { ctx, client, a, saved } = await offline();
+    ctx.handles.number([makeRef('a')]);
+    expect(ctx.handles.lookup(a)!.palette).toBeUndefined();
+    const r = await call(client, 'palette', { refs: ['#1'] });
+    expect(json<{ refs: { palette: string[] }[] }>(r).refs[0]!.palette).toEqual((await sidecarAt(saved[0]!.sidecarPath)).palette);
+  });
+
+  it('palette still reads the thumbnail when it can', async () => {
+    const { client, source, a } = await offline();
+    source.fetchImage = async (url) => ({ bytes: pngBytes(make(72, 64, () => [0, 0, 255])), mimeType: 'image/png', url });
+    expect(json<{ refs: { palette: string[] }[] }>(await call(client, 'palette', { refs: [a] })).refs[0]!.palette).toEqual(['#0000ff']);
+  });
+
+  it('save to another Board copies the image, the palette and the dhash', async () => {
+    const { client, a, asked, saved } = await offline();
+    const r = await call(client, 'save', { refs: [a], board: 'other', note: 'mine' });
+    expect(failures(r)).toEqual([]);
+    const copy = json<SaveResult>(r).saved[0]!;
+    expect(await readFile(copy.path)).toEqual(await readFile(saved[0]!.path));
+    const [from, to] = [await sidecarAt(saved[0]!.sidecarPath), await sidecarAt(copy.sidecarPath)];
+    expect(to).toMatchObject({ palette: from.palette, dhash: from.dhash, imageUrl: from.imageUrl, mimeType: 'image/png', note: 'mine' });
+    expect(asked).toEqual([]);
+  });
+
+  it('a note stays with its Board: a copy does not take it along', async () => {
+    const { client, a, saved } = await offline(async (s) => {
+      await writeFile(s[0]!.sidecarPath, JSON.stringify({ ...(await sidecarAt(s[0]!.sidecarPath)), note: 'for x' }));
+    });
+    const copy = json<SaveResult>(await call(client, 'save', { refs: [a], board: 'other' })).saved[0]!;
+    expect((await sidecarAt(saved[0]!.sidecarPath)).note).toBe('for x');
+    expect(await sidecarAt(copy.sidecarPath)).not.toHaveProperty('note');
+  });
+
+  type Saved = SaveResult['saved'];
+  it.each<[string, (saved: Saved, root: string) => Promise<void>]>([
+    ['a symlink out of the Library', async ([s], root) => {
+      const outside = path.join(path.dirname(root), 'private.png');
+      await writeFile(outside, await readFile(s!.path));
+      await rm(s!.path);
+      await symlink(outside, s!.path);
+    }],
+    ['not an image', async ([s]) => writeFile(s!.path, 'x'.repeat(s!.bytes))],
+    ['cut short', async ([s]) => writeFile(s!.path, (await readFile(s!.path)).subarray(0, 100))],
+    ['of a Sidecar with another image URL', async ([s]) => {
+      const sidecar = await sidecarAt(s!.sidecarPath);
+      sidecar.ref.imageUrl = 'https://i.example/planted.jpg';
+      await writeFile(s!.sidecarPath, JSON.stringify(sidecar));
+    }],
+  ])('look and save go to the Source when the file is %s', async (_what, change) => {
+    const { ctx, client, asked } = await offline(change);
+    ctx.handles.number([makeRef('a')]);
+    for (const [tool, args] of [['look', { refs: ['#1'] }], ['save', { refs: ['#1'], board: 'other' }]] as const) {
+      asked.length = 0;
+      expect(JSON.stringify(await call(client, tool, args))).toContain('offline');
+      expect(asked).toEqual(['https://i.example/a.jpg']);
+    }
+  });
+
+  it('look goes to the Source for an image over the decode limit, and save still copies it', async () => {
+    const { client, a, asked } = await offline(async ([s]) => {
+      const bytes = pngBytes(make(4097, 1, () => [1, 2, 3]));
+      await writeFile(s!.path, bytes);
+      await writeFile(s!.sidecarPath, JSON.stringify({ ...(await sidecarAt(s!.sidecarPath)), bytes: bytes.length }));
+    });
+    expect(text(await call(client, 'look', { refs: [a] }))).toBe('offline');
+    expect(asked).toHaveLength(1);
+    expect(failures(await call(client, 'save', { refs: [a], board: 'other' }))).toEqual([]);
+  });
+
+  it('reads nothing from a Library root a cloned project moved outside', async () => {
+    const { ctx, client, a, asked } = await offline();
+    ctx.config.library = ctx.root;
+    ctx.config.libraryOrigin = { source: 'file', cwd: ctx.tmp };
+    expect(text(await call(client, 'look', { refs: [a] }))).toBe('offline');
+    expect(asked).toHaveLength(1);
+  });
+
+  it('never puts an image from the Library in the shared cache', async () => {
+    const { ctx, client, a } = await offline();
+    await call(client, 'look', { refs: [a] });
+    expect(await ctx.cache.getBytes('thumb-medium', 'pinterest|https://i.example/a.jpg')).toBeUndefined();
   });
 });

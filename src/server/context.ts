@@ -5,11 +5,13 @@ import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { PNG } from 'pngjs';
 import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
 import { type Capability, type FetchedImage, type ImageSize, type Page, type PageOptions, type Ref, refId } from '../core/types.js';
 import { assertInside } from '../library/paths.js';
-import { decode, dhash, type FilterOptions, palette, type RawImage } from '../pipeline/index.js';
+import { findImage } from '../library/store.js';
+import { decode, dhash, encodeJpeg, type FilterOptions, palette, type RawImage, resize } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
 import type { FrameExtractor } from '../video/types.js';
 import type { LoadedConfig } from './config.js';
@@ -80,43 +82,111 @@ function sniff(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
+/** How wide a saved image is made for each size, as wide as a Source's own renditions. */
+const SAVED_WIDTH: Record<ImageSize, number> = { thumb: 236, medium: 474, large: 736, original: Number.POSITIVE_INFINITY };
+
+interface FromLibrary {
+  raw: RawImage;
+  mimeType: string;
+  palette?: string[];
+}
+
+/**
+ * The Ref's image out of the Library, scaled down; undefined when it is not saved or is not one we decode (too big,
+ * WebP, GIF). It never goes into the cache: that is shared by every project, and a Library belongs to one (ADR 0007).
+ */
+async function fromLibrary(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FromLibrary | undefined> {
+  try {
+    await assertLibraryRoot(ctx);
+    const saved = await findImage(ctx.root, ref);
+    if (!saved) return undefined;
+    const { bytes, mimeType } = saved.image;
+    const raw = decode(bytes, mimeType);
+    const scale = Math.min(1, SAVED_WIDTH[size] / raw.width);
+    const small = resize(raw, Math.max(1, Math.round(raw.width * scale)), Math.max(1, Math.round(raw.height * scale)));
+    return { raw: small, mimeType, palette: colours(saved.sidecar.palette) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The palette of a Sidecar, which can say anything. */
+function colours(value: unknown): string[] | undefined {
+  const ok = Array.isArray(value) && value.length > 0 && value.length <= 5 && value.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c));
+  return ok ? value : undefined;
+}
+
+/** PNG stays PNG, for its transparency. */
+function encode({ raw, mimeType }: FromLibrary): { bytes: Uint8Array; mimeType: string } {
+  if (mimeType !== 'image/png') return { bytes: encodeJpeg(raw, 90), mimeType: 'image/jpeg' };
+  const png = new PNG({ width: raw.width, height: raw.height });
+  png.data = Buffer.from(raw.data);
+  return { bytes: new Uint8Array(PNG.sync.write(png)), mimeType };
+}
+
+/** The Ref's image at `size`: from the disk cache, else from the Library when it is saved there, else from its Source. */
+export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage> {
+  sourceFor(ctx, ref.source); // an unknown Source is refused, saved or not
+  const hit = await cachedImage(ctx, ref, size);
+  if (hit) return hit;
+  const saved = await fromLibrary(ctx, ref, size);
+  return saved ? { ...encode(saved), url: ref.imageUrl } : fetchThumbnail(ctx, ref, size);
+}
+
+const cacheKey = (ref: Ref) => `${ref.source}|${ref.imageUrl}`;
+
+async function cachedImage(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage | undefined> {
+  const bytes = await ctx.cache.getBytes(`thumb-${size}`, cacheKey(ref));
+  const mimeType = bytes && sniff(bytes);
+  return bytes && mimeType ? { bytes, mimeType, url: ref.imageUrl } : undefined;
+}
+
 /**
  * The Ref's image at `size`, behind the disk cache (ns `thumb-<size>`, 7 d). Always fetched
  * through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
  */
-export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage> {
+async function fetchThumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage> {
   const source = sourceFor(ctx, ref.source);
-  const ns = `thumb-${size}`;
-  const key = `${ref.source}|${ref.imageUrl}`;
-  const hit = await ctx.cache.getBytes(ns, key);
-  const mimeType = hit && sniff(hit);
-  if (hit && mimeType) return { bytes: hit, mimeType, url: ref.imageUrl };
+  const hit = await cachedImage(ctx, ref, size);
+  if (hit) return hit;
   const image = await source.fetchImage(ref.imageUrl, size);
-  await ctx.cache.setBytes(ns, key, image.bytes, THUMB_TTL_MS);
+  await ctx.cache.setBytes(`thumb-${size}`, cacheKey(ref), image.bytes, THUMB_TTL_MS);
   return image;
 }
 
 export interface Prepared {
-  /** Refs whose thumbnail decoded, in input order, with `dhash` and `palette` filled. */
+  /**
+   * Refs whose thumbnail decoded, in input order, with `dhash` and `palette` filled. When the thumbnail cannot be
+   * had, a Ref that came with a palette (from its Sidecar, or an earlier list) keeps it.
+   */
   refs: Ref[];
-  /** Decoded thumbnails keyed by `refId`. */
+  /** Decoded thumbnails keyed by `refId`; none for a Ref that only kept its palette. */
   pixels: Map<string, RawImage>;
   failed: { ref: Ref; reason: string }[];
 }
 
 /** Thumbnails, dhash and palette for each Ref, at most 6 fetches in flight. */
 export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared> {
-  const results: Array<{ ref: Ref; raw: RawImage } | { ref: Ref; reason: string }> = new Array(refs.length);
+  const results: Array<{ ref: Ref; raw?: RawImage } | { ref: Ref; reason: string }> = new Array(refs.length);
   let next = 0;
   async function worker(): Promise<void> {
     while (next < refs.length) {
       const i = next++;
       const ref = refs[i]!;
       try {
-        const image = await thumbnail(ctx, ref, 'thumb');
+        const image = await fetchThumbnail(ctx, ref, 'thumb');
         const raw = decode(image.bytes, image.mimeType);
         results[i] = { ref: { ...ref, dhash: dhash(raw), palette: palette(raw) }, raw };
       } catch (err) {
+        if (ref.palette?.length) {
+          results[i] = { ref };
+          continue;
+        }
+        const saved = await fromLibrary(ctx, ref, 'thumb');
+        if (saved) {
+          results[i] = { ref: { ...ref, dhash: dhash(saved.raw), palette: saved.palette ?? palette(saved.raw) }, raw: saved.raw };
+          continue;
+        }
         results[i] = { ref, reason: `thumbnail: ${err instanceof Error ? err.message : 'failed'}` };
       }
     }
@@ -125,9 +195,9 @@ export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared
 
   const out: Prepared = { refs: [], pixels: new Map(), failed: [] };
   for (const r of results) {
-    if ('raw' in r) {
+    if (!('reason' in r)) {
       out.refs.push(r.ref);
-      out.pixels.set(refId(r.ref), r.raw);
+      if (r.raw) out.pixels.set(refId(r.ref), r.raw);
     } else {
       out.failed.push(r);
     }

@@ -423,7 +423,7 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days. A Ref that is saved in the Library is shown from its saved file, with no download ([details](./library-and-moodboards.md#using-a-saved-ref-again)).
 
 A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.com` URL:
 
@@ -543,7 +543,7 @@ Result:
 }
 ```
 
-Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
+Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original. When the thumbnail cannot be fetched, a saved Ref answers with the palette in its Sidecar.
 
 ### `frames`
 
@@ -672,7 +672,7 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
 
 When `index.json` was missing or broken, the save writes a new one from the Sidecars and the result says so in `rebuilt` ([details](./library-and-moodboards.md#when-indexjson-is-missing-or-broken)).
 
-The tool downloads the image of a Ref at its largest size, not a video file. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
+The tool downloads the image of a Ref at its largest size, not a video file. A Ref that another Board already has is copied from there, with no download. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
 
 **Errors**
 

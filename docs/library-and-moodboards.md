@@ -114,6 +114,16 @@ A merge conflict can break it, and you may delete it by accident. Then the list 
 - A Sidecar does not hold the name of its Board, so a rebuilt Board shows its slug. Its old name still opens it, and comes back with the next Ref you save under it.
 - A Library with no saved Refs stays empty.
 
+## Using a saved Ref again
+
+A saved Ref does not need its Source any more:
+
+- `look` shows the saved image, scaled down, unless a thumbnail is still in the cache.
+- `save` to another Board copies the image, its palette and its dhash. The note stays with the first Board.
+- `palette` reads the thumbnail, and answers with the palette in the Sidecar when the thumbnail cannot be fetched.
+
+The image is used only when it is inside the Library, is a JPEG, PNG, GIF or WebP file as long as its Sidecar says, and the Sidecar names the same Source, key and image URL as the Ref. `look` cannot decode WebP, GIF or a very large image (over 4096 px, or a JPEG of roughly 10 megapixels and up), so it asks the Source for those. An image from the Library never enters the shared cache. The reasons are in [ADR 0007](./adr/0007-saved-images-stand-for-their-refs.md).
+
 ## Path confinement and safety
 
 Saving writes files, and a cloned project can ship a Library, so both ways are built defensively. These rules are tested in `test/library/` and `test/server/library.test.ts`.

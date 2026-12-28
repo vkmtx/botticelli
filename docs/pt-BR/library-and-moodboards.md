@@ -114,6 +114,16 @@ Um conflito de merge pode quebrá-lo, e você pode apagá-lo sem querer. Nesse c
 - Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele.
 - Uma Library sem Refs salvas continua vazia.
 
+## Usar de novo uma Ref salva
+
+Uma Ref salva não precisa mais da Source dela:
+
+- O `look` mostra a imagem salva, reduzida, a não ser que uma miniatura ainda esteja no cache.
+- O `save` em outro Board copia a imagem, a paleta e o dhash. A nota fica com o primeiro Board.
+- O `palette` lê a miniatura, e responde com a paleta do Sidecar quando a miniatura não pode ser baixada.
+
+A imagem só é usada quando está dentro da Library, é um arquivo JPEG, PNG, GIF ou WebP do tamanho que o Sidecar diz, e o Sidecar traz a mesma Source, key e URL de imagem da Ref. O `look` não decodifica WebP, GIF nem uma imagem muito grande (acima de 4096 px, ou um JPEG a partir de uns 10 megapixels), então pede essas à Source. Uma imagem da Library nunca entra no cache compartilhado. Os motivos estão no [ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md).
+
 ## Confinamento de caminho e segurança
 
 Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os dois lados são defensivos. Estas regras são testadas em `test/library/` e `test/server/library.test.ts`.

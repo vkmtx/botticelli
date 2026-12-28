@@ -147,7 +147,7 @@ Todos os passos estão prontos. A ferramenta `search` em `src/server/tools/read.
 
 ![TAB. II — Cribrum](../assets/plates/tab-ii-cribrum.jpg)
 
-O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)).
+O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)). O servidor faz uma exceção: uma imagem já salva na Library é reduzida para o `look` ([ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md)).
 
 | Passo | Função | O que faz |
 |---|---|---|

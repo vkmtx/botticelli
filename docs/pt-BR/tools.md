@@ -423,7 +423,7 @@ Resultado:
 
 ![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
-Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias.
+Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias. Uma Ref salva na Library é mostrada a partir do arquivo salvo, sem download ([detalhes](./library-and-moodboards.md#usar-de-novo-uma-ref-salva)).
 
 Uma imagem direta da CDN também funciona. Este é um `look` com `size: "thumb"` de uma URL `i.pinimg.com`:
 
@@ -543,7 +543,7 @@ Resultado:
 }
 ```
 
-Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
+Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original. Quando a miniatura não pode ser baixada, uma Ref salva responde com a paleta do Sidecar.
 
 ### `frames`
 
@@ -672,7 +672,7 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
 
 Quando o `index.json` faltava ou estava quebrado, o save escreve um novo a partir dos Sidecars e o resultado avisa em `rebuilt` ([detalhes](./library-and-moodboards.md#quando-o-indexjson-falta-ou-está-quebrado)).
 
-A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
+A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. Uma Ref que outro Board já tem é copiada de lá, sem download. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
 
 **Erros**
 

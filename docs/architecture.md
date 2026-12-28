@@ -147,7 +147,7 @@ Every step is built. The `search` tool in `src/server/tools/read.ts` chains them
 
 ![TAB. II — Cribrum](assets/plates/tab-ii-cribrum.jpg)
 
-The Pipeline is source-agnostic. Every step is a pure function of its input. It works on thumbnails, never on originals ([ADR 0003](./adr/0003-no-native-deps.md)).
+The Pipeline is source-agnostic. Every step is a pure function of its input. It works on thumbnails, never on originals ([ADR 0003](./adr/0003-no-native-deps.md)). The server makes one exception: an image already saved in the Library is scaled down for `look` ([ADR 0007](./adr/0007-saved-images-stand-for-their-refs.md)).
 
 | Step | Function | What it does |
 |---|---|---|

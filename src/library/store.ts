@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs';
-import { lstat, mkdir, rm } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
@@ -444,5 +444,55 @@ async function onDisk(file: string): Promise<Stats | undefined> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw err;
+  }
+}
+
+/** The image of a ref as some Board already holds it, with its Sidecar. */
+export interface SavedImage {
+  image: FetchedImage;
+  sidecar: Sidecar;
+}
+
+/** The image type by its first bytes: neither a Sidecar nor a file name proves what a file is. */
+function imageType(bytes: Uint8Array): string | undefined {
+  const head = Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(12, bytes.byteLength)).toString('latin1');
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (/^GIF8[79]a/.test(head)) return 'image/gif';
+  if (/^RIFF.{4}WEBP$/s.test(head)) return 'image/webp';
+  return undefined;
+}
+
+/**
+ * Looks for the ref in every Board. A Library can come with a cloned project, so the saved image stands for the ref
+ * only when it is a whole image file inside the Library, and its Sidecar names the same image URL.
+ */
+export async function findImage(root: string, ref: Ref): Promise<SavedImage | undefined> {
+  const { boards } = (await readIndex(root)).index;
+  // `save` puts the key in the file name, so only the Sidecars that can match are read.
+  const key = `_${safeKey(ref.key)}`;
+  for (const slug of Object.keys(boards).filter(isSlug)) {
+    const boardDir = path.join(root, slug);
+    for (const file of boards[slug]!.files.filter((f) => f.includes(key))) {
+      const sidecar = await readSidecar(root, boardDir, file);
+      if (sidecar?.ref?.source !== ref.source || sidecar.ref.key !== ref.key || sidecar.ref.imageUrl !== ref.imageUrl) continue;
+      const bytes = await readImage(root, path.join(boardDir, file), sidecar.bytes);
+      const mimeType = bytes && imageType(bytes);
+      if (bytes && mimeType) {
+        return { image: { bytes, mimeType, url: typeof sidecar.imageUrl === 'string' ? sidecar.imageUrl : ref.imageUrl }, sidecar };
+      }
+    }
+  }
+  return undefined;
+}
+
+/** The file, when it is inside the Library, within the size limit and as long as its Sidecar says. */
+async function readImage(root: string, file: string, size: number): Promise<Uint8Array | undefined> {
+  try {
+    const info = await stat(assertInside(root, file));
+    if (!info.isFile() || info.size !== size || size > DEFAULT_MAX_BYTES) return undefined;
+    return new Uint8Array(await readFile(file));
+  } catch {
+    return undefined;
   }
 }

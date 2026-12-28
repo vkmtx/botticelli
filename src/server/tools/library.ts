@@ -6,6 +6,7 @@ import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
 import {
   boardFolder,
+  findImage,
   MAX_BOARD_NAME,
   noteRef,
   openLibrary,
@@ -69,9 +70,12 @@ async function saveOne(
     const { board: name, rebuilt, ...file } = noted;
     return { board: name, rebuilt, entry: { input, stable, title, ...file } };
   }
-  const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
-  // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
-  const prepared = (await prepare(ctx, [ref])).refs[0];
+  // Another Board may have it: then its file is copied, with the palette and dhash of its Sidecar. Its note stays there.
+  const copy = await findImage(ctx.root, ref);
+  const image = copy?.image ?? (await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original'));
+  const known = savedRef(copy?.sidecar)?.ref;
+  // Otherwise dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
+  const prepared = known?.palette && known.dhash ? known : (await prepare(ctx, [ref])).refs[0];
   const extra = prepared ? { palette: prepared.palette, dhash: prepared.dhash } : undefined;
   const { board: name, created, rebuilt, ...saved } = await saveRef({
     root: ctx.root,
@@ -186,7 +190,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
     'save',
     {
       description:
-        'Download the original image of each Ref (a Handle like #3 or p:3f9a, a pin URL or id) into the ' +
+        'Save the original image of each Ref (a Handle like #3 or p:3f9a, a pin URL or id) into the ' +
         'Library under the Board, with a Sidecar holding its source, palette and dhash. One failure does ' +
         'not stop the rest. Returns {board, saved, failed}; check the title of each saved Ref. `created: true` means ' +
         'the Board is new: if you meant one that exists, the name was mistyped.',
