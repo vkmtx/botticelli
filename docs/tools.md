@@ -542,7 +542,7 @@ Result:
 }
 ```
 
-Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
+Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. Each one is a colour of the image, not an average of unlike colours. When an image has more than 5, they are chosen by size and by how different they are, so a small accent can win over one more shade of the main colour. A colour on less than about 1% of the picture is left out. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
 
 ### `frames`
 
