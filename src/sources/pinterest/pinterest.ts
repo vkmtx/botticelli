@@ -702,11 +702,22 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
    * answers only to a login, is asked: only its refusal counts, never a failure to answer. Calls at the same
    * time share the question, so it takes no cancel, and its answer stands for a while: a session that works
    * is not asked about on every request. True too when `sent` is no longer the login in use.
+   * It asks with the cookies `sent` holds now, which Pinterest may have renewed since the file was read.
+   * When those are refused, the ones in the file are asked about: if they still work, `sent` goes back to them.
    */
   function loginRefused(sent: Session): Promise<boolean> {
     if (sent !== session || !login) return Promise.resolve(true);
     if (loginCheck?.of !== sent || Date.now() - loginCheck.at >= LOGIN_CHECK_MS) {
-      loginCheck = { of: sent, at: Date.now(), refused: probeLogin(login.jar).then((answer) => answer === false) };
+      const fromFile = login.jar;
+      const check = async (): Promise<boolean> => {
+        const held = sent.cookies();
+        if ((await probeLogin(held)) !== false) return false;
+        if (held.size === fromFile.size && [...held].every(([name, value]) => fromFile.get(name) === value)) return true;
+        const answer = await probeLogin(fromFile);
+        if (answer === true) sent.reset();
+        return answer === false;
+      };
+      loginCheck = { of: sent, at: Date.now(), refused: check() };
     }
     return loginCheck.refused;
   }
