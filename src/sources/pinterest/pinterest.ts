@@ -131,6 +131,12 @@ function sessionExpiry(cookies: BrowserCookie[]): number | undefined {
   return ends;
 }
 
+/**
+ * The endpoint works and says the pin or the board does not exist. A resource Pinterest no longer has also
+ * answers 404, but with no resource_response, so its error never carries this message (seen 2026-12-28).
+ */
+const isMissingItem = (err: SourceError): boolean => err.status === 404 && /^\w+: (?:Pin|Board) not found\b/i.test(err.message);
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
 
@@ -597,6 +603,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     const failures: string[] = [];
     let status: number | undefined;
+    /** The last answer; a 5xx here is Pinterest being down, not a moved endpoint. */
+    let last: SourceError | undefined;
+    /** A rate limit or a missing item settles it, whatever a later endpoint adds. */
+    let settled = false;
     for (const candidate of tried) {
       try {
         const reply = await attempt(capability, candidate, vars, bookmark);
@@ -607,12 +617,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (!(err instanceof SourceError)) throw err;
         failures.push(err.message);
         status = err.status ?? status;
+        last = err;
+        settled ||= err.status === 429 || isMissingItem(err);
       }
     }
     const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
     const msg = `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`;
     const failed = new SourceError(SOURCE, msg, status);
-    if (solo || bookmark) throw failed;
+    if (solo || bookmark || settled || (last?.status ?? 0) >= 500) throw failed;
 
     const found = huntOnce(capability, vars);
     if (!found) throw failed;

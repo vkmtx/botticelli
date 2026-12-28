@@ -114,7 +114,7 @@ Defina `BOTTICELLI_TIMEOUT_MS` com um número positivo. Zero ou algo que não se
 
 > **Status:** pronto (M4, #5). O Hunter roda sozinho; o `health` é uma ferramenta.
 
-**O Hunter** roda quando todos os Candidates de uma Capability falham numa primeira chamada.
+**O Hunter** roda quando todos os Candidates de uma Capability falham numa primeira chamada, e as falhas dizem que o próprio endpoint mudou ([Limites](#limites-do-hunter)).
 
 1. Ele abre um Chrome ou Chromium sem interface com `playwright-core`, na [ordem de abertura do navegador](#ordem-de-abertura-do-navegador) abaixo, sempre com o sandbox do Chromium ligado. Ele nunca baixa um navegador ([ADR 0003](../adr/0003-no-native-deps.md)). O `playwright-core` é uma dependência opcional e só é carregado quando uma caçada roda de fato.
 2. Ele carrega a página equivalente do site de verdade, montada a partir do Candidate padrão embutido (nunca de um aprendido), só em `https://www.pinterest.com`. Ele rola a página até três vezes.
@@ -138,10 +138,11 @@ O que o Hunter se recusa a guardar, porque uma requisição capturada é dado de
 | Nenhum placeholder para a identidade da chamada (`{query}` na busca, `{pin}` em related, `get` e busca visual, `{board_id}` ou `{board_path}` num board) | Uma busca capturada por "poster" responderia "poster" para sempre |
 | A busca da chamada (3 caracteres ou mais; crua, com `%` ou com `+`), o id do pin ou o board ainda em algum lugar fora de um placeholder, URLs aninhadas e texto livre incluídos. Uma busca que é uma palavra das próprias requisições fixas do Pinterest (`pins`, `typed`, `search`…) não dá para distinguir e não é conferida | O arquivo aprendido guardaria uma busca privada, e a repetiria, para sempre |
 
-Limites:
+#### Limites do Hunter
 
 - Uma vez por Capability por processo. Todos os chamadores dividem essa caçada: uma chamada que falha enquanto ela roda espera por ela e depois repete o resultado com a própria busca. Uma caçada que falhou não se repete até o servidor reiniciar.
 - Nenhuma caçada num erro de rede, numa entrada recusada, numa Capability sem suporte, ou numa chamada com `cursor` (essa chamada tem que ficar no endpoint que emitiu o cursor).
+- Nenhuma caçada quando o endpoint está bem e a resposta é sobre outra coisa: um limite de requisições (`429`), um erro do servidor (`5xx`) como última resposta, ou um `404` com o `Pin not found` ou `Board not found` do próprio Pinterest. Uma chamada assim não gasta a caçada da sua Capability. Um nome de recurso que o Pinterest não conhece mais também responde `404`, mas sem `resource_response` (medido em 2026-12-28), então ele ainda aciona uma caçada.
 - `BOTTICELLI_HUNTER=off` o desliga, no caminho automático e no `health` ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 - Com login, o navegador recebe os cookies do login, só para `.pinterest.com`. Nenhum valor de cookie aparece num motivo, num log ou no resultado de uma ferramenta ([ADR 0004](../adr/0004-optional-login.md)).
 - O navegador passa pelo mesmo proxy de toda outra requisição (`BOTTICELLI_PROXY`, depois as variáveis padrão). Um `usuário:senha` na URL do proxy vai para o navegador separado do servidor e nunca aparece num motivo ou num log.
@@ -166,6 +167,8 @@ O Hunter tenta nesta ordem e fica com o primeiro que abre. Ele nunca baixa um. O
 Toda abertura do Hunter é sem interface; a [janela de login](./login.md) usa a mesma ordem, mas abre uma janela visível. O sandbox do Chromium fica ligado nos dois casos, e a abertura passa pelo proxy quando há um. Quando nenhum abre, o motivo é `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Solução de problemas / FAQ
+
+**`PinResource: Pin not found` ou `BoardResource: Board not found`.** O pin ou o board não existe, foi apagado, ou o link tem um erro de digitação. O Pinterest diz `Board not found` também para um usuário que não existe. O endpoint funciona, então o Hunter não roda.
 
 **A busca de repente falha com HTTP 4xx em todos os endpoints.** O Pinterest provavelmente mudou o recurso. Abra uma issue "source broken" com o texto do erro e a data. Não cole cookies.
 

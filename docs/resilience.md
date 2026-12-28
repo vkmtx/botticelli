@@ -114,7 +114,7 @@ Set `BOTTICELLI_TIMEOUT_MS` to a positive number. Zero or a non-number falls bac
 
 > **Status:** built (M4, #5). The Hunter runs by itself; `health` is a tool.
 
-**The Hunter** runs when every Candidate of a Capability fails on a first call.
+**The Hunter** runs when every Candidate of a Capability fails on a first call, and the failures say the endpoint itself changed ([Limits](#hunter-limits)).
 
 1. It opens a headless Chrome or Chromium with `playwright-core`, in the [browser launch order](#browser-launch-order) below, always with the Chromium sandbox on. It never downloads a browser ([ADR 0003](./adr/0003-no-native-deps.md)). `playwright-core` is an optional dependency and is loaded only when a hunt really runs.
 2. It loads the equivalent page of the real site, built from the bundled default Candidate (never a learned one), on `https://www.pinterest.com` only. It scrolls up to three times.
@@ -138,10 +138,11 @@ What the Hunter refuses to persist, because a sniffed request is third-party inp
 | No placeholder for the caller's identity (`{query}` for search, `{pin}` for related, `get` and visual search, `{board_id}` or `{board_path}` for a board) | A captured "poster" search would answer "poster" forever |
 | The caller's query (3 characters or more; raw, percent- or `+`-encoded), pin id or board still somewhere outside a placeholder, nested URLs and free text included. A query that is a word of Pinterest's own fixed requests (`pins`, `typed`, `search`…) cannot be told apart and is not checked | The learned file would keep a private search, and replay it, forever |
 
-Limits:
+#### Hunter limits
 
 - Once per Capability per process. Every caller shares that one hunt: a call that fails while it runs waits for it, then replays the result with its own query. A failed hunt is not retried until the server restarts.
 - No hunt on a network error, a refused input, an unsupported Capability, or a call with a `cursor` (that call must stay on the endpoint that issued the cursor).
+- No hunt when the endpoint is fine and the answer is about something else: a rate limit (`429`), a server error (`5xx`) as the last answer, or a `404` with Pinterest's own `Pin not found` or `Board not found`. Such a call does not use up the hunt of its Capability. A resource name Pinterest no longer knows also answers `404`, but with no `resource_response` (measured 2026-12-28), so it still starts a hunt.
 - `BOTTICELLI_HUNTER=off` turns it off, for the automatic path and for `health` ([Configuration](./configuration.md#environment-variables-built)).
 - With a login, the browser gets the login cookies, scoped to `.pinterest.com` only. No cookie value appears in a reason, a log or a tool result ([ADR 0004](./adr/0004-optional-login.md)).
 - The browser goes through the same proxy as every other request (`BOTTICELLI_PROXY`, then the standard variables). A `user:pass` in the proxy URL is handed to the browser apart from the server and never appears in a reason or a log.
@@ -166,6 +167,8 @@ The Hunter tries these in order and takes the first that starts. It never downlo
 Every Hunter launch is headless; the [login window](./login.md) uses the same order but opens a visible window. The Chromium sandbox is on either way, and the launch goes through the proxy when one is set. When none starts, the reason is `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Troubleshooting / FAQ
+
+**`PinResource: Pin not found` or `BoardResource: Board not found`.** The pin or the board does not exist, was deleted, or the link has a typo. Pinterest says `Board not found` for an unknown user too. The endpoint works, so the Hunter does not run.
 
 **Search suddenly fails with HTTP 4xx on every endpoint.** Pinterest probably changed the resource. Open a "source broken" issue with the error text and date. Do not paste cookies.
 
