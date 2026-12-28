@@ -31,7 +31,7 @@ import {
   type ServerContext,
 } from '../context.js';
 import type { Numbered } from '../handles.js';
-import { collectionDetails, details, summary } from '../summary.js';
+import { collectionDetails, details, link, summary } from '../summary.js';
 
 const text = z.string().trim();
 const filtersShape = z
@@ -198,7 +198,11 @@ function countReasons(reasons: string[]): { reason: string; count: number }[] {
   return [...counts].map(([reason, count]) => ({ reason, count }));
 }
 
-/** The Source and the string it should look up: a Handle → its Ref's own Source, a URL → the Source that owns it, else the first capable one. */
+/**
+ * The Source and the string it should look up: a Handle → its Ref's own Source, a URL → the Source that
+ * owns it, else the first capable one. A Ref with neither id nor page cannot be looked up, only its
+ * image seen, so it is refused here, before any request.
+ */
 async function lookupTarget(
   ctx: ServerContext,
   input: string,
@@ -206,9 +210,24 @@ async function lookupTarget(
 ): Promise<{ source: Source; arg: string }> {
   const resolved = ctx.handles.resolve(input);
   if (typeof resolved !== 'string') {
-    return { source: sourceFor(ctx, resolved.source), arg: resolved.pageUrl ?? resolved.id ?? resolved.key };
+    const source = sourceFor(ctx, resolved.source);
+    const arg = resolved.pageUrl || resolved.id;
+    if (!arg) throw new RefusedError(noPage(input, source, resolved));
+    return { source, arg };
   }
   return { source: ownerOf(ctx, resolved) ?? firstWith(ctx, cap), arg: resolved };
+}
+
+/** Says so with the Handle the agent sent (never the Ref's internal key) and what does work. */
+function noPage(handle: string, source: Source, ref: Ref): string {
+  const collection = link(ref.collection?.url);
+  return [
+    `${handle} has no page of its own to look up.`,
+    source.login && `Log in with the login tool (source "${source.id}") and search again: refs found logged in can be looked up.`,
+    collection && `The collection it is in opens with the collection tool: ${collection}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /** First Source with the Capability; none → the first Source, so requireCapability names it. */

@@ -57,7 +57,7 @@ A Source lê até 12 páginas para completar o `limit`, mas um filtro muito aper
 
 ### Uma Ref de search não funciona em related
 
-Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). Em `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). `related` e `visual_search` os recusam antes de qualquer requisição: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (a última frase só quando a Ref diz qual é o board; abra esse board com `collection`). Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -98,7 +98,8 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id (só sem login) | Passe a URL ou o id de um pin |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin | Passe a URL ou o id de um pin |
+| `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` | `related` ou `visual_search` recebeu um Handle sem pin id (um resultado sem login) | Chame `login` e busque de novo, abra o board com `collection`, ou passe um link de pin |
 | `<url> is not a pin. …` | A URL é de um board ou de um perfil | Use `collection` para boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada de `collection` não é um board | Passe a URL do board |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id `e1_…` ou uma URL `/pin/e1_…/` (`related` diz `cannot related`) | Use um link de pin de verdade |

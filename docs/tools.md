@@ -78,7 +78,7 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 
 How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
-Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. It does not work in `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. `related` and `visual_search` refuse it before asking Pinterest anything, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
 ## Find
 
@@ -235,7 +235,7 @@ Result, trimmed:
 
 The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` is one hop: you cannot chain it from its own results. With a [login](./login.md) the ids are real and `related` chains. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
-**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result has no page to look up, and `related` and `visual_search` answer `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` The message uses the Handle you sent. The last sentence is there only when the Ref names its board.
 
 ### `collection`
 

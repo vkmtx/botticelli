@@ -78,7 +78,7 @@ Toda Ref em um resultado traz os dois: `handle` (`#3`) e `stable` (`p:3f9a`). Os
 
 Como uma string que não é um Handle é lida: o servidor consulta primeiro o `get` do Pinterest. Se o `get` disser "isto não é um pin" e a string for uma URL http(s), ela vira uma Ref de imagem. Aí o passo de download decide: só URLs `https` em `*.pinimg.com` são baixadas. Qualquer outro host é recusado com `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` Uma URL de board nunca vira imagem: ela é recusada como `… is not a pin`.
 
-As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save`, `palette` e `get`. Não funciona em `related`, porque não há um pin para consultar. Cole uma URL de pin nesses casos, ou configure um [login](./login.md): aí os resultados de busca trazem pin ids reais. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related).
+As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save`, `palette` e `get`. `related` e `visual_search` o recusam antes de perguntar qualquer coisa ao Pinterest, porque não há um pin para consultar. Cole uma URL de pin nesses casos, ou configure um [login](./login.md): aí os resultados de busca trazem pin ids reais. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related).
 
 ## Find (encontrar)
 
@@ -235,7 +235,7 @@ Resultado, cortado:
 
 As Refs são numeradas a partir de `#1`. Sem login elas não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Com um [login](./login.md) os ids são reais e o `related` encadeia. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
-**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca dá, no `related`, `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela.
 
 ### `collection`
 

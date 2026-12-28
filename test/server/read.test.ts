@@ -555,6 +555,49 @@ describe('related and collection', () => {
   });
 });
 
+describe('a Handle whose ref has no page of its own', () => {
+  const board = 'https://www.pinterest.com/ana/inspo/';
+  const pageless = (over: Partial<Ref> = {}) => makeRef('c8864fd72613f8d4', { id: undefined, pageUrl: undefined, title: 'anon', ...over });
+
+  it.each(['related', 'visual_search'])('%s refuses it before any request, naming the handle that was sent', async (tool) => {
+    for (const capabilities of [{ visualSearch: true }, { visualSearch: false }]) {
+      const source = fakeSource([pageless({ collection: { url: board } })], { capabilities, login: async () => 'ok' });
+      const client = await connect(await makeCtx({ sources: [source] }));
+      const found = json(await call(client, 'search', { query: 'x' })).refs[0];
+      const before = source.calls.fetchImage.length;
+      for (const handle of ['#1', found.stable]) {
+        const res = await call(client, tool, { ref: handle });
+        expect(res.isError).toBe(true);
+        expect(text(res)).toContain(`${handle} has no page of its own`);
+        expect(text(res)).toContain('login tool');
+        expect(text(res)).toContain('search again');
+        expect(text(res)).toContain(`collection tool: ${board}`);
+        expect(text(res)).not.toContain('c8864fd72613f8d4');
+      }
+      expect([source.calls.related, source.calls.visualSearch, source.calls.get]).toEqual([[], [], []]);
+      expect(source.calls.fetchImage).toHaveLength(before);
+    }
+  });
+
+  it('offers no login when the Source has none, and no collection when the ref names none', async () => {
+    const source = fakeSource([pageless()]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'related', { ref: '#1' });
+    expect(text(res)).toContain('#1 has no page of its own');
+    expect(text(res)).not.toMatch(/log ?in|collection/i);
+    expect(source.calls.related).toEqual([]);
+  });
+
+  it('an id alone is enough to look it up', async () => {
+    const source = fakeSource([pageless({ id: '77' })]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    await call(client, 'related', { ref: '#1' });
+    expect(source.calls.related).toEqual(['77']);
+  });
+});
+
 describe('visual_search', () => {
   const login = { visualSearch: true };
 

@@ -57,7 +57,7 @@ The Source reads up to 12 pages to fill `limit`, but a very tight filter can sti
 
 ### A ref from search does not work in related
 
-Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). In `related` they fail with `"<key>" is not a pin. …`. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
+Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). `related` and `visual_search` refuse them before any request: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (the last sentence only when the Ref names its board; open that board with `collection`). With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
 
 ### Network errors
 
@@ -98,7 +98,8 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 
 | Message | Cause | Fix |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address. Also shown for a search-result Handle with no pin id (logged out only) | Pass a pin URL or id |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address | Pass a pin URL or id |
+| `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` | `related` or `visual_search` got a Handle with no pin id (a logged-out result) | Call `login` and search again, open the board with `collection`, or pass a pin link |
 | `<url> is not a pin. …` | A board or profile URL | Use `collection` for boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input to `collection` is not a board | Pass the board URL |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | An `e1_…` id or `/pin/e1_…/` URL (`related` says `cannot related`) | Use a real pin link |
