@@ -46,6 +46,11 @@ describe('boardSlug', () => {
     expect(() => boardSlug('../')).toThrow(RefusedError);
     expect(() => boardSlug('日本語')).toThrow(RefusedError);
   });
+  it('refuses an oversized name at once, before any work that grows with its length', () => {
+    const started = performance.now();
+    expect(() => boardSlug(`a${'-'.repeat(200_000)}a`)).toThrow(/200002 characters/);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('assertInside', () => {

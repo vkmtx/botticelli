@@ -29,7 +29,7 @@ refs/
 
 Regras de nome:
 
-- A pasta de um Board é o nome do Board como slug: Unicode NFKC, minúsculas, só `a-z`, `0-9`, `-` e `_`, as outras sequências viram `-`, no máximo 60 caracteres. Um nome que não deixa nada aproveitável é recusado.
+- A pasta de um Board é o nome do Board como slug: Unicode NFKC, minúsculas, só `a-z`, `0-9`, `-` e `_`, as outras sequências viram `-`, no máximo 60 caracteres. Um nome com mais de 120 caracteres é recusado, e também um que não deixa nada aproveitável.
 - Um arquivo é `NN_<key>.<ext>`. `NN` é o maior número que já existe naquele Board mais um, com pelo menos dois dígitos. `<key>` é a `key` da Ref limpa para `A-Z a-z 0-9 - _`, com no máximo 60 caracteres.
 - A extensão vem do tipo MIME: `jpg`, `png`, `gif`, `webp` ou `mp4`. Qualquer outro tipo é recusado.
 - O Sidecar é o nome do arquivo mais `.json`.
@@ -119,6 +119,7 @@ Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os
 | Índice atômico | O `index.json` é escrito em um arquivo temporário e renomeado por cima do antigo |
 | Limite de tamanho | 30 MB por arquivo por padrão (opção `maxBytes`). Um arquivo maior é recusado |
 | Nomes de Board seguros | Um Board chamado `__proto__` ou `constructor` é uma chave comum, não um risco de protótipo |
+| Nomes com limite | O tamanho do nome de um Board, de uma chave do `index.json` ou da key de uma Ref é conferido ou cortado antes de qualquer outra coisa. Uma entrada do índice com a chave longa demais é pulada |
 | Só tipos conhecidos | Só os cinco tipos MIME acima são escritos |
 
 Um limite que vale conhecer: os saves dentro de um mesmo processo esperam a sua vez, então o `index.json` não perde atualizações. Dois processos salvando na mesma Library ao mesmo tempo não são coordenados.

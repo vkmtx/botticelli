@@ -243,6 +243,30 @@ describe('hostile library contents', () => {
   });
 });
 
+describe('oversized names', () => {
+  // Work that grows with the square of the length takes tens of seconds here; linear work takes milliseconds.
+  const LONG = `a${'-'.repeat(200_000)}a`;
+
+  it('skips an oversized index entry and keeps the other boards', async () => {
+    await saveRef({ root, board: 'b', ref: makeRef('a'), image: makeImage() });
+    const file = path.join(root, 'index.json');
+    const index = await readJson(file);
+    index.boards[LONG] = { name: 'x', files: [] };
+    index.boards.named = { name: LONG, files: [] };
+    await writeFile(file, JSON.stringify(index));
+    const started = performance.now();
+    expect((await listBoards(root)).map((b) => [b.slug, b.name])).toEqual([['b', 'b'], ['named', 'named']]);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }, 120_000);
+
+  it('saves a ref with an oversized key under a short file name', async () => {
+    const started = performance.now();
+    const saved = await saveRef({ root, board: 'b', ref: makeRef(LONG), image: makeImage() });
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(path.basename(saved.path)).toBe('01_a.jpg');
+  }, 120_000);
+});
+
 describe('board names that collide with Object.prototype', () => {
   it.each(['Constructor', '__proto__', 'toString', 'hasOwnProperty'])('saves and lists a board named %s', async (name) => {
     const a = await saveRef({ root, board: name, ref: makeRef('a'), image: makeImage() });

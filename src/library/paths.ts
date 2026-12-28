@@ -3,6 +3,8 @@ import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 
 const MAX_SLUG = 60;
+/** Longest Board name a tool takes. */
+export const MAX_BOARD_NAME = 120;
 
 /** The Library folder: `<cwd>/refs` unless configured, always absolute. */
 export function libraryRoot(opts: { cwd: string; configured?: string }): string {
@@ -11,6 +13,10 @@ export function libraryRoot(opts: { cwd: string; configured?: string }): string 
 
 /** Folder-safe name of a Board: NFKC, lowercase, `[a-z0-9-_]` only, at most 60 characters. */
 export function boardSlug(name: string): string {
+  // Checked first: everything below does work that grows with the length.
+  if (name.length > MAX_BOARD_NAME) {
+    throw new RefusedError(`Board name has ${name.length} characters; the most is ${MAX_BOARD_NAME}`);
+  }
   const slug = name
     .normalize('NFKC')
     .toLowerCase()
@@ -20,6 +26,11 @@ export function boardSlug(name: string): string {
     .replace(/-+$/g, '');
   if (!slug) throw new RefusedError(`Board name ${JSON.stringify(name)} leaves nothing usable for a folder name`);
   return slug;
+}
+
+/** True for a key that can be a Board's folder. Keys of index.json come from a file, so the length is checked first. */
+export function isSlug(key: string): boolean {
+  return key.length <= MAX_SLUG && /^[a-z0-9_-]+$/.test(key) && !key.startsWith('-') && !key.endsWith('-');
 }
 
 function isInside(root: string, target: string): boolean {

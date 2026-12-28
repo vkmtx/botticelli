@@ -29,7 +29,7 @@ refs/
 
 Naming rules:
 
-- A Board folder is the Board name as a slug: Unicode NFKC, lowercase, only `a-z`, `0-9`, `-` and `_`, other runs become `-`, at most 60 characters. A name that leaves nothing usable is refused.
+- A Board folder is the Board name as a slug: Unicode NFKC, lowercase, only `a-z`, `0-9`, `-` and `_`, other runs become `-`, at most 60 characters. A name of more than 120 characters is refused, and so is one that leaves nothing usable.
 - A file is `NN_<key>.<ext>`. `NN` is the highest number already in that Board plus one, with at least two digits. `<key>` is the Ref's `key` cleaned to `A-Z a-z 0-9 - _`, at most 60 characters.
 - The extension comes from the MIME type: `jpg`, `png`, `gif`, `webp` or `mp4`. Any other type is refused.
 - The Sidecar is the file name plus `.json`.
@@ -119,6 +119,7 @@ Saving writes files, and a cloned project can ship a Library, so both ways are b
 | Atomic index | `index.json` is written to a temporary file and renamed over the old one |
 | Size limit | 30 MB per file by default (`maxBytes` option). A bigger file is refused |
 | Safe board names | A board called `__proto__` or `constructor` is an ordinary key, not a prototype hazard |
+| Bounded names | The length of a Board name, an `index.json` key or a Ref's key is checked or cut before anything else is done with it. An index entry whose key is too long is skipped |
 | Known types only | Only the five MIME types above are written |
 
 One limit to know: saves inside one process take turns, so `index.json` does not lose updates. Two processes saving to the same Library at the same time are not coordinated.

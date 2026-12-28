@@ -3,7 +3,7 @@ import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, stat, writeF
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
-import { assertInside, boardSlug } from './paths.js';
+import { assertInside, boardSlug, isSlug, MAX_BOARD_NAME } from './paths.js';
 
 /** `<file>.json`: where a saved ref came from, next to the image itself. */
 export interface Sidecar {
@@ -48,8 +48,8 @@ interface LibraryIndex {
 
 const DEFAULT_MAX_BYTES = 30 * 1024 * 1024;
 const MAX_KEY = 60;
-/** Longest Board name a tool takes. */
-export const MAX_BOARD_NAME = 120;
+/** A Ref's key comes from outside: only this much of it is looked at. */
+const MAX_KEY_READ = 300;
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -69,6 +69,7 @@ function extensionFor(mimeType: string): string {
 
 function safeKey(key: string): string {
   const safe = key
+    .slice(0, MAX_KEY_READ)
     .normalize('NFKC')
     .replace(/[^A-Za-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
@@ -320,12 +321,5 @@ function usableName(slug: string, name: string): string {
 /** Every board in the library, as recorded in index.json. A hand-made key that is not a slug opens another board, or none: left out. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
   const { boards } = await readIndex(root);
-  const isSlug = (key: string) => {
-    try {
-      return boardSlug(key) === key;
-    } catch {
-      return false;
-    }
-  };
   return Object.entries(boards).filter(([key]) => isSlug(key)).map(([slug, { name, files }]) => ({ slug, name: usableName(slug, name), files: [...files] }));
 }
