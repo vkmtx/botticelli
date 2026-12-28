@@ -146,9 +146,19 @@ python3 scripts/roadmap/render.py --font /path/to/Cinzel.ttf
 
 This writes `docs/assets/plates/roadmap.jpg`. Update the status line and the table in [Roadmap](./roadmap.md) and the image description in the README. Commit all of it on a `docs/` branch.
 
-## What is not done
+## Publishing to npm (planned)
 
-Publishing to npm is not done. It is part of M7 ([#8](https://github.com/vkmtx/botticelli/issues/8)). The maintainer confirms it before it happens. Until then, every release page tells people to install from the tarball.
+Publishing to npm is not done. It is part of M7 ([#8](https://github.com/vkmtx/botticelli/issues/8)). Until then, every release page tells people to install from the tarball. The `release` workflow has no publish step.
+
+The first publish has a fixed order. npm can only set up a trusted publisher for a package that already exists, so the first version cannot come from CI. The npm facts here are from the npm docs on [trusted publishing](https://docs.npmjs.com/trusted-publishers/) and [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust/), checked 2026-12-28.
+
+1. **Get the owner's approval** for the package name and the version. Nothing is published without it.
+2. **Publish the first version by hand.** Download the tarball from the GitHub release, [verify it](#6-verify-the-tarball), then publish that file from your own machine with `npm publish botticelli-X.Y.Z.tgz`, signed in with two-factor authentication. This version has no npm provenance.
+3. **Have the publishing workflow ready.** It needs `id-token: write`, npm 11.5.1 or later and Node 22.14.0 or later. Writing it is part of M7.
+4. **Configure the trusted publisher** in the package settings on npmjs.com: the repository and the workflow file name. Under allowed actions, select `npm publish` if the workflow publishes directly. A new configuration only allows `npm stage publish` by default.
+5. **Complete the first publish from CI within 2 days.** A new configuration that has no successful publish in that time expires. Delete it and create it again. npm never accepts the same version twice ([unpublish policy](https://docs.npmjs.com/policies/unpublish/)), so this publish needs a new release.
+
+After that works, npm recommends restricting token access: in the package's publishing access settings, require two-factor authentication and disallow tokens.
 
 ## Troubleshooting / FAQ
 
