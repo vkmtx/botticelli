@@ -130,6 +130,33 @@ describe('registry', () => {
     expect(JSON.parse(fs.readFileSync(target, 'utf8'))).toEqual({ search: [A] });
   });
 
+  it.skipIf(process.platform === 'win32')('a link whose target does not exist yet stays a link, and the target is created', () => {
+    const file = tmpFile();
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true });
+    // relative links, one after the other, into a folder that is not there either
+    fs.symlinkSync('second.json', file);
+    fs.symlinkSync(path.join('dotfiles', 'endpoints.json'), path.join(dir, 'second.json'));
+    createRegistry({ defaults: {}, file }).promote('search', A);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(fs.lstatSync(path.join(dir, 'second.json')).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'dotfiles', 'endpoints.json'), 'utf8'))).toEqual({ search: [A] });
+  });
+
+  it.skipIf(process.platform === 'win32')('a link that leads back to itself is left alone, and the failed save is logged', () => {
+    const file = tmpFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.symlinkSync(file, file);
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      expect(() => createRegistry({ defaults: {}, file }).promote('search', A)).not.toThrow();
+      expect(write).toHaveBeenCalled();
+      expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('BOTTICELLI_ENDPOINTS_FILE decides the default location', () => {
     const file = tmpFile();
     vi.stubEnv('BOTTICELLI_ENDPOINTS_FILE', file);

@@ -64,6 +64,7 @@ Placeholders are `{name}` inside any string, including nested values. They are f
 - File: `BOTTICELLI_ENDPOINTS_FILE`, else `~/.config/botticelli/endpoints.json`. The folder is created if missing. The file is written owner-only (`0600`, also over an older file) on macOS and Linux.
 - The file is a JSON object from Capability name to an array of Candidates. Entries with a bad shape are ignored. An unreadable file counts as empty.
 - The file is read once when the Pinterest source is created. A running process does not re-read it to choose a Candidate. Before it saves a promotion, it reads the file again and changes only that Capability, so several servers on one file keep what each other learned. The new file replaces the old one in one step, so no process reads half of it.
+- The file can be a symlink, for example into your dotfiles. The link stays, and the file it points at is written, or created when it is not there yet.
 - `promote` never throws. If it cannot write, it prints `[botticelli] could not save endpoint registry to <file>: <reason>` to stderr and carries on.
 
 To fix a broken endpoint yourself, add a Candidate. See [CONTRIBUTING.md](../CONTRIBUTING.md#fixing-a-broken-endpoint).

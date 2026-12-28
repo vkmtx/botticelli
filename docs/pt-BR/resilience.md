@@ -64,6 +64,7 @@ Os placeholders são `{name}` dentro de qualquer string, inclusive em valores an
 - Arquivo: `BOTTICELLI_ENDPOINTS_FILE`, senão `~/.config/botticelli/endpoints.json`. A pasta é criada se não existir. No macOS e no Linux o arquivo é gravado só para o dono (`0600`, também por cima de um arquivo antigo).
 - O arquivo é um objeto JSON do nome da Capability para uma lista de Candidates. Entradas com formato ruim são ignoradas. Um arquivo ilegível conta como vazio.
 - O arquivo é lido uma vez, quando a Source Pinterest é criada. Um processo em execução não o lê de novo para escolher um Candidate. Antes de gravar uma promoção, ele lê o arquivo de novo e muda só aquela Capability, então vários servidores no mesmo arquivo guardam o que cada um aprendeu. O arquivo novo substitui o antigo de uma vez, então nenhum processo lê metade dele.
+- O arquivo pode ser um link simbólico, por exemplo para os seus dotfiles. O link fica, e o arquivo para o qual ele aponta é gravado, ou criado quando ainda não existe.
 - `promote` nunca lança erro. Se não conseguir escrever, imprime `[botticelli] could not save endpoint registry to <file>: <reason>` no stderr e segue em frente.
 
 Para consertar um endpoint quebrado por conta própria, adicione um Candidate. Veja [CONTRIBUTING.md](../../CONTRIBUTING.md#fixing-a-broken-endpoint).

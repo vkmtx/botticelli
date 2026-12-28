@@ -59,17 +59,32 @@ function readLearned(file: string): EndpointTable {
   }
 }
 
+/** Where `file` leads once its symlinks are followed, also when the last one points at a file that is not there yet. */
+function realTarget(file: string): string {
+  let at = file;
+  for (;;) {
+    try {
+      return fs.realpathSync(at);
+    } catch (err) {
+      // Anything else (links that lead back to themselves, say) has no safe target: the save fails.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    let link: string;
+    try {
+      link = fs.readlinkSync(at);
+    } catch {
+      return at; // not a link: just not there yet
+    }
+    at = path.resolve(fs.realpathSync(path.dirname(at)), link);
+  }
+}
+
 /**
  * Replace `file` in one step: a new owner-only file in the same folder is renamed over it, so a process
  * that reads meanwhile sees the old content or the new one, never half. A symlink keeps pointing where it did.
  */
 function replaceFile(file: string, text: string): void {
-  let target = file;
-  try {
-    target = fs.realpathSync(file);
-  } catch {
-    // not there yet
-  }
+  const target = realTarget(file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   try {
