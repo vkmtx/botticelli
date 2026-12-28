@@ -311,6 +311,74 @@ describe('lean list results', () => {
   });
 });
 
+describe('third-party text', () => {
+  const long = 'z'.repeat(5000);
+  const noisy = makeRef('a', {
+    title: `One\u0000two\u001b[31m\r\nthree ${long}`,
+    description: `first line\nsecond\u0007 ${long}`,
+    altText: long,
+    author: `ana\u009b ${long}`,
+    sourceDomain: `site\u0000.example${long}`,
+    sourceLink: `https://site.example/${long}`,
+    collection: { name: `Inspo\n${long}`, url: 'https://www.pinterest.com/ana/inspo/' },
+  });
+  const CONTROL = /\p{Cc}/u;
+  const size = (s: string) => [...s].length;
+
+  it('a list result carries it without control characters and cut with an ellipsis', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([noisy])] }));
+    const [ref] = json(await call(client, 'search', { query: 'x' })).refs;
+    for (const field of ['title', 'author', 'sourceDomain']) {
+      expect(ref[field], field).not.toMatch(CONTROL);
+      expect(ref[field], field).toMatch(/…$/);
+    }
+    expect(ref.title.startsWith('One two [31m three ')).toBe(true);
+    expect(size(ref.title)).toBeLessThanOrEqual(200);
+    expect(size(ref.author)).toBe(200);
+    expect(size(ref.sourceDomain)).toBeLessThanOrEqual(200);
+  });
+
+  it('get cuts title and author at 200 characters, description and altText at 1,000', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([noisy])] }));
+    await call(client, 'search', { query: 'x' });
+    for (const input of ['#1', 'a']) {
+      const got = json(await call(client, 'get', { ref: input }));
+      expect(size(got.title)).toBe(200);
+      expect(size(got.author)).toBe(200);
+      expect(size(got.description)).toBe(1000);
+      expect(size(got.altText)).toBe(1000);
+      expect(size(got.collection.name)).toBe(200);
+      expect(got.description.startsWith('first line second ')).toBe(true);
+      for (const value of [got.title, got.author, got.description, got.sourceDomain, got.collection.name]) {
+        expect(value).not.toMatch(CONTROL);
+        expect(value).toMatch(/…$/);
+      }
+      // A cut URL would point somewhere else, so an absurdly long one is left out.
+      expect(got.sourceLink).toBeUndefined();
+      expect(got.imageUrl).toBe(noisy.imageUrl);
+      expect(got.collection.url).toBe('https://www.pinterest.com/ana/inspo/');
+    }
+  });
+
+  it('get of a ref that cannot be looked up again is cut the same way', async () => {
+    const anonymous = { ...noisy, id: undefined, pageUrl: undefined };
+    const client = await connect(await makeCtx({ sources: [fakeSource([anonymous])] }));
+    await call(client, 'search', { query: 'x' });
+    const got = json(await call(client, 'get', { ref: '#1' }));
+    expect(size(got.description)).toBe(1000);
+    expect(size(got.author)).toBe(200);
+  });
+
+  it('collection info is cut too', async () => {
+    const info = { url: 'https://www.pinterest.com/x/y/', name: long, owner: `o\u0000${long}`, description: long, count: 3 };
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')], { collection: info })] }));
+    const { collection } = json(await call(client, 'collection', { url: info.url }));
+    expect([size(collection.name), size(collection.owner), size(collection.description)]).toEqual([200, 200, 1000]);
+    expect(collection.owner).not.toMatch(CONTROL);
+    expect(collection).toMatchObject({ url: info.url, count: 3 });
+  });
+});
+
 describe('filling the limit', () => {
   const shop = (key: string) => makeRef(key, { sourceDomain: 'etsy.com' });
   const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);

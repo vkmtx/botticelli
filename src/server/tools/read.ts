@@ -31,7 +31,7 @@ import {
   type ServerContext,
 } from '../context.js';
 import type { Numbered } from '../handles.js';
-import { summary } from '../summary.js';
+import { collectionDetails, details, summary } from '../summary.js';
 
 const text = z.string().trim();
 const filtersShape = z
@@ -421,7 +421,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         },
       };
       const listing = await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' });
-      return listResult(listing, { collection: info });
+      return listResult(listing, { collection: info && collectionDetails(info) });
     })
   );
 
@@ -437,12 +437,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       const known = ctx.handles.resolve(ref);
       // A logged-out Pinterest result has no id to look up again: what the list call found is all there is.
       if (typeof known !== 'string' && !known.id && !known.pageUrl) {
-        return toolResult({ stable: ctx.handles.stableFor(known), ...known });
+        return toolResult({ stable: ctx.handles.stableFor(known), ...details(known) });
       }
       const { source, arg } = await lookupTarget(ctx, ref, 'get');
       requireCapability(source, 'get');
       const full = await source.get!(arg);
-      return toolResult({ stable: ctx.handles.fromSource(full), ...full });
+      return toolResult({ stable: ctx.handles.fromSource(full), ...details(full) });
     })
   );
 
