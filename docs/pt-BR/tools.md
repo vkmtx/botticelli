@@ -101,7 +101,7 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você passa vence, chave por chave, a mesma chave no arquivo de configuração.
 
-O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ranqueia o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` completam o `limit` do mesmo jeito. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
+O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ranqueia o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` aceitam os mesmos `filters` e completam o `limit` do mesmo jeito. As quatro descartam Refs de baixa resolução e sites de lojas e bancos de imagens, a menos que a configuração ou a chamada digam outra coisa, então para trazer tudo o que um board tem, passe `{"excludeLowRes": false, "blockDomains": []}`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
 
 A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
 
@@ -184,6 +184,7 @@ Mais Refs parecidas com um pin, na ordem do próprio Pinterest (sem ranking). **
 | `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin. Precisa ser um pin de verdade |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `related` para a mesma ref |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição. O Handle `p:7dd2` é o pin que o `get` devolveu na mesma sessão (veja [`get`](#get)):
@@ -245,6 +246,7 @@ As Refs dentro de um board do Pinterest, a partir da URL dele. **Somente leitura
 | `url` | string | obrigatório | `https://www.pinterest.com/<user>/<board>/` ou `<user>/<board>`. Só boards públicos |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `collection` para o mesmo board |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição:
@@ -318,6 +320,7 @@ Refs parecidas com um pin, ou com uma região dele, na ordem do próprio Pintere
 | `crop` | objeto | a imagem inteira | Uma região da imagem: `x`, `y`, `w`, `h`, em frações medidas a partir do canto superior esquerdo. `x` e `y` vão de 0 até (sem incluir) 1. `w` e `h` ficam acima de 0 até 1. `x + w` e `y + h` podem ser no máximo 1 |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `visual_search` para a mesma ref e o mesmo crop |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição. Pede Refs parecidas com a metade de cima de `#1`, um resultado do `search` anterior por `swiss poster typography`:
@@ -899,7 +902,7 @@ Enquanto o login de uma Source está expirado, todo resultado de ferramenta traz
 
 ## Filtros do arquivo de configuração
 
-Defina os padrões uma vez no `botticelli.config.json` e o `search` os usa sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
+Defina os padrões uma vez no `botticelli.config.json` e `search`, `related`, `collection` e `visual_search` os usam sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
 
 ```json
 {

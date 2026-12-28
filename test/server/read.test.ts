@@ -494,6 +494,35 @@ describe('filling the limit', () => {
   });
 });
 
+describe('filters on the other list tools', () => {
+  const refs = [
+    makeRef('shop', { sourceDomain: 'etsy.com' }),
+    makeRef('small', { lowRes: true, width: 300, height: 400 }),
+    makeRef('wide', { width: 1200, height: 800 }),
+  ];
+  const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
+
+  it.each([
+    ['related', { ref: 'a' }],
+    ['collection', { url: 'https://www.pinterest.com/x/y/' }],
+    ['visual_search', { ref: '777' }],
+  ] as const)('%s keeps the default drops, and filters override them and the config for that call', async (tool, args) => {
+    const ctx = await makeCtx({ sources: [fakeSource(refs, { capabilities: { visualSearch: true } })] });
+    ctx.config = { ...ctx.config, filters: { orientation: 'landscape' } };
+    const client = await connect(ctx);
+    expect(titles(json(await call(client, tool, args)))).toEqual(['wide']);
+    const open = { orientation: 'any', excludeLowRes: false, blockDomains: [] };
+    const res = await call(client, tool, { ...args, filters: open });
+    expect(res.isError, text(res)).toBeFalsy();
+    const all = json(res);
+    expect(titles(all)).toEqual(['shop', 'small', 'wide']);
+    expect(all.dropped).toEqual([]);
+    // Per call: the next one is back to the config.
+    expect(titles(json(await call(client, tool, args)))).toEqual(['wide']);
+    expect((await call(client, tool, { ...args, filters: { nope: 1 } })).isError).toBe(true);
+  });
+});
+
 describe('related and collection', () => {
   it('related passes the Ref pageUrl to the Source and keeps its order', async () => {
     const refs = ['a', 'b', 'c'].map((k) => makeRef(k));

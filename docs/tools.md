@@ -101,7 +101,7 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` fill their `limit` the same way. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` take the same `filters` and fill their `limit` the same way. All four drop low-res Refs and shop and stock sites unless the config or the call says otherwise, so to bring in everything a board holds, pass `{"excludeLowRes": false, "blockDomains": []}`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
 
 The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
@@ -184,6 +184,7 @@ More Refs like one pin, in Pinterest's own order (no ranking). **Read-only.**
 | `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `related` result for the same ref |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. The Handle `p:7dd2` is the pin that `get` returned in the same session (see [`get`](#get)):
@@ -245,6 +246,7 @@ The Refs inside a Pinterest board, given its URL. **Read-only.**
 | `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `collection` result for the same board |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request:
@@ -318,6 +320,7 @@ Refs that look like one pin, or like a region of it, in Pinterest's own order (n
 | `crop` | object | the whole image | A region of the image: `x`, `y`, `w`, `h`, as fractions measured from the top-left corner. `x` and `y` are 0 up to (not including) 1. `w` and `h` are above 0 up to 1. `x + w` and `y + h` can be 1 at most |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `visual_search` result for the same ref and crop |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. It asks for Refs like the top half of `#1`, a result of the earlier `search` for `swiss poster typography`:
@@ -899,7 +902,7 @@ While a Source's login is expired, every tool result carries one extra text line
 
 ## Filters from the config file
 
-Set defaults once in `botticelli.config.json` and `search` uses them every time. This project config asks for wide portrait images and 6 Refs per page:
+Set defaults once in `botticelli.config.json` and `search`, `related`, `collection` and `visual_search` use them every time. This project config asks for wide portrait images and 6 Refs per page:
 
 ```json
 {

@@ -53,7 +53,7 @@ Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
 | `repost of #<n>` | A mesma imagem já aparece no resultado |
 
-A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. `search`, `related`, `collection` e `visual_search` aceitam `filters`, que vencem a configuração nesta chamada. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ### Uma Ref de search não funciona em related
 

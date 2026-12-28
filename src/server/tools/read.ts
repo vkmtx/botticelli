@@ -344,16 +344,17 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         ref: text.min(1).describe('A handle, page URL or id of a ref that has a page of its own.'),
         limit: limitShape,
         cursor: text.min(1).optional().describe('`next` of an earlier result of the same ref.'),
+        filters: filtersParam,
         sheet: sheetParam,
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ ref, limit, cursor, sheet }) => {
+    guard(async ({ ref, limit, cursor, filters, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
       const feed: Feed = { source: source.id, read: (page) => source.related!(arg, page) };
-      return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
+      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
 
@@ -380,18 +381,19 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         crop: cropShape.optional().describe('Region to match. Default the whole image.'),
         limit: limitShape,
         cursor: text.min(1).optional().describe('`next` of an earlier result of the same ref and crop.'),
+        filters: filtersParam,
         sheet: sheetParam,
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ ref, crop, limit, cursor, sheet }) => {
+    guard(async ({ ref, crop, limit, cursor, filters, sheet }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'visualSearch');
       // A default cookie file is read here, before the Capability is trusted.
       await source.prepare?.();
       requireCapability(source, 'visualSearch');
       const n = limit ?? ctx.config.search.limit;
       const feed: Feed = { source: source.id, read: (page) => source.visualSearch!(arg, { ...page, ...(crop ? { crop } : {}) }) };
-      return listResult(await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
+      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
     })
   );
 
@@ -403,11 +405,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
         url: text.min(1).describe("The collection's page URL on its Source."),
         limit: limitShape,
         cursor: text.min(1).optional().describe('`next` of an earlier result of the same collection.'),
+        filters: filtersParam,
         sheet: sheetParam,
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ url, limit, cursor, sheet }) => {
+    guard(async ({ url, limit, cursor, filters, sheet }) => {
       const source = ownerOf(ctx, url) ?? firstWith(ctx, 'collection');
       requireCapability(source, 'collection');
       const n = limit ?? ctx.config.search.limit;
@@ -420,7 +423,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
           return answer;
         },
       };
-      const listing = await listRefs(ctx, [feed], { limit: n, cursor, sheet: sheet ?? false, order: 'source' });
+      const listing = await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' });
       return listResult(listing, { collection: info && collectionDetails(info) });
     })
   );

@@ -21,7 +21,7 @@ Handles: #n is the position in the LAST list result only (search, related, visua
 
 Lists return ${limit} refs unless you pass limit (1 to 100). A sheet draws the first 36 only. For the next page pass next back as cursor, with the same query (or ref, or url).
 
-Unless the config says otherwise, low-res refs and shop and stock sites are dropped, and dropped counts why refs left. To loosen that, pass filters {excludeLowRes:false, blockDomains:[]}.
+Unless the config says otherwise, low-res refs and shop and stock sites are dropped, and dropped counts why refs left. To loosen that, pass filters {excludeLowRes:false, blockDomains:[]} to any list tool.
 
 visual_search needs a logged-in Source, and some refs found logged out have no page of their own for related: the login tool opens a browser window where the user logs in.
 
