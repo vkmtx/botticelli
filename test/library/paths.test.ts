@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -85,6 +85,10 @@ describe('assertInside', () => {
     expect(() => assertInside(root, root)).not.toThrow();
     expect(() => assertInside(root, path.join(root, 'board'))).not.toThrow();
     expect(() => assertInside(root, path.join(root, 'new', 'deep', 'file.jpg'))).not.toThrow();
+  });
+  it('accepts a path under a file: it is inside, and fails later with its own error', async () => {
+    await writeFile(path.join(tmp, 'file'), '');
+    expect(() => assertInside(tmp, path.join(tmp, 'file', 'child'))).not.toThrow();
   });
   it('accepts a root that does not exist yet', () => {
     const root = path.join(tmp, 'missing-root');

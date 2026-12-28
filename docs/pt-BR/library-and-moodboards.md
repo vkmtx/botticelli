@@ -120,12 +120,13 @@ Salvar escreve arquivos, e um projeto clonado pode trazer uma Library, então os
 | Sem sobrescrever | Um save primeiro confere o nome com `lstat`, então qualquer coisa que já esteja nele, até um symlink quebrado, conta como nome em uso. Depois o arquivo é criado com criação exclusiva (`O_EXCL`). Se o nome está em uso, um sufixo é acrescentado (`-2`, `-3`, ...) |
 | Sem saves pela metade | A imagem e o sidecar são criados juntos. Se o sidecar ou a atualização do índice falhar, os arquivos são removidos |
 | Índice atômico | O `index.json` é escrito em um arquivo temporário e renomeado por cima do antigo |
+| Um save por vez | Um save segura o `index.lock` na raiz da Library enquanto muda os arquivos, então dois processos nunca perdem as entradas um do outro |
 | Limite de tamanho | 30 MB por arquivo por padrão (opção `maxBytes`). Um arquivo maior é recusado |
 | Nomes de Board seguros | Um Board chamado `__proto__` ou `constructor` é uma chave comum, não um risco de protótipo |
 | Nomes com limite | O tamanho do nome de um Board, de uma chave do `index.json` ou da key de uma Ref é conferido ou cortado antes de qualquer outra coisa. Uma entrada do índice com a chave longa demais é pulada |
 | Só tipos conhecidos | Só os cinco tipos MIME acima são escritos |
 
-Um limite que vale conhecer: os saves dentro de um mesmo processo esperam a sua vez, então o `index.json` não perde atualizações. Dois processos salvando na mesma Library ao mesmo tempo não são coordenados.
+Duas sessões de agente no mesmo projeto podem salvar ao mesmo tempo. Cada save cria o `index.lock` com o id do processo, o nome da máquina e a hora, e o remove quando termina, alguns milissegundos depois. O download acontece antes disso, então não bloqueia ninguém. Outro save espera até 10 segundos e então falha com um erro que diz o processo e o arquivo. Um lock deixado por um processo que terminou é assumido: depois de 2 segundos quando o processo rodava nesta máquina, depois de 60 segundos nos outros casos. Enquanto isso acontece, você pode ver um `index.lock.2` por um instante. A versão 0.5.0 e as anteriores não conhecem o lock, então não as misture com uma mais nova na mesma Library.
 
 O download é uma etapa separada. `fetchImage` só aceita URLs HTTPS nos hosts de CDN da própria Source ([Fontes](./sources.md#hosts-com-que-o-código-fala)).
 
@@ -176,6 +177,8 @@ Um Moodboard é uma página HTML estática de um Board: as Refs salvas, a paleta
 **`Path … is outside the library`.** Você passou um caminho que sai da Library, ou uma das pastas dela é um symlink que aponta para outro lugar. Use um caminho dentro da Library.
 
 **`index.json is not valid JSON`.** Corrija o arquivo à mão ou apague. Apagar faz esquecer a lista de Boards, não os arquivos. Um arquivo salvo que você quer de volta no índice precisa ser salvo de novo.
+
+**`Another process … is saving to this Library`.** Outra sessão está escrevendo, ou uma foi interrompida no meio. Tente de novo: um lock deixado para trás é assumido em até um minuto. Se nenhum outro botticelli está rodando, você pode apagar o `index.lock`.
 
 **`Cannot save "text/html": not a supported image or video type`.** O download não era uma imagem. Confira a URL. Uma página de CDN que não é uma imagem costuma parar antes, com `<url> answered with text/html, not an image`.
 

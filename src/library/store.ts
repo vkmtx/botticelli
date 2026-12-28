@@ -1,8 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
+import { createExclusive, retryBusy } from './files.js';
+import { withLock } from './lock.js';
 import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName } from './paths.js';
 
 /** `<file>.json`: where a saved ref came from, next to the image itself. */
@@ -41,6 +43,8 @@ export interface SaveRefOptions {
   image: FetchedImage;
   extra?: { palette?: string[]; dhash?: string };
   maxBytes?: number;
+  /** How long to wait for another process that is saving to the same Library. */
+  lockWaitMs?: number;
 }
 
 interface LibraryIndex {
@@ -87,7 +91,7 @@ async function readIndex(root: string): Promise<LibraryIndex> {
   assertInside(root, indexPath(root));
   let text: string;
   try {
-    text = await readFile(indexPath(root), 'utf8');
+    text = await retryBusy(() => readFile(indexPath(root), 'utf8'));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, boards: cleanBoards({}) };
     throw err;
@@ -119,12 +123,13 @@ function cleanBoards(raw: object): LibraryIndex['boards'] {
   return boards;
 }
 
-async function writeIndexAtomic(root: string, index: LibraryIndex): Promise<void> {
+async function writeIndexAtomic(root: string, index: LibraryIndex, check: () => Promise<void>): Promise<void> {
   const target = indexPath(root);
   const tmp = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   try {
     await writeFile(tmp, `${JSON.stringify(index, null, 2)}\n`);
-    await rename(tmp, target);
+    await check();
+    await retryBusy(() => rename(tmp, target));
   } catch (err) {
     await rm(tmp, { force: true });
     throw err;
@@ -147,7 +152,7 @@ async function readSidecar(root: string, boardDir: string, file: string): Promis
   }
 }
 
-/** Saves within one process take turns, so index.json never loses an update. */
+/** Saves within one process take turns here; the lock file (lock.ts) is for the other processes. */
 const queues = new Map<string, Promise<unknown>>();
 function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
   const key = path.resolve(root);
@@ -160,37 +165,19 @@ function serialized<T>(root: string, task: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** True when anything sits on the name, a dangling symlink included (lstat does not follow it). */
-async function nameTaken(file: string): Promise<boolean> {
-  try {
-    await lstat(file);
-    return true;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw err;
+/** The ref's files when the Board already has it. */
+async function findSaved(root: string, boards: LibraryIndex['boards'], slug: string, ref: Ref): Promise<SavedRef | undefined> {
+  const boardDir = assertInside(root, path.join(root, slug));
+  for (const file of boards[slug]?.files ?? []) {
+    const sidecar = await readSidecar(root, boardDir, file);
+    if (sidecar?.ref?.source !== ref.source || sidecar.ref.key !== ref.key) continue;
+    const image = path.join(boardDir, file);
+    // An image that was deleted, or swapped for a symlink out of the Library, is not a saved one: save it again.
+    if (await isLibraryFile(root, image)) {
+      return { board: shownName(boards, slug), path: image, sidecarPath: `${image}.json`, bytes: sidecar.bytes };
+    }
   }
-}
-
-/**
- * Creates a file that must not exist yet; false when the name is taken. On POSIX, O_EXCL alone
- * refuses a symlink on the name. On Windows it did not: a dangling symlink on the name was not
- * seen as taken (#29), so the name is checked with lstat first.
- */
-async function createExclusive(file: string, data: Uint8Array | string): Promise<boolean> {
-  if (await nameTaken(file)) return false;
-  let handle: FileHandle;
-  try {
-    handle = await open(file, 'wx');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw err;
-  }
-  try {
-    await handle.writeFile(data);
-  } finally {
-    await handle.close();
-  }
-  return true;
+  return undefined;
 }
 
 export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
@@ -198,31 +185,30 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
   const freeSlugs = newSlugs(board); // refuses an unusable name
 
-  return serialized(root, async () => {
-    const index = await readIndex(root);
-    const slug = findBoard(index.boards, board) ?? freeSlugs.find((s) => !index.boards[s]);
-    if (!slug) throw new RefusedError(`The folder for Board ${JSON.stringify(board)} is taken by a Board with another name`);
-    const boardDir = path.join(root, slug);
-    assertInside(root, boardDir);
-    let entry = index.boards[slug];
-    if (!entry) {
-      entry = { name: board, files: [] };
-      index.boards[slug] = entry;
-    }
-
-    for (const file of entry.files) {
-      const sidecar = await readSidecar(root, boardDir, file);
-      if (sidecar?.ref?.source !== ref.source || sidecar.ref.key !== ref.key) continue;
-      // An image that was deleted, or swapped for a symlink out of the Library, is not a saved one: save it again.
-      if (await isLibraryFile(root, path.join(boardDir, file))) {
-        return { board: shownName(index.boards, slug), path: path.join(boardDir, file), sidecarPath: path.join(boardDir, `${file}.json`), bytes: sidecar.bytes };
-      }
-    }
-
-    const ext = extensionFor(image.mimeType);
+  let ext: string;
+  try {
+    ext = extensionFor(image.mimeType);
     if (image.bytes.byteLength > maxBytes) {
       throw new RefusedError(`Image is ${image.bytes.byteLength} bytes, over the ${maxBytes} byte limit`);
     }
+  } catch (err) {
+    // Nothing will be written, so no lock and no folder: only a ref that is already there is an answer.
+    const { boards } = await readIndex(root);
+    const slug = findBoard(boards, board);
+    const saved = slug && (await findSaved(root, boards, slug, ref));
+    if (saved) return saved;
+    throw err;
+  }
+
+  const task = async (check: () => Promise<void>): Promise<SavedRef> => {
+    const index = await readIndex(root);
+    const slug = findBoard(index.boards, board) ?? freeSlugs.find((s) => !index.boards[s]);
+    if (!slug) throw new RefusedError(`The folder for Board ${JSON.stringify(board)} is taken by a Board with another name`);
+    const boardDir = assertInside(root, path.join(root, slug));
+    const saved = await findSaved(root, index.boards, slug, ref);
+    if (saved) return saved;
+    const entry = index.boards[slug] ?? { name: board, files: [] };
+    index.boards[slug] = entry;
 
     await mkdir(boardDir, { recursive: true });
     assertInside(root, boardDir);
@@ -264,14 +250,15 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
 
     try {
       entry.files.push(file);
-      await writeIndexAtomic(root, index);
+      await writeIndexAtomic(root, index, check);
     } catch (err) {
       await rm(filePath, { force: true });
       await rm(sidecarPath, { force: true });
       throw err;
     }
     return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes };
-  });
+  };
+  return serialized(root, () => withLock(root, task, opts.lockWaitMs));
 }
 
 /** True for a file whose real place, symlinks followed, is inside the Library. */

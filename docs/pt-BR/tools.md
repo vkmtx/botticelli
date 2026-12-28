@@ -677,6 +677,7 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do arquivo de config sai do diretório de trabalho, direto ou por um symlink |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
+| `Another process (pid 4242 on studio) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Em `failed`: outra sessão segurou a Library por mais de 10 segundos |
 | `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
 
 ### `moodboard`

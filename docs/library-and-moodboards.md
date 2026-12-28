@@ -120,12 +120,13 @@ Saving writes files, and a cloned project can ship a Library, so both ways are b
 | No overwriting | A save first checks the name with `lstat`, so anything on it, a dangling symlink included, counts as taken. Then the file is created with exclusive create (`O_EXCL`). If the name is taken, a suffix is added (`-2`, `-3`, ...) |
 | No half saves | The image and its sidecar are created together. If the sidecar or the index update fails, the files are removed |
 | Atomic index | `index.json` is written to a temporary file and renamed over the old one |
+| One save at a time | A save holds `index.lock` in the Library root while it changes files, so two processes never lose each other's entries |
 | Size limit | 30 MB per file by default (`maxBytes` option). A bigger file is refused |
 | Safe board names | A board called `__proto__` or `constructor` is an ordinary key, not a prototype hazard |
 | Bounded names | The length of a Board name, an `index.json` key or a Ref's key is checked or cut before anything else is done with it. An index entry whose key is too long is skipped |
 | Known types only | Only the five MIME types above are written |
 
-One limit to know: saves inside one process take turns, so `index.json` does not lose updates. Two processes saving to the same Library at the same time are not coordinated.
+Two agent sessions in the same project can save at the same time. Each save creates `index.lock` with its process id, host name and time, and removes it when it is done, a few milliseconds later. The download happens before that, so it blocks nobody. Another save waits up to 10 seconds and then fails with an error that names the process and the file. A lock left by a process that ended is taken over: after 2 seconds when that process ran on this machine, after 60 seconds otherwise. While that happens you may see `index.lock.2` for a moment. Version 0.5.0 and earlier do not know the lock, so do not mix them with a newer one on the same Library.
 
 Downloads are a separate step. `fetchImage` only accepts HTTPS URLs on the Source's own CDN hosts ([Sources](./sources.md#hosts-the-code-talks-to)).
 
@@ -176,6 +177,8 @@ A Moodboard is a static HTML page for one Board: the saved Refs, the consolidate
 **`Path … is outside the library`.** You passed a path that leaves the Library, or one of its folders is a symlink pointing elsewhere. Use a path inside the Library.
 
 **`index.json is not valid JSON`.** Fix the file by hand or delete it. Deleting it forgets the Board list, not the files. A saved file you want back in the index must be re-saved.
+
+**`Another process … is saving to this Library`.** Another session is writing, or one was stopped in the middle. Try again: a lock left behind is taken over within a minute. If no other botticelli is running, you can delete `index.lock`.
 
 **`Cannot save "text/html": not a supported image or video type`.** The download was not an image. Check the URL. A CDN page that is not a picture usually stops earlier, with `<url> answered with text/html, not an image`.
 

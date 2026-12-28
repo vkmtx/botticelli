@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync, type Stats } from 'node:fs';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 
@@ -85,10 +85,19 @@ function isInside(root: string, target: string): boolean {
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
+function onDisk(p: string): Stats | undefined {
+  try {
+    return lstatSync(p);
+  } catch {
+    return undefined;
+  }
+}
+
 /** realpath of the nearest existing ancestor, with the missing remainder appended back. */
 function realWithRemainder(p: string): string {
   const rest: string[] = [];
   let current = p;
+  let again = 0;
   for (;;) {
     try {
       return path.join(realpathSync(current), ...rest);
@@ -96,12 +105,10 @@ function realWithRemainder(p: string): string {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
       // A dangling symlink exists on disk but cannot be resolved: never trust where it points.
-      try {
-        lstatSync(current);
-        throw new RefusedError(`Path ${p} goes through a broken symlink`);
-      } catch (inner) {
-        if (inner instanceof RefusedError) throw inner;
-      }
+      const found = onDisk(current);
+      // Not a symlink: another process made it since the line above. Look again.
+      if (found && !found.isSymbolicLink() && again++ < 10) continue;
+      if (found) throw new RefusedError(`Path ${p} goes through a broken symlink`);
       const parent = path.dirname(current);
       if (parent === current) throw err;
       rest.unshift(path.basename(current));
