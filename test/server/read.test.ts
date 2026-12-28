@@ -451,6 +451,8 @@ describe('filling the limit', () => {
     expect(json(await call(client, 'search', args))).toEqual(first);
     expect(source.calls.search).toHaveLength(1);
     expect(titles(json(await call(client, 'search', { ...args, filters: { blockDomains: [] } })))).toEqual(['s1']);
+    // The answer above could also come from the first page: the Source must have been asked again.
+    expect(source.calls.search).toHaveLength(2);
   });
 
   /** a, copy, copy, … : every ref after the first is a Repost of it. */
