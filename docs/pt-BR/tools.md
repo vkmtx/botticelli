@@ -46,7 +46,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 
 "Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
 
-Uma chamada que o cliente cancela, ou encerra por timeout, para: o servidor repassa o cancelamento para a Source, não começa nenhum pedido novo, não renumera nenhum Handle e não guarda página parcial no cache. Uma extração de frames de vídeo que já está rodando termina antes.
+Uma chamada a uma ferramenta Find ou Inspect, ou a `health`, para quando o cliente a cancela ou a encerra por timeout: o servidor repassa o cancelamento para a Source, não começa nenhum pedido novo, não renumera nenhum Handle e não guarda página parcial no cache. Uma extração de frames de vídeo que já está rodando termina antes.
 
 As anotações MCP deixam o cliente saber o que precisa te perguntar. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` e `frames` dizem que só leem e que acessam a web aberta. `health` não se diz só leitura, porque o Hunter pode gravar um Candidate consertado, mas não destrói nada. `login`, `logout` e `library` descrevem as suas nas próprias seções.
 
