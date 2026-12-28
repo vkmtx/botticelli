@@ -227,3 +227,46 @@ describe('results and server', () => {
     await client.close();
   });
 });
+
+describe('a cancelled read', () => {
+  const aborted = () => AbortSignal.abort(new Error('cancelled'));
+
+  it('cachedSearch starts no search', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await expect(cachedSearch(ctx, source, 'poster', { limit: 1, signal: aborted() })).rejects.toThrow('cancelled');
+    expect(source.calls.search).toEqual([]);
+  });
+
+  it('cachedSearch does not key the cache on the signal', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await cachedSearch(ctx, source, 'poster', { limit: 1, signal: new AbortController().signal });
+    await cachedSearch(ctx, source, 'poster', { limit: 1 });
+    expect(source.calls.search).toHaveLength(1);
+  });
+
+  it('cachedSearch keeps no page a Source returned after the cancel', async () => {
+    const source = fakeSource([makeRef('a'), makeRef('b')]);
+    const ctx = await makeCtx({ sources: [source] });
+    const cancel = new AbortController();
+    const search = source.search.bind(source);
+    source.search = async (query, opts) => {
+      const page = await search(query, opts);
+      cancel.abort(new Error('cancelled'));
+      return { refs: page.refs.slice(0, 1) }; // cut short
+    };
+    await expect(cachedSearch(ctx, source, 'poster', { limit: 2, signal: cancel.signal })).rejects.toThrow('cancelled');
+    source.search = search;
+    expect((await cachedSearch(ctx, source, 'poster', { limit: 2 })).refs).toHaveLength(2);
+  });
+
+  it('thumbnail, prepare and resolveRef start nothing', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await expect(thumbnail(ctx, makeRef('a'), 'thumb', { signal: aborted() })).rejects.toThrow('cancelled');
+    await expect(prepare(ctx, [makeRef('a')], { signal: aborted() })).rejects.toThrow('cancelled');
+    await expect(resolveRef(ctx, 'a', { signal: aborted() })).rejects.toThrow('cancelled');
+    expect([source.calls.fetchImage, source.calls.get]).toEqual([[], []]);
+  });
+});

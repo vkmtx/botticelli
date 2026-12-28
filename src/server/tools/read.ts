@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
-import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type Ref, refId } from '../../core/types.js';
+import { cropProblem, type CollectionInfo, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../../core/types.js';
 import {
   applyFilters,
   decode,
@@ -74,7 +74,7 @@ interface FeedState {
   failure?: { err: unknown };
 }
 
-interface ListOptions {
+interface ListOptions extends ReadOptions {
   filters?: FilterOptions;
   limit: number;
   cursor?: string;
@@ -109,7 +109,7 @@ const MAX_REFILLS = 2;
  * asking for only as many as are missing: a refill never brings more than fits, so `next` never skips a
  * ref. One feed that fails does not take the others with it: it is reported in `failed`, and the call
  * fails only when every feed did. A feed that came back short has ended or used up its pages, so it is not asked again. Then
- * order → limit → Handles → Sheet.
+ * order → limit → Handles → Sheet. A cancelled call stops at the next step, and renumbers nothing.
  */
 async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): Promise<Listing> {
   const filters: FilterOptions = { ...ctx.config.filters, ...opts.filters };
@@ -129,7 +129,7 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
     const pages = await Promise.all(
       reading.map(async (state) => {
         try {
-          const page = await state.feed.read({ limit: ask, accepts, ...(state.next ? { cursor: state.next } : {}) });
+          const page = await state.feed.read({ limit: ask, accepts, signal: opts.signal, ...(state.next ? { cursor: state.next } : {}) });
           state.next = page.next;
           state.open = page.next !== undefined && page.refs.filter(accepts).length >= ask;
           return page.refs;
@@ -141,12 +141,13 @@ async function listRefs(ctx: ServerContext, feeds: Feed[], opts: ListOptions): P
       })
     );
 
+    opts.signal?.throwIfAborted();
     if (states.every((s) => s.failure)) throw states[0]!.failure!.err;
 
     const fresh = new Map<string, Ref>();
     for (const ref of pages.flat()) if (!judged.has(refId(ref))) fresh.set(refId(ref), ref);
     const filtered = applyFilters([...fresh.values()], filters);
-    const prepared = await prepare(ctx, filtered.kept);
+    const prepared = await prepare(ctx, filtered.kept, { signal: opts.signal });
     for (const d of [...filtered.dropped, ...prepared.failed]) {
       judged.set(refId(d.ref), null);
       dropped.push(d.reason);
@@ -242,11 +243,14 @@ function listResult({ body, sheet, next }: Listing, extra: object = {}): CallToo
   return toolResult({ ...body, ...extra, ...(next ? { next } : {}) }, sheet);
 }
 
-/** Runs a tool body and turns any throw into an `isError` result with the message only. */
-function guard<A>(fn: (args: A) => Promise<CallToolResult>): (args: A) => Promise<CallToolResult> {
-  return async (args) => {
+/**
+ * Runs a tool body and turns any throw into an `isError` result with the message only. The body gets the
+ * call's cancel (a client's cancel, its timeout or a closed transport) to hand to every read it makes.
+ */
+function guard<A>(fn: (args: A, read: ReadOptions) => Promise<CallToolResult>): (args: A, extra: ReadOptions) => Promise<CallToolResult> {
+  return async (args, { signal }) => {
     try {
-      return await fn(args);
+      return await fn(args, { signal });
     } catch (err) {
       return toolError(err);
     }
@@ -298,7 +302,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ query, sources, limit, cursor, filters, sheet }) => {
+    guard(async ({ query, sources, limit, cursor, filters, sheet }, { signal }) => {
       const n = limit ?? ctx.config.search.limit;
       const chosen = sources
         ? sources.map((id) => sourceFor(ctx, id))
@@ -320,7 +324,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       );
       // Scores do not compare across Sources (only some count saves), so those take turns too.
       const order = feeds.length > 1 ? 'turns' : 'rank';
-      return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order }));
+      return listResult(await listRefs(ctx, feeds, { filters, limit: n, cursor, sheet: sheet ?? false, order, signal }));
     })
   );
 
@@ -332,16 +336,17 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       inputSchema: { refs: refList, size: z.enum(['thumb', 'medium', 'large']).optional().describe('Cell size of the sheet. Default medium.') },
       annotations: READ_ONLY,
     },
-    guard(async ({ refs, size }) => {
+    guard(async ({ refs, size }, { signal }) => {
       const s: ImageSize & keyof typeof CELL = size ?? 'medium';
       const tiles: { image: ReturnType<typeof decode>; label: string }[] = [];
       const shown: { input: string; stable: string }[] = [];
       const failed: { input: string; error: string }[] = [];
       let firstError: unknown;
       for (const input of refs) {
+        signal?.throwIfAborted();
         try {
-          const ref = await resolveRef(ctx, input);
-          const image = await thumbnail(ctx, ref, s);
+          const ref = await resolveRef(ctx, input, { signal });
+          const image = await thumbnail(ctx, ref, s, { signal });
           const stable = ctx.handles.stableFor(ref);
           tiles.push({ image: decode(image.bytes, image.mimeType), label: HANDLE_INPUT.test(input) ? input : stable });
           shown.push({ input, stable });
@@ -350,6 +355,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
           failed.push({ input, error: err instanceof Error ? err.message : 'failed' });
         }
       }
+      signal?.throwIfAborted();
       if (tiles.length === 0) throw firstError;
       return toolResult({ refs: shown, failed }, renderSheet(tiles, CELL[s]));
     })
@@ -368,12 +374,12 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ ref, limit, cursor, filters, sheet }) => {
+    guard(async ({ ref, limit, cursor, filters, sheet }, { signal }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'related');
       requireCapability(source, 'related');
       const n = limit ?? ctx.config.search.limit;
       const feed: Feed = { source: source.id, read: (page) => source.related!(arg, page) };
-      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
+      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source', signal }));
     })
   );
 
@@ -405,14 +411,14 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ ref, crop, limit, cursor, filters, sheet }) => {
+    guard(async ({ ref, crop, limit, cursor, filters, sheet }, { signal }) => {
       const { source, arg } = await lookupTarget(ctx, ref, 'visualSearch');
       // A default cookie file is read here, before the Capability is trusted.
       await source.prepare?.();
       requireCapability(source, 'visualSearch');
       const n = limit ?? ctx.config.search.limit;
       const feed: Feed = { source: source.id, read: (page) => source.visualSearch!(arg, { ...page, ...(crop ? { crop } : {}) }) };
-      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' }));
+      return listResult(await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source', signal }));
     })
   );
 
@@ -429,7 +435,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       },
       annotations: READ_ONLY,
     },
-    guard(async ({ url, limit, cursor, filters, sheet }) => {
+    guard(async ({ url, limit, cursor, filters, sheet }, { signal }) => {
       const source = ownerOf(ctx, url) ?? firstWith(ctx, 'collection');
       requireCapability(source, 'collection');
       const n = limit ?? ctx.config.search.limit;
@@ -442,7 +448,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
           return answer;
         },
       };
-      const listing = await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source' });
+      const listing = await listRefs(ctx, [feed], { filters, limit: n, cursor, sheet: sheet ?? false, order: 'source', signal });
       return listResult(listing, { collection: info && collectionDetails(info) });
     })
   );
@@ -455,7 +461,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       inputSchema: { ref: text.min(1).describe('A handle (#3, p:3f9a), page URL or source id.') },
       annotations: READ_ONLY,
     },
-    guard(async ({ ref }) => {
+    guard(async ({ ref }, { signal }) => {
       const known = ctx.handles.resolve(ref);
       // A logged-out Pinterest result has no id to look up again: what the list call found is all there is.
       if (typeof known !== 'string' && !known.id && !known.pageUrl) {
@@ -463,7 +469,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       }
       const { source, arg } = await lookupTarget(ctx, ref, 'get');
       requireCapability(source, 'get');
-      const full = await source.get!(arg);
+      const full = await source.get!(arg, { signal });
       return toolResult({ stable: ctx.handles.fromSource(full), ...details(full) });
     })
   );
@@ -475,13 +481,14 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       inputSchema: { refs: refList },
       annotations: READ_ONLY,
     },
-    guard(async ({ refs }) => {
+    guard(async ({ refs }, { signal }) => {
       const resolved: { input: string; ref: Ref }[] = [];
       const failed: { input: string; error: string }[] = [];
       let firstError: unknown;
       for (const input of refs) {
+        signal?.throwIfAborted();
         try {
-          resolved.push({ input, ref: await resolveRef(ctx, input) });
+          resolved.push({ input, ref: await resolveRef(ctx, input, { signal }) });
         } catch (err) {
           firstError ??= err;
           failed.push({ input, error: err instanceof Error ? err.message : 'failed' });
@@ -489,7 +496,8 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       }
       const prepared = await prepare(
         ctx,
-        resolved.map((r) => r.ref)
+        resolved.map((r) => r.ref),
+        { signal }
       );
       const byId = new Map(prepared.refs.map((r) => [`${r.source}\0${r.key}`, r]));
       const out: { input: string; stable: string; palette: string[] }[] = [];

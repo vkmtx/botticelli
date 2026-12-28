@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { DiskCache } from '../cache/disk.js';
 import { CapabilityError, RefusedError } from '../core/errors.js';
-import { type Capability, type FetchedImage, type ImageSize, type Page, type PageOptions, type Ref, refId } from '../core/types.js';
+import { type Capability, type FetchedImage, type ImageSize, type Page, type PageOptions, type ReadOptions, type Ref, refId } from '../core/types.js';
 import { assertInside } from '../library/paths.js';
 import { decode, dhash, type FilterOptions, palette, type RawImage } from '../pipeline/index.js';
 import type { Source } from '../sources/types.js';
@@ -55,7 +55,8 @@ export function requireCapability(source: Source, cap: Capability): void {
 
 /**
  * `source.search` behind the disk cache (ns `search`, 24 h). `filters` are what `opts.accepts` applies:
- * they decide how far the Source reads, so they are part of the key.
+ * they decide how far the Source reads, so they are part of the key. `opts.signal` is not, and a search
+ * it cancelled never starts, nor is its page kept: it may hold only part of the refs.
  */
 export async function cachedSearch(
   ctx: ServerContext,
@@ -72,7 +73,9 @@ export async function cachedSearch(
   const hit = await ctx.cache.getJson<Page>('search', keyOf());
   if (hit && Array.isArray(hit.refs)) return hit;
   requireCapability(source, 'search');
+  opts.signal?.throwIfAborted();
   const page = await source.search(query, opts);
+  opts.signal?.throwIfAborted();
   await ctx.cache.setJson('search', keyOf(), page, SEARCH_TTL_MS);
   return page;
 }
@@ -87,14 +90,15 @@ function sniff(bytes: Uint8Array): string | undefined {
  * The Ref's image at `size`, behind the disk cache (ns `thumb-<size>`, 7 d). Always fetched
  * through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
  */
-export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FetchedImage> {
+export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize, opts: ReadOptions = {}): Promise<FetchedImage> {
   const source = sourceFor(ctx, ref.source);
   const ns = `thumb-${size}`;
   const key = `${ref.source}|${ref.imageUrl}`;
   const hit = await ctx.cache.getBytes(ns, key);
   const mimeType = hit && sniff(hit);
   if (hit && mimeType) return { bytes: hit, mimeType, url: ref.imageUrl };
-  const image = await source.fetchImage(ref.imageUrl, size);
+  opts.signal?.throwIfAborted();
+  const image = await source.fetchImage(ref.imageUrl, size, opts);
   await ctx.cache.setBytes(ns, key, image.bytes, THUMB_TTL_MS);
   return image;
 }
@@ -107,16 +111,16 @@ export interface Prepared {
   failed: { ref: Ref; reason: string }[];
 }
 
-/** Thumbnails, dhash and palette for each Ref, at most 6 fetches in flight. */
-export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared> {
+/** Thumbnails, dhash and palette for each Ref, at most 6 fetches in flight. Rejects once `opts.signal` aborts. */
+export async function prepare(ctx: ServerContext, refs: Ref[], opts: ReadOptions = {}): Promise<Prepared> {
   const results: Array<{ ref: Ref; raw: RawImage } | { ref: Ref; reason: string }> = new Array(refs.length);
   let next = 0;
   async function worker(): Promise<void> {
-    while (next < refs.length) {
+    while (next < refs.length && !opts.signal?.aborted) {
       const i = next++;
       const ref = refs[i]!;
       try {
-        const image = await thumbnail(ctx, ref, 'thumb');
+        const image = await thumbnail(ctx, ref, 'thumb', opts);
         const raw = decode(image.bytes, image.mimeType);
         results[i] = { ref: { ...ref, dhash: dhash(raw), palette: palette(raw) }, raw };
       } catch (err) {
@@ -125,6 +129,7 @@ export async function prepare(ctx: ServerContext, refs: Ref[]): Promise<Prepared
     }
   }
   await Promise.all(Array.from({ length: Math.min(MAX_IN_FLIGHT, refs.length) }, worker));
+  opts.signal?.throwIfAborted();
 
   const out: Prepared = { refs: [], pixels: new Map(), failed: [] };
   for (const r of results) {
@@ -156,7 +161,7 @@ function isHttpUrl(input: string): boolean {
  * refusal of a non-URL are rethrown with their own reason. The Ref is registered in the session, so
  * `ctx.handles.stableFor(ref)` names it.
  */
-export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref> {
+export async function resolveRef(ctx: ServerContext, input: string, opts: ReadOptions = {}): Promise<Ref> {
   const resolved = ctx.handles.resolve(input);
   if (typeof resolved !== 'string') return resolved;
 
@@ -166,8 +171,9 @@ export async function resolveRef(ctx: ServerContext, input: string): Promise<Ref
 
   let ref: Ref | undefined;
   if (canGet(owner)) {
+    opts.signal?.throwIfAborted();
     try {
-      ref = await owner.get!(resolved);
+      ref = await owner.get!(resolved, opts);
     } catch (err) {
       if (!(err instanceof RefusedError) || err.final || !isHttpUrl(resolved)) throw err;
     }

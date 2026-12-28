@@ -46,7 +46,9 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 "No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
 
-Every tool declares MCP annotations, so a client can tell what to ask you about. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` and `frames` say they only read and reach the open web. `health` does not say read-only, because the Hunter may save a repaired Candidate, but it destroys nothing. `login`, `logout` and `library` describe theirs in their own sections.
+A call the client cancels, or ends by timeout, stops: the server hands the cancel to the Source, starts no further request, renumbers no Handle and caches no partial page. A video frame extraction that is already running finishes first.
+
+MCP annotations let a client tell what to ask you about. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` and `frames` say they only read and reach the open web. `health` does not say read-only, because the Hunter may save a repaired Candidate, but it destroys nothing. `login`, `logout` and `library` describe theirs in their own sections.
 
 `frames` is the one tool that needs something outside Node: the `ffmpeg` program. Without it only `frames` fails, and its error says how to install it. It downloads the video into a temp folder of your system for the length of the call and then deletes the folder.
 

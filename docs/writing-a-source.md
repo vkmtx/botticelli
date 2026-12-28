@@ -35,10 +35,11 @@ export interface Source {
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
-  get?(ref: string): Promise<Ref>;
+  get?(ref: string, opts?: ReadOptions): Promise<Ref>;
   visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
-  fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
-  fetchVideo?(url: string): Promise<FetchedVideo>;
+  fetchImage(url: string, size: ImageSize, opts?: ReadOptions): Promise<FetchedImage>;
+  fetchVideo?(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
+  health?(opts?: ReadOptions): Promise<HealthReport>; // one small real request per Capability
 }
 ```
 
@@ -66,7 +67,7 @@ interface Capabilities {
 | `get` | `get(ref)` | A page URL or id | One `Ref` |
 | `visualSearch` | `visualSearch(ref, opts)` | A pin of this Source (a page URL, short link or the Source's own id), plus an optional crop | `Page` |
 
-`PageOptions` has `limit`, `cursor`, `media` (`any`, `image` or `video`) and `accepts`, a test the server passes with its filters: only refs that pass it count towards `limit`, and you return the others you read on the way too, in place, so the server can say why each was dropped. An adapter may ignore `accepts`, as the skeleton below does: its results are then shorter when filters drop refs. `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
+`PageOptions` has `limit`, `cursor`, `signal` ([rule 9](#9-stop-when-the-call-is-cancelled)), `media` (`any`, `image` or `video`) and `accepts`, a test the server passes with its filters: only refs that pass it count towards `limit`, and you return the others you read on the way too, in place, so the server can say why each was dropped. An adapter may ignore `accepts`, as the skeleton below does: its results are then shorter when filters drop refs. `VisualSearchOptions` is `PageOptions` plus `crop`, a region of the image as fractions `{ x, y, w, h }` from the top-left corner. The server checks the crop before it calls you. A `Page` is `{ refs, next? }`. `next` is absent at the end of a feed.
 
 `owns(url)` tells the server which URLs are yours ([Register the Source](#register-the-source)).
 
@@ -135,13 +136,17 @@ Never put a cookie, token or other secret in a message. The server returns the m
 
 Do not filter, dedupe, rank or build palettes in the adapter. Return what the Source gave you. If the adapter must drop something (Pinterest drops ads), say so in [Sources](./sources.md).
 
+### 9. Stop when the call is cancelled
+
+Every read takes `opts.signal`: `PageOptions` for `search`, `related`, `collection` and `visualSearch`, `ReadOptions` for `get`, `fetchImage`, `fetchVideo` and `health`. It aborts when the MCP client cancels the call, its timeout ends it or the connection closes. Once it is aborted, start no further request, and reject with `signal.reason` (`signal.throwIfAborted()` does both). Pass it to the `Transport` as `{ signal }` so a request in flight ends too. The server never puts it in a cache key and does not cache the page of a cancelled call.
+
 ## A skeleton adapter
 
 This adapter has `search` with a cursor, and `fetchImage` with the CDN check. It leaves out `related`, `collection`, `get` and `visualSearch`. Save it as `src/sources/example/index.ts`. The API behind it is made up.
 
 ```ts
 import { NetworkError, RefusedError, SourceError } from '../../core/errors.js';
-import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, Ref, Transport } from '../../core/types.js';
+import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, ReadOptions, Ref, Transport } from '../../core/types.js';
 import type { Source } from '../types.js';
 
 const ID = 'example';
@@ -196,11 +201,13 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
   const transport: Transport = opts.transport ?? ((url, init) => fetch(url, init));
 
   /** One request. A refused connection becomes a NetworkError; an HTTP error becomes a SourceError. */
-  async function send(url: string): Promise<Response> {
+  async function send(url: string, signal?: AbortSignal): Promise<Response> {
+    signal?.throwIfAborted(); // a cancelled call starts no request
     let res: Response;
     try {
-      res = await transport(url);
+      res = await transport(url, signal ? { signal } : {});
     } catch (err) {
+      signal?.throwIfAborted(); // a cancel is not a network error
       const host = new URL(url).hostname;
       throw new NetworkError(host, `Network error reaching ${host}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -230,13 +237,14 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
       if (!q) throw new RefusedError('A search needs a query');
       const offset = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 0;
       const limit = pageOpts.limit ?? DEFAULT_LIMIT;
-      const res = await send(`${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`);
+      const url = `${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`;
+      const res = await send(url, pageOpts.signal);
       const body = (await res.json()) as { items?: ApiItem[]; has_more?: boolean };
       const refs = (body.items ?? []).map(toRef);
       return { refs, ...(body.has_more ? { next: encodeCursor(offset + refs.length) } : {}) };
     },
 
-    async fetchImage(url: string, _size: ImageSize): Promise<FetchedImage> {
+    async fetchImage(url: string, _size: ImageSize, readOpts: ReadOptions = {}): Promise<FetchedImage> {
       let parsed: URL;
       try {
         parsed = new URL(url);
@@ -248,7 +256,7 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
         throw new RefusedError(`${url} is not an https ${CDN_HOST} URL. Only this source's CDN is allowed.`);
       }
       // A real adapter maps `_size` onto the CDN's renditions and falls back to the nearest one.
-      const res = await send(parsed.href);
+      const res = await send(parsed.href, readOpts.signal);
       const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       if (!type.startsWith('image/')) {
         throw new RefusedError(`${url} answered with ${type || 'no content type'}, not an image`);
