@@ -13,6 +13,7 @@ Move the changelog entries under a new version, bump `package.json`, merge to `d
 - You have write access to the repo and `gh` is logged in.
 - CI is green on `dev` (typecheck, lint, test, build and `npm pack --dry-run` on Node 22, 22.19 and 24).
 - Every change since the last release has an entry under `## [Unreleased]` in `CHANGELOG.md`.
+- Immutable releases are on. This is the owner's setting: repository **Settings**, section **Releases**, **Enable release immutability**. It only covers releases published after it is on, so turn it on before you push the tag. A published release then keeps its files and its tag: they cannot be replaced or moved. The title and the notes can still be edited ([GitHub docs](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), checked 2026-12-28).
 
 ## Pick the version
 

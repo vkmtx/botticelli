@@ -17,21 +17,33 @@ Você precisa do Node 22.19 ou mais novo. Baixe o arquivo da release, instale co
 
 ### A partir da release
 
-Baixe o tarball da [release v0.5.0](https://github.com/vkmtx/botticelli/releases/tag/v0.5.0) e instale. Isso coloca o comando `botticelli` no seu PATH.
+Baixe o tarball da [release v0.5.0](https://github.com/vkmtx/botticelli/releases/tag/v0.5.0), verifique e instale.
 
 ```sh
 curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
 ```
-
-Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma URL, a menos que você passe `--allow-remote=all`. Instalar o arquivo local funciona com o npm 10, 11 e 12. Você pode apagar o tarball depois da instalação.
 
 No Windows PowerShell, baixe com:
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz -OutFile botticelli-0.5.0.tgz
+```
+
+Verifique o download antes de instalar. Este passo é opcional e recomendado. Ele precisa da [GitHub CLI](https://cli.github.com/) com login feito (`gh auth login`):
+
+```sh
+gh attestation verify botticelli-0.5.0.tgz -R vkmtx/botticelli
+```
+
+O comando confere se o arquivo é exatamente um que um workflow do GitHub Actions deste repositório construiu e assinou. Se a verificação falhar, não instale o arquivo.
+
+Depois instale. Isso coloca o comando `botticelli` no seu PATH.
+
+```sh
 npm install -g ./botticelli-0.5.0.tgz
 ```
+
+Baixe o arquivo primeiro. O npm 12 se recusa a instalar um tarball direto de uma URL, a menos que você passe `--allow-remote=all`. Instalar o arquivo local funciona com o npm 10, 11 e 12. Você pode apagar o tarball depois da instalação.
 
 Confira o comando:
 
