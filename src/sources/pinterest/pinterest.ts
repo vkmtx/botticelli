@@ -399,6 +399,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /** `printOf` the file taken before the read that gave the login now in use, and the one recorded at the drop. */
   let loginPrint: string | undefined;
   let droppedPrint: string | undefined;
+  /** A changed file that was refused while the login before it still works: its print, and what to tell the user. */
+  let refusedChange: { print: string; why: string } | undefined;
   let loading: Promise<void> | undefined;
   /** Bumped by `logout()`: a read that started before it is not applied after it. */
   let generation = 0;
@@ -408,14 +410,49 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     session = createSession();
     login = undefined;
     loginPrint = undefined;
+    refusedChange = undefined;
     present = false;
     dropped = false;
     droppedStamp = undefined;
     droppedPrint = undefined;
   };
+  /** `print` is the file as it stood before the read. A file whose content and mtime did not change (a chmod) keeps the running session. */
+  const takeLogin = (read: CookieLogin, print: string | undefined) => {
+    if (read.stamp !== login?.stamp || !session.loggedIn()) session = createSession(read.jar);
+    login = read;
+    loginPrint = print;
+    refusedChange = undefined;
+    dropped = false;
+    droppedStamp = undefined;
+    droppedPrint = undefined;
+  };
   /**
-   * Reads the cookie file before a resource call while not logged in, so a new, fixed or replaced file
-   * takes effect without a restart. A refused file makes every call fail with its RefusedError: the
+   * While logged in: a file that changed since it was read is read again, and its login replaces the
+   * running one. No file (the env var's was deleted) keeps the login. A refused file keeps it too, because
+   * it still works, and `notice()` and `health()` say so. The check is one sync stat per call.
+   */
+  const readChange = async (): Promise<void> => {
+    const print = printOf(where.file);
+    if (print === undefined || print === loginPrint) {
+      refusedChange = undefined;
+      return;
+    }
+    if (print === refusedChange?.print) return;
+    const started = generation;
+    const sent = session;
+    try {
+      const read = await readCookieFile(where.file, where.from);
+      // a logout, a login window or a refusal by Pinterest settled the login meanwhile: the next call looks again
+      if (read && started === generation && sent === session && session.loggedIn()) takeLogin(read, print);
+    } catch (err) {
+      if (started !== generation || sent !== session || !session.loggedIn()) return;
+      const why = err instanceof Error ? err.message : String(err);
+      refusedChange = { print, why: `The Pinterest cookie file changed and the new one was refused, so the login read before it stays in use. ${why}` };
+    }
+  };
+  /**
+   * Reads the cookie file before a resource call while not logged in (while logged in, see `readChange`),
+   * so a new, fixed or replaced file takes effect without a restart. A refused file makes every call fail with its RefusedError: the
    * user asked for a login, and going anonymous quietly would hide the mistake. The exception is the
    * very file whose login the site dropped, unchanged since: it stays anonymous with its notice
    * (ADR 0004: the call is retried anonymously), so an expired export does not turn into failing
@@ -431,7 +468,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         present = false;
         return;
       }
-      if (session.loggedIn()) return;
+      if (session.loggedIn()) return readChange();
       const started = generation;
       // Taken before the read: a file replaced during the read keeps the older print, so its refusal is not swallowed.
       const print = printOf(where.file);
@@ -453,12 +490,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       present = read !== undefined || where.from === 'env';
       if (!read) return;
       if (dropped && read.stamp === droppedStamp) return; // the same refused file: stay anonymous
-      login = read;
-      loginPrint = print;
-      session = createSession(read.jar);
-      dropped = false;
-      droppedStamp = undefined;
-      droppedPrint = undefined;
+      takeLogin(read, print);
     })().finally(() => {
       loading = undefined;
     }));
@@ -483,6 +515,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (ends) state.expires = ends.toISOString().slice(0, 10);
     if (refusal) state.warning = refusal;
     else if (dropped) state.warning = expired(where.file);
+    else if (refusedChange) state.warning = refusedChange.why;
     else if (ends && state.expires && ends.getTime() - Date.now() < EXPIRY_WARNING_MS)
       state.warning = `The Pinterest session expires on ${state.expires}, in less than 7 days. Log in again with \`login pinterest\`, or replace ${where.file} with a fresh cookie export.`;
     return state;
@@ -607,6 +640,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         droppedPrint = loginPrint ?? droppedPrint;
         login = undefined;
         loginPrint = undefined;
+        refusedChange = undefined;
         if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
         return attempt(capability, candidate, vars, bookmark, o);
       }
@@ -1092,7 +1126,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     prepare: ready,
 
     notice(): string | undefined {
-      return dropped ? expired(where.file) : undefined;
+      return dropped ? expired(where.file) : refusedChange?.why;
     },
 
     // Writes the env-var file when BOTTICELLI_PINTEREST_COOKIE_FILE is set (the user chose it), else the default cookie file.

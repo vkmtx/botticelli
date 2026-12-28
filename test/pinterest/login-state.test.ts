@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RefusedError } from '../../src/core/errors.js';
 import type { Transport } from '../../src/core/types.js';
 import { createPinterestSource } from '../../src/sources/pinterest/index.js';
 import { img, json, resourceName, rr, tmpFile } from './helpers.js';
@@ -154,5 +155,98 @@ describe('a session Pinterest quietly serves as logged out', () => {
     await expect(t.src.search('cats', { limit: 1, signal: ctl.signal })).rejects.toBe(reason);
     expect(t.src.notice!()).toBeUndefined();
     expect(t.src.capabilities().visualSearch).toBe(true);
+  });
+});
+
+describe('a cookie file that changes while its login works', () => {
+  const anyone = (c: Call) => ok(c.name);
+  const last = (t: ReturnType<typeof make>) => t.calls.at(-1)!.cookie;
+
+  it.each([
+    ['the default file', false],
+    ['the file of the env var', true],
+  ])('%s: the new login is used from the next call, and health shows its date', async (_n, explicit) => {
+    const file = write(tmpFile('pinterest.cookie'), SESS, 3);
+    const t = make(anyone, file, explicit);
+    const before = await t.src.health!();
+    expect(before.login?.warning).toContain('less than 7 days');
+
+    write(file, SESS2, 300);
+    const after = await t.src.health!();
+    expect(after.login).toMatchObject({ loggedIn: true, expires: new Date(daysFromNow(300) * 1000).toISOString().slice(0, 10) });
+    expect(after.login?.warning).toBeUndefined();
+    expect(last(t)).toBe(`_pinterest_sess=${SESS2}`);
+    expect(t.src.notice!()).toBeUndefined();
+    noSecrets([before, after]);
+  });
+
+  it('an unchanged file does not undo the cookies Pinterest set since', async () => {
+    const t = make((c, calls) => {
+      const res = ok(c.name);
+      if (calls.length === 1) res.headers.append('set-cookie', 'csrftoken=new; Path=/');
+      return res;
+    }, write(tmpFile('pinterest.cookie'), SESS));
+    await t.src.search('a', { limit: 1 });
+    await t.src.search('b', { limit: 1 });
+    expect(last(t)).toBe(`_pinterest_sess=${SESS}; csrftoken=new`);
+  });
+
+  it('a new file that is refused leaves the working login in use, and notice and health say so until it is fixed', async () => {
+    const file = write(tmpFile('pinterest.cookie'), SESS);
+    const t = make(anyone, file);
+    await t.src.search('a', { limit: 1 });
+
+    fs.writeFileSync(file, 'nothing of use\n');
+    await expect(t.src.search('b', { limit: 1 })).resolves.toBeDefined();
+    await expect(t.src.search('c', { limit: 1 })).resolves.toBeDefined();
+    expect(last(t)).toBe(`_pinterest_sess=${SESS}`);
+    const said = `The Pinterest cookie file changed and the new one was refused, so the login read before it stays in use. The Pinterest login file ${file} has no live _pinterest_sess cookie`;
+    expect(t.src.notice!()).toContain(said);
+    expect(t.src.capabilities().visualSearch).toBe(true);
+    expect((await t.src.health!()).login).toMatchObject({ loggedIn: true, from: 'default', file, warning: expect.stringContaining(said) });
+
+    write(file, SESS2);
+    await t.src.search('d', { limit: 1 });
+    expect(last(t)).toBe(`_pinterest_sess=${SESS2}`);
+    expect(t.src.notice!()).toBeUndefined();
+  });
+
+  it('when that older login ends, calls fail with the reason the new file was refused', async () => {
+    const file = write(tmpFile('pinterest.cookie'), SESS);
+    let alive = true;
+    const t = make((c) => (c.cookie && !alive ? refused() : ok(c.name)), file);
+    await t.src.search('a', { limit: 1 });
+    fs.writeFileSync(file, 'nothing of use\n');
+    await t.src.search('b', { limit: 1 });
+    alive = false;
+    const err = await t.src.search('c', { limit: 1 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RefusedError);
+    expect((err as Error).message).toContain('has no live _pinterest_sess cookie');
+    expect(t.src.notice!()).toBeUndefined();
+  });
+
+  it('a file of the env var that is deleted after a refusal keeps the login, with nothing left to say', async () => {
+    const file = write(tmpFile('pinterest.cookie'), SESS);
+    const t = make(anyone, file, true);
+    await t.src.search('a', { limit: 1 });
+    fs.writeFileSync(file, 'nothing of use\n');
+    await t.src.search('b', { limit: 1 });
+    expect(t.src.notice!()).toBeDefined();
+    fs.unlinkSync(file);
+    await t.src.search('c', { limit: 1 });
+    expect(last(t)).toBe(`_pinterest_sess=${SESS}`);
+    expect(t.src.notice!()).toBeUndefined();
+  });
+
+  it('logout after a refused change clears the notice with the login', async () => {
+    const file = write(tmpFile('pinterest.cookie'), SESS);
+    const t = make(anyone, file);
+    await t.src.search('a', { limit: 1 });
+    fs.writeFileSync(file, 'nothing of use\n');
+    await t.src.search('b', { limit: 1 });
+    await t.src.logout!();
+    expect(t.src.notice!()).toBeUndefined();
+    await t.src.search('c', { limit: 1 });
+    expect(last(t)).toBeNull();
   });
 });
