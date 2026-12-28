@@ -606,7 +606,7 @@ Download the original image of each ref into a Board of the Library, with a Side
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light` |
+| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light`. A Board that exists opens by its name or its slug ([naming rules](./library-and-moodboards.md#layout-on-disk)) |
 
 Request:
 
@@ -643,6 +643,8 @@ Result, trimmed (paths shortened):
 }
 ```
 
+`board` in the result is the name of the Board the Refs went into. It differs from what you typed when you typed a slug, or the same name in another case.
+
 Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
 
 Saving a Ref that is already in the Board writes nothing and answers from the Library (an image you deleted is downloaded again). Here is `#1` saved again:
@@ -669,7 +671,8 @@ The tool downloads the image of a Ref at its largest size, not a video file. Lay
 
 | Message | Cause |
 |---|---|
-| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
+| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters, digits or symbols a folder can be named after |
+| `The folder for Board "C++" is taken by a Board with another name` | In `failed`: `index.json` was edited and no folder is left for this name. Use another name |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in the config file leaves the working directory, directly or through a symlink |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
@@ -682,7 +685,7 @@ Build the static HTML page of a Board. **Writes to disk**: exactly one file, `<l
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `board` | string | required | A Board that has saved Refs. Same name you gave `save` |
+| `board` | string | required | A Board that has saved Refs. The name you gave `save`, or its slug |
 
 Request:
 
@@ -720,7 +723,7 @@ What is already saved. An agent can check it before it searches for something th
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `board` | string | none | Without it you get the list of Boards. With it, the saved Refs of that Board |
+| `board` | string | none | Without it you get the list of Boards. With it (a name or a slug), the saved Refs of that Board |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | How many Refs, newest first |
 | `offset` | integer from 0 | `0` | How many to skip. Pass the `next` of the result before |
 

@@ -44,7 +44,32 @@ describe('boardSlug', () => {
     expect(() => boardSlug('')).toThrow(RefusedError);
     expect(() => boardSlug('...')).toThrow(RefusedError);
     expect(() => boardSlug('../')).toThrow(RefusedError);
-    expect(() => boardSlug('日本語')).toThrow(RefusedError);
+    expect(() => boardSlug('?!—')).toThrow(RefusedError);
+  });
+  it('reduces accented letters to their base letter, however they are encoded', () => {
+    expect(boardSlug('Ação')).toBe('acao');
+    expect(boardSlug('Ação'.normalize('NFD'))).toBe('acao');
+    expect(boardSlug('Ícones de Café')).toBe('icones-de-cafe');
+  });
+  it('adds a stable hash when letters, digits or symbols are lost', () => {
+    expect(boardSlug('日本 2026')).toMatch(/^2026-[0-9a-f]{8}$/);
+    expect(boardSlug('日本 2026')).toBe(boardSlug('日本 2026'));
+    expect(boardSlug('日本 2026')).not.toBe(boardSlug('中国 2026'));
+    expect(boardSlug('ポスター')).toMatch(/^board-[0-9a-f]{8}$/);
+    expect(boardSlug('ガ')).not.toBe(boardSlug('カ'));
+    expect(boardSlug('ガ')).toBe(boardSlug('ガ'.normalize('NFD')));
+    expect(boardSlug('🐱')).not.toBe(boardSlug('🐶'));
+    expect(boardSlug('Straße')).toMatch(/^stra-e-[0-9a-f]{8}$/);
+    const [a, b] = [boardSlug('x'.repeat(100)), boardSlug('x'.repeat(101))];
+    expect(a).not.toBe(b);
+    expect(a.length).toBeLessThanOrEqual(60);
+  });
+  it('is pinned: a changed hash would lose the folder of a saved Board', () => {
+    expect(boardSlug('日本 2026')).toBe('2026-2309553b');
+  });
+  it.each(['con', 'PRN', 'aux', 'Nul', 'com1', 'COM¹', 'lpt9'])('gives the Windows device name %s a suffix', (name) => {
+    expect(boardSlug(name)).toMatch(/^[a-z]{3}\d?-[0-9a-f]{8}$/);
+    expect(boardSlug(`${name} x`)).toMatch(/^[a-z]{3}\d?-x$/);
   });
   it('refuses an oversized name at once, before any work that grows with its length', () => {
     const started = performance.now();

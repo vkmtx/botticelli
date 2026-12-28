@@ -3,7 +3,7 @@ import { lstat, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import { mergePalettes } from '../pipeline/index.js';
-import { assertInside, boardSlug } from './paths.js';
+import { assertInside } from './paths.js';
 import { readBoard, type Sidecar } from './store.js';
 
 export interface MoodboardInput {
@@ -266,15 +266,15 @@ export async function writeMoodboard(
   board: string
 ): Promise<{ path: string; refs: number; palette: string[] }> {
   // The file name comes from the checked entry: a Sidecar can say anything.
-  const saved = (await readBoard(root, board))?.saved ?? [];
-  const sidecars = saved.map((s) => ({ ...s.sidecar, file: path.basename(s.path) }));
-  if (sidecars.length === 0) throw new RefusedError(`Board "${board}" has no saved refs`);
+  const found = await readBoard(root, board);
+  const sidecars = (found?.saved ?? []).map((s) => ({ ...s.sidecar, file: path.basename(s.path) }));
+  if (!found || sidecars.length === 0) throw new RefusedError(`Board "${board}" has no saved refs`);
 
   const palette = mergePalettes(
     sidecars.map((s) => hexes(s.palette ?? s.ref?.palette)).filter((p) => p.length > 0)
   );
 
-  const boardDir = path.join(root, boardSlug(board));
+  const boardDir = found.dir;
   const target = path.join(boardDir, FILE_NAME);
   // The folder is resolved through symlinks; the file itself is only ever replaced, not followed.
   assertInside(root, boardDir);

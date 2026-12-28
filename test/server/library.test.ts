@@ -496,6 +496,27 @@ describe('library', () => {
     }
   });
 
+  it('save, moodboard and library agree on the Board when a name meets another one with the same slug', async () => {
+    const { client } = await setup();
+    const save = async (ref: string, board: string) => json<SaveResult>(await call(client, 'save', { refs: [ref], board }));
+    const one = await save('#1', 'Pôster');
+    const two = await save('#2', 'Póster');
+    expect(path.dirname(one.saved[0]!.path)).not.toBe(path.dirname(two.saved[0]!.path));
+    for (const [board, out, title] of [['Pôster', one, 'a'], ['Póster', two, 'b']] as const) {
+      const mood = json<{ path: string; refs: number }>(await call(client, 'moodboard', { board }));
+      expect([path.dirname(mood.path), mood.refs]).toEqual([path.dirname(out.saved[0]!.path), 1]);
+      expect(json<Listed>(await call(client, 'library', { board }))).toMatchObject({ board, refs: [{ title }] });
+    }
+  });
+
+  it('save answers with the name of the Board it saved into, not with the slug typed', async () => {
+    const { client } = await setup();
+    const save = async (ref: string, board: string) => json<SaveResult>(await call(client, 'save', { refs: [ref], board }));
+    await save('#1', 'Ação');
+    expect((await save('#2', 'acao')).board).toBe('Ação');
+    expect((await save('#2', 'acao')).board).toBe('Ação');
+  });
+
   it('counts and lists only what is still on disk', async () => {
     const { client } = await setup();
     const { saved } = json<SaveResult>(await call(client, 'save', { refs: ['#1', '#2'], board: 'x' }));

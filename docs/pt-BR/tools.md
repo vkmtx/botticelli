@@ -606,7 +606,7 @@ Baixa a imagem original de cada ref para um Board da Library, com um Sidecar (um
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
 | `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
-| `board` | string | obrigatório | De 1 a 120 caracteres. Vira o nome de uma pasta (um slug). `warm light` vira `warm-light` |
+| `board` | string | obrigatório | De 1 a 120 caracteres. Vira o nome de uma pasta (um slug). `warm light` vira `warm-light`. Um Board que já existe abre pelo nome ou pelo slug ([regras de nome](./library-and-moodboards.md#estrutura-em-disco)) |
 
 Requisição:
 
@@ -643,6 +643,8 @@ Resultado, cortado (caminhos encurtados):
 }
 ```
 
+O `board` do resultado é o nome do Board em que as Refs entraram. Ele é diferente do que você digitou quando você digitou um slug, ou o mesmo nome com outras maiúsculas.
+
 Cada Ref salva ganha uma imagem `NN_<key>.<ext>` e um Sidecar `NN_<key>.<ext>.json` com origem, paleta e dhash. Uma ref que falha não interrompe as outras: ela vai para `failed` com o motivo. Quando todas as refs falham, a chamada volta com `isError` marcado. Um Handle estável de antes na sessão salva a Ref que ele nomeou, mesmo depois que uma busca mais nova renumerou o `#1`.
 
 Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library (uma imagem que você apagou é baixada de novo). Aqui está o `#1` salvo de novo:
@@ -669,7 +671,8 @@ A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de víd
 
 | Mensagem | Causa |
 |---|---|
-| `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
+| `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras, dígitos nem símbolos que possam dar nome a uma pasta |
+| `The folder for Board "C++" is taken by a Board with another name` | Em `failed`: o `index.json` foi editado e não sobrou pasta para esse nome. Use outro nome |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do arquivo de config sai do diretório de trabalho, direto ou por um symlink |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
@@ -682,7 +685,7 @@ Monta a página HTML estática de um Board. **Escreve em disco**: exatamente um 
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `board` | string | obrigatório | Um Board que tenha Refs salvas. O mesmo nome que você deu ao `save` |
+| `board` | string | obrigatório | Um Board que tenha Refs salvas. O nome que você deu ao `save`, ou o slug dele |
 
 Requisição:
 
@@ -720,7 +723,7 @@ O que já está salvo. O agente pode conferir antes de buscar algo que o projeto
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `board` | string | nenhum | Sem ele, você recebe a lista de Boards. Com ele, as Refs salvas daquele Board |
+| `board` | string | nenhum | Sem ele, você recebe a lista de Boards. Com ele (um nome ou um slug), as Refs salvas daquele Board |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | Quantas Refs, das mais novas para as mais antigas |
 | `offset` | inteiro a partir de 0 | `0` | Quantas pular. Passe o `next` do resultado anterior |
 

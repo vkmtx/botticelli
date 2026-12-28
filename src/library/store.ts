@@ -3,7 +3,7 @@ import { type FileHandle, lstat, mkdir, open, readFile, rename, rm, stat, writeF
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
-import { assertInside, boardSlug, isSlug, MAX_BOARD_NAME } from './paths.js';
+import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName } from './paths.js';
 
 /** `<file>.json`: where a saved ref came from, next to the image itself. */
 export interface Sidecar {
@@ -21,6 +21,8 @@ export interface Sidecar {
 }
 
 export interface SavedRef {
+  /** Name of the Board it is in, which may not be the one typed: a slug opens its Board too. */
+  board: string;
   path: string;
   sidecarPath: string;
   bytes: number;
@@ -194,12 +196,14 @@ async function createExclusive(file: string, data: Uint8Array | string): Promise
 export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
   const { root, board, ref, image, extra } = opts;
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
-  const slug = boardSlug(board);
-  const boardDir = path.join(root, slug);
-  assertInside(root, boardDir);
+  const freeSlugs = newSlugs(board); // refuses an unusable name
 
   return serialized(root, async () => {
     const index = await readIndex(root);
+    const slug = findBoard(index.boards, board) ?? freeSlugs.find((s) => !index.boards[s]);
+    if (!slug) throw new RefusedError(`The folder for Board ${JSON.stringify(board)} is taken by a Board with another name`);
+    const boardDir = path.join(root, slug);
+    assertInside(root, boardDir);
     let entry = index.boards[slug];
     if (!entry) {
       entry = { name: board, files: [] };
@@ -211,7 +215,7 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
       if (sidecar?.ref?.source !== ref.source || sidecar.ref.key !== ref.key) continue;
       // An image that was deleted, or swapped for a symlink out of the Library, is not a saved one: save it again.
       if (await isLibraryFile(root, path.join(boardDir, file))) {
-        return { path: path.join(boardDir, file), sidecarPath: path.join(boardDir, `${file}.json`), bytes: sidecar.bytes };
+        return { board: shownName(index.boards, slug), path: path.join(boardDir, file), sidecarPath: path.join(boardDir, `${file}.json`), bytes: sidecar.bytes };
       }
     }
 
@@ -266,7 +270,7 @@ export async function saveRef(opts: SaveRefOptions): Promise<SavedRef> {
       await rm(sidecarPath, { force: true });
       throw err;
     }
-    return { path: filePath, sidecarPath, bytes: sidecar.bytes };
+    return { board: shownName(index.boards, slug), path: filePath, sidecarPath, bytes: sidecar.bytes };
   });
 }
 
@@ -286,22 +290,60 @@ export interface SavedEntry {
 }
 
 /**
- * A board's saved refs, in index order; undefined when there is no such board. An entry whose image or
+ * The name a Board is shown under, which always opens this same Board: the stored name, or the slug when a
+ * hand-edited name would lead to another Board or to none.
+ */
+function shownName(boards: LibraryIndex['boards'], slug: string): string {
+  const name = boards[slug]!.name;
+  if (name.length > MAX_BOARD_NAME || (name !== slug && boards[name])) return slug;
+  try {
+    return possibleSlugs(name).find((s) => boards[s]?.name === name) === slug ? name : slug;
+  } catch {
+    return slug;
+  }
+}
+
+/**
+ * The folder of the Board a typed name or slug opens. A Board with the same slug and a different name is not
+ * it: refs would land in it unseen. Only the few folders the name can have are compared, so a big index stays cheap.
+ */
+function findBoard(boards: LibraryIndex['boards'], typed: string): string | undefined {
+  if (isSlug(typed) && boards[typed]) return typed;
+  const candidates = possibleSlugs(typed).filter((slug) => boards[slug]);
+  return (
+    candidates.find((slug) => boards[slug]!.name === typed) ??
+    candidates.find((slug) => sameName(shownName(boards, slug), typed)) ??
+    Object.keys(boards).find((slug) => boards[slug]!.name === typed && isSlug(slug))
+  );
+}
+
+/** The folder a Board has, or would get: checked to be inside the Library before anything is downloaded for it. */
+export async function boardFolder(root: string, board: string): Promise<string> {
+  const { boards } = await readIndex(root);
+  return assertInside(root, path.join(root, findBoard(boards, board) ?? newSlugs(board)[0]!));
+}
+
+/**
+ * A board's folder and saved refs, in index order; undefined when there is no such board. An entry whose image or
  * Sidecar is missing, broken or outside the Library is left out.
  */
-export async function readBoard(root: string, board: string): Promise<{ name: string; saved: SavedEntry[] } | undefined> {
-  const slug = boardSlug(board);
-  const boardDir = path.join(root, slug);
+export async function readBoard(
+  root: string,
+  board: string
+): Promise<{ name: string; dir: string; saved: SavedEntry[] } | undefined> {
+  const { boards } = await readIndex(root);
+  const slug = findBoard(boards, board);
+  const boardDir = path.join(root, slug ?? newSlugs(board)[0]!);
   assertInside(root, boardDir);
-  const entry = (await readIndex(root)).boards[slug];
-  if (!entry) return undefined;
+  if (!slug) return undefined;
+  const entry = boards[slug]!;
   const saved: SavedEntry[] = [];
   for (const file of entry.files) {
     const sidecar = await readSidecar(root, boardDir, file);
     const image = path.join(boardDir, file);
     if (sidecar && (await isLibraryFile(root, image))) saved.push({ path: image, sidecar });
   }
-  return { name: usableName(slug, entry.name), saved };
+  return { name: shownName(boards, slug), dir: boardDir, saved };
 }
 
 /** Sidecars of a board, in index order. A missing board is empty. */
@@ -309,17 +351,8 @@ export async function listBoard(root: string, board: string): Promise<Sidecar[]>
   return ((await readBoard(root, board))?.saved ?? []).map((s) => s.sidecar);
 }
 
-/** The board's name, or its slug when a hand-edited name would no longer lead back to this board. */
-function usableName(slug: string, name: string): string {
-  try {
-    return name.length <= MAX_BOARD_NAME && boardSlug(name) === slug ? name : slug;
-  } catch {
-    return slug;
-  }
-}
-
 /** Every board in the library, as recorded in index.json. A hand-made key that is not a slug opens another board, or none: left out. */
 export async function listBoards(root: string): Promise<BoardEntry[]> {
   const { boards } = await readIndex(root);
-  return Object.entries(boards).filter(([key]) => isSlug(key)).map(([slug, { name, files }]) => ({ slug, name: usableName(slug, name), files: [...files] }));
+  return Object.entries(boards).filter(([key]) => isSlug(key)).map(([slug, { files }]) => ({ slug, name: shownName(boards, slug), files: [...files] }));
 }

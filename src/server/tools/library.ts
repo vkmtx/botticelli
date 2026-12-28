@@ -1,11 +1,10 @@
 // save, moodboard and library. The first two are the only tools that write, and only inside the Library root.
 // Images come through the Ref's own Source, whose `fetchImage` refuses any non-CDN host.
-import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
 import type { Ref } from '../../core/types.js';
-import { assertInside, boardSlug, listBoards, MAX_BOARD_NAME, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
+import { boardFolder, listBoards, MAX_BOARD_NAME, readBoard, type SavedEntry, type Sidecar, saveRef, writeMoodboard } from '../../library/index.js';
 import {
   assertLibraryRoot,
   prepare,
@@ -22,27 +21,34 @@ const MAX_REFS = 36;
 const message = (err: unknown) => (err instanceof Error && err.message ? err.message : 'failed');
 
 export interface SaveOutcome {
+  /** The Board's own name: a slug, or the same name in another case, opens it too. */
   board: string;
   saved: Array<{ input: string; stable: string; path: string; sidecarPath: string; bytes: number }>;
   failed: Array<{ input: string; error: string }>;
 }
 
-async function saveOne(ctx: ServerContext, board: string, input: string): Promise<SaveOutcome['saved'][number]> {
+async function saveOne(
+  ctx: ServerContext,
+  board: string,
+  input: string
+): Promise<{ board: string; entry: SaveOutcome['saved'][number] }> {
   const ref = await resolveRef(ctx, input);
   const stable = ctx.handles.stableFor(ref);
   // Already in the Board: answer from the Library, so a repeat save needs no download.
-  const existing = (await readBoard(ctx.root, board))?.saved.find(
+  const found = await readBoard(ctx.root, board);
+  const existing = found?.saved.find(
     ({ sidecar }) => sidecar.ref?.source === ref.source && sidecar.ref.key === ref.key
   );
-  if (existing) {
-    return { input, stable, path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
+  if (found && existing) {
+    const entry = { input, stable, path: existing.path, sidecarPath: `${existing.path}.json`, bytes: existing.sidecar.bytes };
+    return { board: found.name, entry };
   }
   const image = await sourceFor(ctx, ref.source).fetchImage(ref.imageUrl, 'original');
   // dhash and palette come from the (cached) thumbnail, like the rest of the Pipeline.
   const prepared = (await prepare(ctx, [ref])).refs[0];
   const extra = prepared ? { palette: prepared.palette, dhash: prepared.dhash } : undefined;
-  const saved = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
-  return { input, stable, ...saved };
+  const { board: name, ...saved } = await saveRef({ root: ctx.root, board, ref, image, ...(extra ? { extra } : {}) });
+  return { board: name, entry: { input, stable, ...saved } };
 }
 
 const optionalText = z.string().optional().catch(undefined);
@@ -139,14 +145,16 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
       try {
         // Check the Library root and the Board folder before downloading anything.
         await assertLibraryRoot(ctx);
-        assertInside(ctx.root, path.join(ctx.root, boardSlug(board)));
+        await boardFolder(ctx.root, board);
       } catch (err) {
         return toolError(err);
       }
       const out: SaveOutcome = { board, saved: [], failed: [] };
       for (const input of refs) {
         try {
-          out.saved.push(await saveOne(ctx, board, input));
+          const { board: name, entry } = await saveOne(ctx, board, input);
+          out.board = name;
+          out.saved.push(entry);
         } catch (err) {
           out.failed.push({ input, error: message(err) });
         }

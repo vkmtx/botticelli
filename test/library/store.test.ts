@@ -243,6 +243,100 @@ describe('hostile library contents', () => {
   });
 });
 
+describe('different names, different boards', () => {
+  const save = (board: string, key: string) => saveRef({ root, board, ref: makeRef(key), image: makeImage() });
+  const keys = async (board: string) => (await listBoard(root, board)).map((s) => s.ref.key);
+  const folder = (saved: { path: string }) => path.basename(path.dirname(saved.path));
+
+  it.each([
+    ['日本 2026', '中国 2026'],
+    ['Pôster', 'Póster'],
+    ['Poster', 'Pôster'],
+    ['C++', 'C#'],
+    ['логотип', 'ポスター'],
+    ['x'.repeat(100), 'x'.repeat(101)],
+  ])('%s and %s never share a board', async (one, two) => {
+    await save(one, 'a');
+    await save(two, 'b');
+    await save(one, 'c');
+    expect(await keys(one)).toEqual(['a', 'c']);
+    expect(await keys(two)).toEqual(['b']);
+    expect((await listBoards(root)).map((b) => b.name)).toEqual([one, two]);
+  });
+
+  it('case, spacing, dashes and encoding do not make another board', async () => {
+    const first = await save('Ação Já', 'a');
+    for (const name of ['ação já', ' Ação  Já ', 'Ação-Já', 'Ação Já'.normalize('NFD')]) {
+      expect(folder(await save(name, name.length + name))).toBe(folder(first));
+    }
+    expect(await listBoards(root)).toHaveLength(1);
+  });
+
+  it('every name and slug it lists opens that board', async () => {
+    const names = ['Pôster', 'Póster', '日本 2026', 'con', 'C++', 'C#'];
+    for (const name of names) await save(name, name);
+    const boards = await listBoards(root);
+    expect(boards.map((b) => b.name)).toEqual(names);
+    for (const { slug, name } of boards) {
+      expect(await keys(slug)).toEqual([name]);
+      expect(await keys(name)).toEqual([name]);
+    }
+  });
+});
+
+describe('a library saved by an earlier version', () => {
+  /** What 0.5.0 wrote: accented and non-Latin letters dropped from the folder name. */
+  async function plant(slug: string, name: string) {
+    await mkdir(path.join(root, slug), { recursive: true });
+    await writeFile(path.join(root, slug, '01_old.jpg'), 'old');
+    await writeFile(path.join(root, slug, '01_old.jpg.json'), JSON.stringify({ ref: makeRef('old'), bytes: 3 }));
+    const file = path.join(root, 'index.json');
+    const index = await readJson(file).catch(() => ({ version: 1, boards: {} }));
+    index.boards[slug] = { name, files: ['01_old.jpg'] };
+    await writeFile(file, JSON.stringify(index));
+  }
+  const save = (board: string) => saveRef({ root, board, ref: makeRef('new'), image: makeImage() });
+
+  it.each([
+    ['a-o', 'Ação', 'Ação'],
+    ['a-o', 'Ação', 'AÇÃO'],
+    ['a-o', 'Ação', 'a-o'],
+    ['2026', '日本 2026', '日本 2026'],
+    ['x'.repeat(60), 'x'.repeat(100), 'x'.repeat(100)],
+    ['con', 'con', 'Con'],
+    ['warm-light', 'Golden hour', 'warm light'],
+    ['warm-light', 'Golden hour', 'Golden hour'],
+    ['warm-light', '夏', '夏'],
+  ])('folder %s named %s is still the board of %s', async (slug, name, typed) => {
+    await plant(slug, name);
+    const saved = await save(typed);
+    expect(saved.path).toBe(path.join(root, slug, '02_new.jpg'));
+    expect((await listBoard(root, typed)).map((s) => s.ref.key)).toEqual(['old', 'new']);
+    expect((await readdir(root)).sort()).toEqual(['index.json', slug].sort());
+    expect((await readJson(path.join(root, 'index.json'))).boards[slug].name).toBe(name);
+  });
+
+  it('a different name with the same old slug gets its own board', async () => {
+    await plant('2026', '日本 2026');
+    expect(path.dirname((await save('中国 2026')).path)).not.toBe(path.join(root, '2026'));
+    expect((await listBoard(root, '日本 2026')).map((s) => s.ref.key)).toEqual(['old']);
+  });
+
+  it('refuses instead of sharing when a name has no free folder left', async () => {
+    await save('C#');
+    const { slug } = await saveOther('C++');
+    await rm(root, { recursive: true });
+    await plant('c', 'C#');
+    await plant(slug, 'Something else');
+    await expect(save('C++')).rejects.toThrow(/another name/);
+  });
+
+  async function saveOther(name: string) {
+    await save(name);
+    return (await listBoards(root)).find((b) => b.name === name)!;
+  }
+});
+
 describe('oversized names', () => {
   // Work that grows with the square of the length takes tens of seconds here; linear work takes milliseconds.
   const LONG = `a${'-'.repeat(200_000)}a`;
