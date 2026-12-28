@@ -156,7 +156,7 @@ The Pipeline is source-agnostic. Every step is a pure function of its input. It 
 | Dedupe | `dhash`, `hamming`, `dedupe` | 64-bit difference hash of the thumbnail. A Repost is a ref within 6 bits of one already kept whose pixels also match |
 | Palette | `palette`, `mergePalettes` | Up to 5 colours by k-means in L\*a\*b\* over at most 64×64 pixels. `mergePalettes` builds one palette for a set |
 | Rank | `rank` | Stable sort over the Source's order: low-res refs go last, and a known save count raises a ref. With no saves the order is the Source's own. Origin and size do not count |
-| Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, 1568 px wide by default |
+| Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, never over 1568×1568 px by default: it picks the columns that give the largest tiles. With `shapeToContent` the cells take the images' own shape and nothing is enlarged |
 
 Filter order is: blocked domain, media, low-res, minimum width, orientation. The first failing filter gives the reason. The default blocked domains are shops and stock sites (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock and similar). Read the list in `src/pipeline/filters.ts`.
 

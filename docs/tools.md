@@ -107,7 +107,7 @@ What happens, in order: the Source reads its feed until `limit` Refs pass the fi
 
 **The order.** The Source's own order is its relevance order, and `search` keeps it. Two things move a Ref: a low-res one (only there with `excludeLowRes: false`) goes to the end, and a save count raises a Ref, when the Source gives one. Logged-out Pinterest gives none, so the order is then Pinterest's own. Neither a known origin nor the size of the image counts.
 
-The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+The Sheet shows the first 36 Refs, even when `limit` is higher. It is at most 1568 px wide and 1568 px tall: with many Refs the cells shrink, to 189×252 px at 36. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
 
 **Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ordered on its own. Then the queries take turns (the first of each, then the second…), so one cannot crowd out another; a Ref both queries find comes back once. The list stops at `limit`, and `dropped` counts the Refs that did not fit as `over the limit`. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
 
@@ -400,7 +400,7 @@ Show chosen Refs side by side, at a bigger size than the search Sheet. It does n
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `size` | `thumb`, `medium`, `large` | `medium` | Cells are 236×314, 360×480 and 520×693 px |
+| `size` | `thumb`, `medium`, `large` | `medium` | How big the images are drawn. See [The size of a `look` Sheet](#the-size-of-a-look-sheet) |
 
 Request:
 
@@ -435,7 +435,18 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. Thumbnails are cached for 7 days.
+
+#### The size of a `look` Sheet
+
+A Sheet holds at most 36 tiles and is never wider or taller than 1568 px, so a model reads it without scaling it down. The number of columns is the one that gives the largest tiles, so a bigger `size` does not give smaller tiles for the same Refs.
+
+| Refs shown | Cells |
+|---|---|
+| 1 to 4 | They take the images' own shape, and no image is enlarged. The long side is at most 314 px at `thumb` and 480 px at `medium`. At `large` only the Sheet limits it, so one Ref is shown at its downloaded size, up to 1568 px |
+| 5 to 36 | Portrait cells of at most 236×314, 360×480 or 520×693 px. They shrink to fit: 36 Refs are drawn in 189×252 px cells at any size |
+
+To read small type or a UI, ask for one or two Refs at `large`.
 
 A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.com` URL:
 

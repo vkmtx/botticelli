@@ -55,6 +55,10 @@ const CELL: Record<'thumb' | 'medium' | 'large', { cellWidth: number; cellHeight
   medium: { cellWidth: 360, cellHeight: 480 },
   large: { cellWidth: 520, cellHeight: 693 },
 };
+/** Up to this many refs, `look` shapes the cells to the images instead of using the portrait cell. */
+const FEW = 4;
+/** The longest side of those shaped cells; `large` is bounded only by the Sheet itself. */
+const LONG_SIDE = { thumb: 314, medium: 480, large: 1568 } as const;
 
 const HANDLE_INPUT = /^(#\d+|[a-z]:[0-9a-f]{4,16})$/;
 
@@ -335,7 +339,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
     'look',
     {
       description:
-        'Look closer at chosen refs: one contact sheet of their images at thumb, medium or large size, labelled with the handles you gave. Does not renumber.',
+        'Look closer at chosen refs: one contact sheet of their images at thumb, medium or large size, labelled with the handles you gave. 1 to 4 refs keep their own shape, so ask for few at large to read type or UI. Does not renumber.',
       inputSchema: { refs: refList, size: z.enum(['thumb', 'medium', 'large']).optional().describe('Cell size of the sheet. Default medium.') },
       annotations: READ_ONLY,
     },
@@ -360,7 +364,8 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       }
       signal?.throwIfAborted();
       if (tiles.length === 0) throw firstError;
-      return toolResult({ refs: shown, failed }, renderSheet(tiles, CELL[s]));
+      const cells = tiles.length <= FEW ? { cellWidth: LONG_SIDE[s], cellHeight: LONG_SIDE[s], shapeToContent: true } : CELL[s];
+      return toolResult({ refs: shown, failed }, renderSheet(tiles, cells));
     })
   );
 

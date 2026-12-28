@@ -156,7 +156,7 @@ O Pipeline não depende da Source. Cada passo é uma função pura da sua entrad
 | Dedupe | `dhash`, `hamming`, `dedupe` | Hash de diferença de 64 bits da miniatura. Um Repost é uma Ref a até 6 bits de uma que já foi mantida e cujos pixels também batem |
 | Paleta | `palette`, `mergePalettes` | Até 5 cores por k-means em L\*a\*b\* sobre no máximo 64×64 pixels. `mergePalettes` monta uma paleta para um conjunto |
 | Rank | `rank` | Ordenação estável sobre a ordem da Source: Refs de baixa resolução vão para o fim, e uma contagem de saves conhecida sobe uma Ref. Sem saves, a ordem é a da própria Source. Origem e tamanho não contam |
-| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, 1568 px de largura por padrão |
+| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, nunca acima de 1568×1568 px por padrão: escolhe as colunas que dão os maiores blocos. Com `shapeToContent`, as células tomam o formato das próprias imagens e nada é ampliado |
 
 A ordem dos filtros é: domínio bloqueado, mídia, baixa resolução, largura mínima, orientação. O primeiro filtro que falha dá o motivo. Os domínios bloqueados por padrão são lojas e sites de banco de imagens (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock e parecidos). A lista está em `src/pipeline/filters.ts`.
 

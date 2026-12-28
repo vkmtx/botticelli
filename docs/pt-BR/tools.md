@@ -107,7 +107,7 @@ O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos fil
 
 **A ordem.** A ordem da própria Source é a ordem de relevância dela, e o `search` a mantém. Duas coisas mudam a posição de uma Ref: uma de baixa resolução (só aparece com `excludeLowRes: false`) vai para o fim, e a contagem de saves sobe uma Ref, quando a Source informa. O Pinterest sem login não informa nenhuma, então a ordem é a do próprio Pinterest. Nem a origem conhecida nem o tamanho da imagem contam.
 
-A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
+A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. Ela tem no máximo 1568 px de largura e 1568 px de altura: com muitas Refs as células encolhem, até 189×252 px com 36. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
 
 **Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ordenada sozinha. Depois as buscas se revezam (a primeira de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. A lista para em `limit`, e o `dropped` conta as Refs que não couberam como `over the limit`. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
 
@@ -400,7 +400,7 @@ Mostra as Refs escolhidas lado a lado, em tamanho maior que o da Sheet da busca.
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
 | `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
-| `size` | `thumb`, `medium`, `large` | `medium` | As células têm 236×314, 360×480 e 520×693 px |
+| `size` | `thumb`, `medium`, `large` | `medium` | O tamanho em que as imagens são desenhadas. Veja [O tamanho da Sheet do `look`](#o-tamanho-da-sheet-do-look) |
 
 Requisição:
 
@@ -435,7 +435,18 @@ Resultado:
 
 ![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
-Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias.
+Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. As miniaturas ficam em cache por 7 dias.
+
+#### O tamanho da Sheet do `look`
+
+Uma Sheet tem no máximo 36 blocos e nunca passa de 1568 px de largura nem de altura, para o modelo lê-la sem reduzir. O número de colunas é o que dá os maiores blocos, então um `size` maior não dá blocos menores para as mesmas Refs.
+
+| Refs mostradas | Células |
+|---|---|
+| 1 a 4 | Tomam o formato das próprias imagens, e nenhuma imagem é ampliada. O lado maior tem no máximo 314 px em `thumb` e 480 px em `medium`. Em `large` só a Sheet o limita, então uma Ref aparece no tamanho em que foi baixada, até 1568 px |
+| 5 a 36 | Células em retrato de no máximo 236×314, 360×480 ou 520×693 px. Elas encolhem para caber: 36 Refs são desenhadas em células de 189×252 px em qualquer tamanho |
+
+Para ler letras pequenas ou uma UI, peça uma ou duas Refs em `large`.
 
 Uma imagem direta da CDN também funciona. Este é um `look` com `size: "thumb"` de uma URL `i.pinimg.com`:
 
