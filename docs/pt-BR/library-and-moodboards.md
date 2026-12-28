@@ -109,7 +109,7 @@ Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funç�
 Um conflito de merge pode quebrá-lo, e você pode apagá-lo sem querer. Nesse caso a lista é refeita a partir dos Sidecars em disco, e o resultado da ferramenta avisa em `rebuilt`:
 
 - O `library` e o `moodboard` usam a lista em memória. Eles nunca escrevem o `index.json`.
-- O próximo `save` ou `remove` escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
+- O próximo `save`, ou `remove` que tire alguma coisa, escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
 - A lista nova só tem as imagens com nome dado pelo `save`, que existem e que têm um Sidecar válido, tudo dentro da Library. Elas ficam na ordem do número do arquivo.
 - Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele. Digite o nome com os acentos: o primeiro nome que você usar para salvar, se não for o slug, vira o nome do Board. Se for `acao grafica`, o Board passa a se chamar assim, e `Ação Gráfica` cria um novo.
 - Uma Library sem Refs salvas continua vazia.

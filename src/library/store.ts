@@ -4,7 +4,7 @@ import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
 import { createExclusive, replaceFile, retryBusy } from './files.js';
-import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
+import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, loadIndex, openIndex, readIndex, readSidecar, repairIndex, writeIndex } from './index-file.js';
 import { withLock } from './lock.js';
 import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName, sameWithoutAccents } from './paths.js';
 
@@ -361,7 +361,9 @@ async function writeNote(root: string, saved: SavedRef, note: string, check: () 
 export async function removeRef(opts: RemoveRefOptions): Promise<RemovedRef> {
   const { root, board, target } = opts;
   const task = async (check: () => Promise<void>): Promise<RemovedRef> => {
-    const { index, rebuilt } = await openIndex(root, check);
+    // Written only once there is something to remove: a call that fails leaves the file for the next one to tell about.
+    const opened = await loadIndex(root);
+    const { index } = opened.loaded;
     const { boards } = index;
     const slug = findBoard(boards, board);
     if (!slug) throw new RefusedError(`There is no Board ${JSON.stringify(board)} in the Library`);
@@ -392,6 +394,7 @@ export async function removeRef(opts: RemoveRefOptions): Promise<RemovedRef> {
       throw new RefusedError(`${what} is not in the Board ${JSON.stringify(shown)}`);
     }
 
+    const rebuilt = await repairIndex(root, opened, check);
     await check();
     // The image goes first: if it cannot, nothing has changed. If it stops later, the entry has no image, which hides it.
     for (const { file } of found) {

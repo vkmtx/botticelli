@@ -880,6 +880,21 @@ describe('a saved Ref whose Source is out of reach', () => {
     const r = await call(client, 'palette', { refs: [a] });
     expect(json<{ refs: { palette: string[] }[] }>(r).refs[0]!.palette).toEqual((await sidecarAt(saved[0]!.sidecarPath)).palette);
     expect(asked).toHaveLength(1);
+describe('remove with a broken index.json', () => {
+  it('says the index is broken when nothing could be removed, and leaves it for the next call to tell', async () => {
+    const { ctx, client } = await setup();
+    await call(client, 'save', { refs: ['#1'], board: 'x' });
+    await writeFile(path.join(ctx.root, 'index.json'), 'broken');
+    const r = await call(client, 'remove', { refs: ['nope.jpg'], board: 'x' });
+    expect(r.isError).toBe(true);
+    expect(json<{ rebuilt: string }>(r).rebuilt).toContain('index.json is broken');
+    expect((await readdir(ctx.root)).sort()).toEqual(['index.json', 'x']);
+    expect(json<{ rebuilt: string }>(await call(client, 'library', {})).rebuilt).toContain('index.json is broken');
+    const done = json<{ rebuilt: string }>(await call(client, 'remove', { refs: ['nope.jpg', '#1', 'nope.jpg'], board: 'x' }));
+    expect(done.rebuilt).toMatch(/was broken and was rebuilt .* kept as index\.json\.broken-/);
+  });
+});
+
   });
 
   it('palette finds the stored colours for a Ref whose Handle came from the Source', async () => {

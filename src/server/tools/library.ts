@@ -275,6 +275,7 @@ export function registerLibraryTools(server: McpServer, ctx: ServerContext): voi
           const { path: file, sidecar, rebuilt } = await removeRef({ root: ctx.root, board, target: ctx.handles.resolve(input) });
           if (rebuilt) out.rebuilt = rebuilt;
           const ref = savedRef(sidecar)?.ref;
+        out.rebuilt = library.rebuilt; // a removal that writes a new index says so instead
           const { title } = (ref ? summary(ref) : {}) as { title?: string };
           out.removed.push({ input, stable: ref && handleFor(ctx, ref), title, path: file });
         } catch (err) {

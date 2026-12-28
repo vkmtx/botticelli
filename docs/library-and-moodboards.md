@@ -109,7 +109,7 @@ An agent reads the Library with the [`library`](./tools.md#library) tool. Readin
 A merge conflict can break it, and you may delete it by accident. Then the list is made again from the Sidecars on disk, and the tool result says so in `rebuilt`:
 
 - `library` and `moodboard` use the list in memory. They never write `index.json`.
-- The next `save` or `remove` writes a new `index.json`. A broken one is first kept beside it as `index.json.broken-<time>`. Delete that copy when you do not need it.
+- The next `save`, or `remove` that takes something out, writes a new `index.json`. A broken one is first kept beside it as `index.json.broken-<time>`. Delete that copy when you do not need it.
 - The new list holds only the images that `save` named, that exist, and that have a valid Sidecar, all inside the Library. They are in file-number order.
 - A Sidecar does not hold the name of its Board, so a rebuilt Board shows its slug. Its old name still opens it, and comes back with the next Ref you save under it. Type the name with its accents: the first name you save under that is not the slug becomes the Board's name. If that is `acao grafica`, the Board is called that from then on, and `Ação Gráfica` makes a new one.
 - A Library with no saved Refs stays empty.

@@ -60,7 +60,7 @@ async function parseIndex(root: string): Promise<LibraryIndex | 'missing' | 'bro
 
 /** Reads the index and writes nothing. */
 export async function readIndex(root: string): Promise<LoadedIndex> {
-  const { loaded, state } = await load(root);
+  const { loaded, state } = await loadIndex(root);
   if (state !== 'missing') return loaded;
   // Whoever only reads takes no lock, so this may be the middle of the first save: its image is there and index.json
   // comes a moment later. The wait is short, because a lock can also be left over.
@@ -74,7 +74,13 @@ export async function readIndex(root: string): Promise<LoadedIndex> {
   return loaded;
 }
 
-async function load(root: string): Promise<{ loaded: LoadedIndex; state: 'ok' | 'missing' | 'broken' }> {
+interface Loaded {
+  loaded: LoadedIndex;
+  state: 'ok' | 'missing' | 'broken';
+}
+
+/** The index, with nothing written yet: `repairIndex` does that when it was not `ok`. */
+export async function loadIndex(root: string): Promise<Loaded> {
   const found = await parseIndex(root);
   if (typeof found === 'object') return { loaded: { index: found }, state: 'ok' };
   const index = await indexFromSidecars(root);
@@ -84,14 +90,19 @@ async function load(root: string): Promise<{ loaded: LoadedIndex; state: 'ok' | 
   return { loaded: { index, rebuilt }, state: found };
 }
 
-/** The same for whoever holds the lock: a rebuilt index is written at once, and a broken file is kept beside it first. */
+/** The same for whoever holds the lock: a rebuilt index is written at once. */
 export async function openIndex(root: string, check: () => Promise<void>): Promise<LoadedIndex> {
-  const { loaded, state } = await load(root);
-  if (state === 'ok') return loaded;
+  const found = await loadIndex(root);
+  const rebuilt = await repairIndex(root, found, check);
+  return { index: found.loaded.index, ...(rebuilt ? { rebuilt } : {}) };
+}
+
+/** Writes a rebuilt index, with a broken file kept beside it first. Returns what was done, for the user. */
+export async function repairIndex(root: string, { loaded, state }: Loaded, check: () => Promise<void>): Promise<string | undefined> {
+  if (state === 'ok') return undefined;
   const kept = state === 'broken' ? await keepBroken(root) : undefined;
   await writeIndex(root, loaded.index, check);
-  const rebuilt = `${NAME} was ${state} and was rebuilt from the Sidecars on disk${kept ? `. The broken file is kept as ${kept}` : ''}`;
-  return { index: loaded.index, rebuilt };
+  return `${NAME} was ${state} and was rebuilt from the Sidecars on disk${kept ? `. The broken file is kept as ${kept}` : ''}`;
 }
 
 async function keepBroken(root: string): Promise<string> {
