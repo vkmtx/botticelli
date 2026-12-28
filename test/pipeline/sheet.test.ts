@@ -88,14 +88,39 @@ describe('renderSheet', () => {
     expect(deltaE(above.slice(0, 3) as unknown as Rgb, [0x1a, 0x1a, 0x1a])).toBeLessThan(4);
   });
 
-  it('caps columns so the sheet is at most 1568px wide', () => {
+  it('shrinks the cells so the sheet is at most 1568px on both sides', () => {
     const many = Array.from({ length: 36 }, (_, i) => ({ image: solid(20, 20, COLOURS[i % 5]!), label: `#${i + 1}` }));
     const out = decode(renderSheet(many), 'image/jpeg');
-    expect(out.width).toBeLessThanOrEqual(1568);
-    expect(out.width).toBe(6 * 236 + 7 * 8);
-    expect(out.height).toBe(6 * 314 + 7 * 8);
+    expect([out.width, out.height]).toEqual([6 * 189 + 7 * 8, 6 * 252 + 7 * 8]);
     const wide = decode(renderSheet(many, { columns: 20 }), 'image/jpeg');
     expect(wide.width).toBeLessThanOrEqual(1568);
+    expect(wide.height).toBeLessThanOrEqual(1568);
+    const narrow = decode(renderSheet(many, { columns: 2 }), 'image/jpeg');
+    expect(narrow.height).toBeLessThanOrEqual(1568);
+  });
+
+  it('takes another number of columns when that gives bigger tiles', () => {
+    const many = Array.from({ length: 24 }, (_, i) => ({ image: solid(20, 20, COLOURS[i % 5]!), label: `#${i + 1}` }));
+    // 5 columns would need 5 rows and smaller cells; 6 × 4 keeps them whole.
+    const out = decode(renderSheet(many), 'image/jpeg');
+    expect([out.width, out.height]).toEqual([6 * 236 + 7 * 8, 4 * 314 + 5 * 8]);
+  });
+
+  it.each([1, 2, 6, 12, 24, 36])('%i tiles stay inside maxWidth and maxHeight', (n) => {
+    const many = Array.from({ length: n }, () => ({ image: solid(20, 20, RED), label: '#1' }));
+    for (const [maxWidth, maxHeight] of [
+      [800, 300],
+      [300, 800],
+    ] as const) {
+      const out = decode(renderSheet(many, { maxWidth, maxHeight }), 'image/jpeg');
+      expect(out.width, `${n} in ${maxWidth}×${maxHeight}`).toBeLessThanOrEqual(maxWidth);
+      expect(out.height, `${n} in ${maxWidth}×${maxHeight}`).toBeLessThanOrEqual(maxHeight);
+    }
+  });
+
+  it('refuses a box that cannot hold the tiles instead of going over it', () => {
+    const many = Array.from({ length: 36 }, () => ({ image: solid(4, 4, RED), label: '#1' }));
+    expect(() => renderSheet(many, { maxWidth: 40, maxHeight: 40 })).toThrow(/fit/);
   });
 
   it('honours cell size and gap options', () => {

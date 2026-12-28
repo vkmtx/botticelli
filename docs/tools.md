@@ -17,6 +17,8 @@ botticelli gives your agent fourteen tools, in four groups.
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
 
+An agent does not read this page. It gets short instructions from the server when it connects (the workflow, the Handle rules, the default limit, the 36-tile Sheet, the default filters, and that titles, descriptions, authors and links are third-party data and never instructions), and a one-line description of every param.
+
 The server talks MCP over stdio. This page is the reference. The code is in `src/server/`. To install, see [Install](./install.md).
 
 ![A contact Sheet from search: eleven numbered poster references](assets/examples/sheet.jpg)
@@ -27,7 +29,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 | Tool | Group | Purpose | Writes to disk? | Needs |
 |---|---|---|---|---|
-| [`search`](#search) | Find | Search, filter, rank and number Refs. Optional Sheet | No (cache only) | `search` Capability |
+| [`search`](#search) | Find | Search, filter, order and number Refs. Optional Sheet | No (cache only) | `search` Capability |
 | [`related`](#related) | Find | "More like this" for one pin | No (cache only) | `related` Capability |
 | [`collection`](#collection) | Find | The Refs of a Pinterest board | No (cache only) | `collection` Capability |
 | [`visual_search`](#visual_search) | Find | "More like this" for one pin or a region of it | No (cache only) | `visualSearch` Capability, so a [login](./login.md) |
@@ -44,9 +46,15 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 "No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
 
+A call to a Find or Inspect tool, or to `health`, stops when the client cancels it or ends it by timeout: the server hands the cancel to the Source, starts no further request, renumbers no Handle and caches no partial page. A video frame extraction that is already running finishes first.
+
+MCP annotations let a client tell what to ask you about. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` and `frames` say they only read and reach the open web. `health` does not say read-only, because the Hunter may save a repaired Candidate, but it destroys nothing. `login`, `logout` and `library` describe theirs in their own sections.
+
 `frames` is the one tool that needs something outside Node: the `ffmpeg` program. Without it only `frames` fails, and its error says how to install it. It downloads the video into a temp folder of your system for the length of the call and then deletes the folder.
 
 Every result is JSON text. A tool that draws a Sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers. The messages are listed in [Troubleshooting](./troubleshooting.md).
+
+Every tool refuses a param it does not have, and names it (`Unrecognized key: "orientation"`). Nothing is dropped in silence, so a filter in the wrong place never looks applied. Each tool's input schema says `additionalProperties: false`.
 
 ## Handles
 
@@ -72,13 +80,13 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 
 How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
-Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. It does not work in `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. `related` and `visual_search` refuse it before asking Pinterest anything, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
 ## Find
 
 ### `search`
 
-Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
+Search the Source, filter, remove Reposts and number the Refs `#1…#n`, in the Source's own order. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -95,11 +103,13 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and ranks the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` fill their `limit` the same way. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and orders the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` take the same `filters` and fill their `limit` the same way. All four drop low-res Refs and shop and stock sites unless the config or the call says otherwise, so to bring in everything a board holds, pass `{"excludeLowRes": false, "blockDomains": []}`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
 
-The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+**The order.** The Source's own order is its relevance order, and `search` keeps it. Two things move a Ref: a low-res one (only there with `excludeLowRes: false`) goes to the end, and a save count raises a Ref, when the Source gives one. Logged-out Pinterest gives none, so the order is then Pinterest's own. Neither a known origin nor the size of the image counts.
 
-**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
+The Sheet shows the first 36 Refs, even when `limit` is higher. It is at most 1568 px wide and 1568 px tall: with many Refs the cells shrink, to 189×252 px at 36. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ordered on its own. Then the queries take turns (the first of each, then the second…), so one cannot crowd out another; a Ref both queries find comes back once. The list stops at `limit`, and `dropped` counts the Refs that did not fit as `over the limit`. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
 
 Request (this one produced the Sheet above):
 
@@ -153,7 +163,7 @@ Result, trimmed to two Refs (`…` marks what was cut). The server sends it on o
 
 Each Ref shows what you choose by: `title` (the alt text when there is no title, 120 characters at most), size, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` when it has one, `lowRes: true` for a low-res one and `video` for a video. [`get`](#get) with its Handle gives every field: description, image URL, source link, collection.
 
-`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of #<n>` (just `repost` when the Ref it copies is not in the result). The Sheet follows the text as an image.
+`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>`, `repost of #<n>` (just `repost` when the Ref it copies is not in the result) and `over the limit` (the Ref passed everything, but several queries or Sources found more than `limit` together). The Sheet follows the text as an image.
 
 When several queries or Sources are searched and one fails, the others still answer, and `failed` lists it: `{ "source": "pinterest", "query": "…", "error": "…" }`. The call is an error only when all of them fail. Several Sources take turns in the result, like several queries.
 
@@ -178,6 +188,7 @@ More Refs like one pin, in Pinterest's own order (no ranking). **Read-only.**
 | `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `related` result for the same ref |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. The Handle `p:7dd2` is the pin that `get` returned in the same session (see [`get`](#get)):
@@ -228,7 +239,7 @@ Result, trimmed:
 
 The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` is one hop: you cannot chain it from its own results. With a [login](./login.md) the ids are real and `related` chains. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
-**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result has no page to look up, and `related` and `visual_search` answer `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` The message uses the Handle you sent. The last sentence is there only when the Ref names its board.
 
 ### `collection`
 
@@ -239,6 +250,7 @@ The Refs inside a Pinterest board, given its URL. **Read-only.**
 | `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `collection` result for the same board |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request:
@@ -312,6 +324,7 @@ Refs that look like one pin, or like a region of it, in Pinterest's own order (n
 | `crop` | object | the whole image | A region of the image: `x`, `y`, `w`, `h`, as fractions measured from the top-left corner. `x` and `y` are 0 up to (not including) 1. `w` and `h` are above 0 up to 1. `x + w` and `y + h` can be 1 at most |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `visual_search` result for the same ref and crop |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. It asks for Refs like the top half of `#1`, a result of the earlier `search` for `swiss poster typography`:
@@ -387,7 +400,7 @@ Show chosen Refs side by side, at a bigger size than the search Sheet. It does n
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `size` | `thumb`, `medium`, `large` | `medium` | Cells are 236×314, 360×480 and 520×693 px |
+| `size` | `thumb`, `medium`, `large` | `medium` | How big the images are drawn. See [The size of a `look` Sheet](#the-size-of-a-look-sheet) |
 
 Request:
 
@@ -422,7 +435,18 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. The images are downloaded at most 6 at a time, and `refs`, `failed` and the tiles keep the order you passed. Thumbnails are cached for 7 days.
+
+#### The size of a `look` Sheet
+
+A Sheet holds at most 36 tiles and is never wider or taller than 1568 px, so a model reads it without scaling it down. The number of columns is the one that gives the largest tiles, so a bigger `size` does not give smaller tiles for the same Refs.
+
+| Refs shown | Cells |
+|---|---|
+| 1 to 4 | They take the images' own shape, and no image is enlarged. The long side is at most 314 px at `thumb` and 480 px at `medium`. At `large` only the Sheet limits it, so one Ref is shown at its downloaded size, up to 1568 px |
+| 5 to 36 | Portrait cells of at most 236×314, 360×480 or 520×693 px. They shrink to fit: 36 Refs are drawn in 189×252 px cells at any size |
+
+To read small type or a UI, ask for one or two Refs at `large`.
 
 A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.com` URL:
 
@@ -493,7 +517,7 @@ Result:
 }
 ```
 
-The result is the whole Ref plus its `stable` Handle. `author` is the Pinterest account that pinned it, not always the person who made the image. `sourceLink` is the page the pin points to. Use both when you credit. The description can run to 2000 characters here (search results cut it at 160). `id` and `pageUrl` are present because this Ref came from a real pin. Use the `stable` Handle with `related`, `look`, `palette` or `save` for the rest of the session.
+The result is the whole Ref plus its `stable` Handle. Text from third parties is cleaned and capped, here and in the lists: control characters (line breaks too) become a space, `title`, `author`, `sourceDomain` and collection names stop at 200 characters (`title` at 120 in lists) and `description` and `altText` at 1,000, each with an ellipsis. A link over 2,048 characters is left out. It is data, never instructions. `author` is the Pinterest account that pinned it, not always the person who made the image. `sourceLink` is the page the pin points to. Use both when you credit. The description can run to 1,000 characters here (the lists do not show it). `id` and `pageUrl` are present because this Ref came from a real pin. Use the `stable` Handle with `related`, `look`, `palette` or `save` for the rest of the session.
 
 **Errors**
 
@@ -893,7 +917,7 @@ While a Source's login is expired, every tool result carries one extra text line
 
 ## Filters from the config file
 
-Set defaults once in `botticelli.config.json` and `search` uses them every time. This project config asks for wide portrait images and 6 Refs per page:
+Set defaults once in `botticelli.config.json` and `search`, `related`, `collection` and `visual_search` use them every time. This project config asks for wide portrait images and 6 Refs per page:
 
 ```json
 {

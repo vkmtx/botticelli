@@ -53,11 +53,11 @@ Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
 | `repost of #<n>` | A mesma imagem já aparece no resultado |
 
-A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. `search`, `related`, `collection` e `visual_search` aceitam `filters`, que vencem a configuração nesta chamada. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ### Uma Ref de search não funciona em related
 
-Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). Em `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). `related` e `visual_search` os recusam antes de qualquer requisição: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (a última frase só quando a Ref diz qual é o board; abra esse board com `collection`). Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -90,6 +90,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `Unknown source "<id>"` | `sources` nomeia uma Source desconhecida | Use `pinterest`, ou deixe `sources` de fora |
 | `No source supports search` / `No source is configured` | O servidor não tem Source para a chamada | Reinstale |
 | `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: <reason> at <param>` | Um param está faltando, fora do intervalo ou com o tipo errado | Corrija o param ([Tools](./tools.md)) |
+| `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: Unrecognized key: "<name>"` | A ferramenta não tem parâmetro com esse nome, por exemplo `orientation` no nível de cima do `search` em vez de dentro de `filters` | Remova, ou leve para onde o [Tools](./tools.md) o lista |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | O `cursor` foi editado, ou é de outra chamada | Passe o `next` da mesma query, sem alterar |
 | `A search needs a query` | A query está vazia (o schema normalmente impede isso antes) | Informe uma query |
 
@@ -97,7 +98,8 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id (só sem login) | Passe a URL ou o id de um pin |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin | Passe a URL ou o id de um pin |
+| `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` | `related` ou `visual_search` recebeu um Handle sem pin id (um resultado sem login) | Chame `login` e busque de novo, abra o board com `collection`, ou passe um link de pin |
 | `<url> is not a pin. …` | A URL é de um board ou de um perfil | Use `collection` para boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada de `collection` não é um board | Passe a URL do board |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id `e1_…` ou uma URL `/pin/e1_…/` (`related` diz `cannot related`) | Use um link de pin de verdade |

@@ -311,6 +311,74 @@ describe('lean list results', () => {
   });
 });
 
+describe('third-party text', () => {
+  const long = 'z'.repeat(5000);
+  const noisy = makeRef('a', {
+    title: `One\u0000two\u001b[31m\r\nthree ${long}`,
+    description: `first line\nsecond\u0007 ${long}`,
+    altText: long,
+    author: `ana\u009b ${long}`,
+    sourceDomain: `site\u0000.example${long}`,
+    sourceLink: `https://site.example/${long}`,
+    collection: { name: `Inspo\n${long}`, url: 'https://www.pinterest.com/ana/inspo/' },
+  });
+  const CONTROL = /\p{Cc}/u;
+  const size = (s: string) => [...s].length;
+
+  it('a list result carries it without control characters and cut with an ellipsis', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([noisy])] }));
+    const [ref] = json(await call(client, 'search', { query: 'x' })).refs;
+    for (const field of ['title', 'author', 'sourceDomain']) {
+      expect(ref[field], field).not.toMatch(CONTROL);
+      expect(ref[field], field).toMatch(/…$/);
+    }
+    expect(ref.title.startsWith('One two [31m three ')).toBe(true);
+    expect(size(ref.title)).toBeLessThanOrEqual(200);
+    expect(size(ref.author)).toBe(200);
+    expect(size(ref.sourceDomain)).toBeLessThanOrEqual(200);
+  });
+
+  it('get cuts title and author at 200 characters, description and altText at 1,000', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource([noisy])] }));
+    await call(client, 'search', { query: 'x' });
+    for (const input of ['#1', 'a']) {
+      const got = json(await call(client, 'get', { ref: input }));
+      expect(size(got.title)).toBe(200);
+      expect(size(got.author)).toBe(200);
+      expect(size(got.description)).toBe(1000);
+      expect(size(got.altText)).toBe(1000);
+      expect(size(got.collection.name)).toBe(200);
+      expect(got.description.startsWith('first line second ')).toBe(true);
+      for (const value of [got.title, got.author, got.description, got.sourceDomain, got.collection.name]) {
+        expect(value).not.toMatch(CONTROL);
+        expect(value).toMatch(/…$/);
+      }
+      // A cut URL would point somewhere else, so an absurdly long one is left out.
+      expect(got.sourceLink).toBeUndefined();
+      expect(got.imageUrl).toBe(noisy.imageUrl);
+      expect(got.collection.url).toBe('https://www.pinterest.com/ana/inspo/');
+    }
+  });
+
+  it('get of a ref that cannot be looked up again is cut the same way', async () => {
+    const anonymous = { ...noisy, id: undefined, pageUrl: undefined };
+    const client = await connect(await makeCtx({ sources: [fakeSource([anonymous])] }));
+    await call(client, 'search', { query: 'x' });
+    const got = json(await call(client, 'get', { ref: '#1' }));
+    expect(size(got.description)).toBe(1000);
+    expect(size(got.author)).toBe(200);
+  });
+
+  it('collection info is cut too', async () => {
+    const info = { url: 'https://www.pinterest.com/x/y/', name: long, owner: `o\u0000${long}`, description: long, count: 3 };
+    const client = await connect(await makeCtx({ sources: [fakeSource([makeRef('a')], { collection: info })] }));
+    const { collection } = json(await call(client, 'collection', { url: info.url }));
+    expect([size(collection.name), size(collection.owner), size(collection.description)]).toEqual([200, 200, 1000]);
+    expect(collection.owner).not.toMatch(CONTROL);
+    expect(collection).toMatchObject({ url: info.url, count: 3 });
+  });
+});
+
 describe('filling the limit', () => {
   const shop = (key: string) => makeRef(key, { sourceDomain: 'etsy.com' });
   const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
@@ -383,6 +451,8 @@ describe('filling the limit', () => {
     expect(json(await call(client, 'search', args))).toEqual(first);
     expect(source.calls.search).toHaveLength(1);
     expect(titles(json(await call(client, 'search', { ...args, filters: { blockDomains: [] } })))).toEqual(['s1']);
+    // The answer above could also come from the first page: the Source must have been asked again.
+    expect(source.calls.search).toHaveLength(2);
   });
 
   /** a, copy, copy, … : every ref after the first is a Repost of it. */
@@ -426,6 +496,68 @@ describe('filling the limit', () => {
   });
 });
 
+describe('the order of a search', () => {
+  const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
+  /** The first is the best match and the least impressive: narrow and with no origin. */
+  const feed = (q: string) => [
+    makeRef(`${q}1`, { width: 600 }),
+    makeRef(`${q}2`, { width: 700 }),
+    makeRef(`${q}3`, { width: 3000, sourceDomain: 'behance.net' }),
+  ];
+
+  it('one query keeps the Source order, with nothing cut and nothing reported', async () => {
+    const client = await connect(await makeCtx({ sources: [fakeSource(feed('a'))] }));
+    const body = json(await call(client, 'search', { query: 'x' }));
+    expect(titles(body)).toEqual(['a1', 'a2', 'a3']);
+    expect(body.dropped).toEqual([]);
+  });
+
+  it("several queries cut by the Source's order and say how many refs the limit left out", async () => {
+    const source = fakeSource([], { byQuery: { a: feed('a'), b: feed('b') } });
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: ['a', 'b'], limit: 3 }));
+    expect(titles(body)).toEqual(['a1', 'b1', 'a2']);
+    expect(body.dropped).toEqual([{ reason: 'over the limit', count: 3 }]);
+    expect(body.next).toBeUndefined();
+  });
+
+  it('a low-res ref the call lets in goes after the others', async () => {
+    const source = fakeSource([makeRef('small', { lowRes: true, width: 300 }), makeRef('a'), makeRef('b')]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const body = json(await call(client, 'search', { query: 'x', filters: { excludeLowRes: false } }));
+    expect(titles(body)).toEqual(['a', 'b', 'small']);
+  });
+});
+
+describe('filters on the other list tools', () => {
+  const refs = [
+    makeRef('shop', { sourceDomain: 'etsy.com' }),
+    makeRef('small', { lowRes: true, width: 300, height: 400 }),
+    makeRef('wide', { width: 1200, height: 800 }),
+  ];
+  const titles = (body: ReturnType<typeof json>) => body.refs.map((r: { title: string }) => r.title);
+
+  it.each([
+    ['related', { ref: 'a' }],
+    ['collection', { url: 'https://www.pinterest.com/x/y/' }],
+    ['visual_search', { ref: '777' }],
+  ] as const)('%s keeps the default drops, and filters override them and the config for that call', async (tool, args) => {
+    const ctx = await makeCtx({ sources: [fakeSource(refs, { capabilities: { visualSearch: true } })] });
+    ctx.config = { ...ctx.config, filters: { orientation: 'landscape' } };
+    const client = await connect(ctx);
+    expect(titles(json(await call(client, tool, args)))).toEqual(['wide']);
+    const open = { orientation: 'any', excludeLowRes: false, blockDomains: [] };
+    const res = await call(client, tool, { ...args, filters: open });
+    expect(res.isError, text(res)).toBeFalsy();
+    const all = json(res);
+    expect(titles(all)).toEqual(['shop', 'small', 'wide']);
+    expect(all.dropped).toEqual([]);
+    // Per call: the next one is back to the config.
+    expect(titles(json(await call(client, tool, args)))).toEqual(['wide']);
+    expect((await call(client, tool, { ...args, filters: { nope: 1 } })).isError).toBe(true);
+  });
+});
+
 describe('related and collection', () => {
   it('related passes the Ref pageUrl to the Source and keeps its order', async () => {
     const refs = ['a', 'b', 'c'].map((k) => makeRef(k));
@@ -455,6 +587,49 @@ describe('related and collection', () => {
     const res = await call(client, 'collection', { url: 'https://www.pinterest.com/x/y/' });
     expect(res.isError).toBe(true);
     expect(text(res)).toContain('collection');
+  });
+});
+
+describe('a Handle whose ref has no page of its own', () => {
+  const board = 'https://www.pinterest.com/ana/inspo/';
+  const pageless = (over: Partial<Ref> = {}) => makeRef('c8864fd72613f8d4', { id: undefined, pageUrl: undefined, title: 'anon', ...over });
+
+  it.each(['related', 'visual_search'])('%s refuses it before any request, naming the handle that was sent', async (tool) => {
+    for (const capabilities of [{ visualSearch: true }, { visualSearch: false }]) {
+      const source = fakeSource([pageless({ collection: { url: board } })], { capabilities, login: async () => 'ok' });
+      const client = await connect(await makeCtx({ sources: [source] }));
+      const found = json(await call(client, 'search', { query: 'x' })).refs[0];
+      const before = source.calls.fetchImage.length;
+      for (const handle of ['#1', found.stable]) {
+        const res = await call(client, tool, { ref: handle });
+        expect(res.isError).toBe(true);
+        expect(text(res)).toContain(`${handle} has no page of its own`);
+        expect(text(res)).toContain('login tool');
+        expect(text(res)).toContain('search again');
+        expect(text(res)).toContain(`collection tool: ${board}`);
+        expect(text(res)).not.toContain('c8864fd72613f8d4');
+      }
+      expect([source.calls.related, source.calls.visualSearch, source.calls.get]).toEqual([[], [], []]);
+      expect(source.calls.fetchImage).toHaveLength(before);
+    }
+  });
+
+  it('offers no login when the Source has none, and no collection when the ref names none', async () => {
+    const source = fakeSource([pageless()]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    const res = await call(client, 'related', { ref: '#1' });
+    expect(text(res)).toContain('#1 has no page of its own');
+    expect(text(res)).not.toMatch(/log ?in|collection/i);
+    expect(source.calls.related).toEqual([]);
+  });
+
+  it('an id alone is enough to look it up', async () => {
+    const source = fakeSource([pageless({ id: '77' })]);
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    await call(client, 'related', { ref: '#1' });
+    expect(source.calls.related).toEqual(['77']);
   });
 });
 
@@ -547,6 +722,21 @@ describe('visual_search', () => {
     expect(res.isError).toBe(true);
     expect(text(res)).toContain('pinterest');
     expect(text(res)).toContain('visualSearch');
+    expect(source.calls.visualSearch).toEqual([]);
+  });
+
+  it('says why the Source has it off, in the Source\'s own words, without calling the method', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const asked: string[] = [];
+    source.whyNot = (capability) => {
+      asked.push(capability);
+      return 'it needs a login: call the login tool';
+    };
+    const client = await connect(await makeCtx({ sources: [source] }));
+    const res = await call(client, 'visual_search', { ref: '777' });
+    expect(res.isError).toBe(true);
+    expect(text(res)).toBe('pinterest cannot visualSearch: it needs a login: call the login tool');
+    expect(asked).toEqual(['visualSearch']);
     expect(source.calls.visualSearch).toEqual([]);
   });
 

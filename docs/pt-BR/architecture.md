@@ -155,8 +155,8 @@ O Pipeline não depende da Source. Cada passo é uma função pura da sua entrad
 | Filtros | `applyFilters` | Descarta Refs e diz por quê. Veja abaixo |
 | Dedupe | `dhash`, `hamming`, `dedupe` | Hash de diferença de 64 bits da miniatura. Um Repost é uma Ref a até 6 bits de uma que já foi mantida e cujos pixels também batem |
 | Paleta | `palette`, `mergePalettes` | Até 5 cores da imagem. O k-means em L\*a\*b\* sobre no máximo 64×64 pixels acha 16 grupos. Os próximos se juntam, os minúsculos e as misturas de borda saem, e o resto é escolhido por tamanho e diferença. `mergePalettes` monta uma paleta para um conjunto |
-| Rank | `rank`, `score` | Ordenação estável: origem conhecida +2, baixa resolução −3, log10(saves+1), largura até 1600 |
-| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, 1568 px de largura por padrão |
+| Rank | `rank` | Ordenação estável sobre a ordem da Source: Refs de baixa resolução vão para o fim, e uma contagem de saves conhecida sobe uma Ref. Sem saves, a ordem é a da própria Source. Origem e tamanho não contam |
+| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, nunca acima de 1568×1568 px por padrão: escolhe as colunas que dão os maiores blocos. Com `shapeToContent`, as células tomam o formato das próprias imagens e nada é ampliado |
 
 A ordem dos filtros é: domínio bloqueado, mídia, baixa resolução, largura mínima, orientação. O primeiro filtro que falha dá o motivo. Os domínios bloqueados por padrão são lojas e sites de banco de imagens (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock e parecidos). A lista está em `src/pipeline/filters.ts`.
 
@@ -193,7 +193,7 @@ Uma busca sem login por `brutalist poster typography` devolve um objeto de pin. 
 3. `applyFilters` confere o domínio contra a lista de bloqueio e depois a mídia, a baixa resolução, a largura e a orientação. Um pin cujo `sourceDomain` é `etsy.com` é descartado com o motivo `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` baixa uma versão de 236 px. `decode` transforma isso em pixels.
 5. `dhash` gera um hash de 16 caracteres. `dedupe` compara com as Refs já mantidas. Um hash a até 6 bits é um candidato: as duas miniaturas são então comparadas em 32×32, aceitando um pequeno corte em qualquer lado, e o conteúdo sozinho também é comparado quando o fundo é liso, porque em fundo liso logos diferentes têm hashes próximos. Se baterem, a Ref é um Repost e é descartada, com uma indicação da Ref que ela copia.
-6. `palette` gera até 5 cores. `rank` dá a nota da Ref.
+6. `palette` gera até 5 cores. `rank` deixa a Ref onde o Pinterest a colocou: esta busca não traz contagem de saves, e o pin não é de baixa resolução.
 7. `renderSheet` desenha a miniatura em uma célula numerada.
 
 Uma versão executável dos passos 4 a 7 está em [Primeiros passos](./getting-started.md#exemplo-completo-busca-filtro-dedupe-sheet).

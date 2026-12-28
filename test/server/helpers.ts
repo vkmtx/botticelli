@@ -125,10 +125,10 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
     const out = pool.slice(start, end);
     return end < pool.length ? { refs: out, next: String(end) } : { refs: out };
   };
-  /** The options without the `accepts` function, so tests compare plain data. */
+  /** The options without the `accepts` function and the call's signal, so tests compare plain data. */
   const plain = <T extends PageOptions>(o?: T): T | undefined => {
     if (!o) return o;
-    const { accepts: _accepts, ...rest } = o;
+    const { accepts: _accepts, signal: _signal, ...rest } = o;
     return rest as T;
   };
   const find = (input: string) => refs.find((r) => r.key === input || r.id === input || r.pageUrl === input);
