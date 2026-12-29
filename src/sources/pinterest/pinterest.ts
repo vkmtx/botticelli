@@ -712,6 +712,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const check = async (): Promise<boolean> => {
         const held = sent.cookies();
         if ((await probeLogin(held)) !== false) return false;
+        if (sent !== session) return true; // logged out meanwhile: its cookies go nowhere any more
         if (held.size === fromFile.size && [...held].every(([name, value]) => fromFile.get(name) === value)) return true;
         const answer = await probeLogin(fromFile);
         if (answer === true) sent.reset();
