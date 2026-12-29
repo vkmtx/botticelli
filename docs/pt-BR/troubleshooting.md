@@ -57,7 +57,7 @@ A Source lê até 12 páginas para completar o `limit`, mas um filtro muito aper
 
 ### Uma Ref de search não funciona em related
 
-Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). `related` e `visual_search` os recusam antes de qualquer requisição: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (a última frase só quando a Ref diz qual é o board; abra esse board com `collection`). Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). `related` e `visual_search` os recusam antes de qualquer requisição: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (a última frase só quando a Ref diz qual é o board; abra esse board com `collection`). Se você já está com login, por exemplo com uma Ref salva sem login, a mensagem diz `Search again, or pass a page link` no lugar. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -155,6 +155,7 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `<url> is over the <n> MB limit` | Um arquivo acima de 30 MB (imagens) | Escolha outra Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | A thumbnail estava em outro formato | Reporte com a URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | Um PNG danificado ou inseguro | Pule a Ref |
+| `Refusing JPEG with more than 64 scans` | Um JPEG progressivo comum tem uns 10 scans. Um com tantos deixaria o servidor ocupado por muito tempo | Pule a Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | Uma imagem grande demais para decodificar com segurança | Pule a Ref |
 
 ### Vídeo

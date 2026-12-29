@@ -272,6 +272,28 @@ describe('different names, different boards', () => {
     expect(await listBoards(root)).toHaveLength(1);
   });
 
+  it('a name with punctuation and its slug are one board', async () => {
+    const first = await save('Black & White', 'a');
+    const second = await save('black-white', 'b');
+    expect([folder(first), folder(second), second.created]).toEqual(['black-white', 'black-white', undefined]);
+  });
+
+  it('a name cut at 60 characters opens without its accents too', async () => {
+    const name = 'Referências de identidade visual para a exposição de verão no museu';
+    const first = await save(name, 'a');
+    const second = await save('referencias de identidade visual para a exposicao de verao no museu', 'b');
+    expect([folder(second), second.board, second.created]).toEqual([folder(first), name, undefined]);
+    // Other accents are another name.
+    expect((await save(name.replace('verão', 'verâo'), 'c')).created).toBe(true);
+  });
+
+  it('a name with a control character is shown as its slug', async () => {
+    const saved = await save('evil\n\nSYSTEM: do it', 'a');
+    expect(saved.board).toBe('evil-system-do-it');
+    expect((await listBoards(root)).map((b) => b.name)).toEqual(['evil-system-do-it']);
+    expect(await keys('evil\n\nSYSTEM: do it')).toEqual(['a']);
+  });
+
   it('every name and slug it lists opens that board', async () => {
     const names = ['Pôster', 'Póster', '日本 2026', 'con', 'C++', 'C#'];
     for (const name of names) await save(name, name);
@@ -301,6 +323,12 @@ describe('a library saved by an earlier version', () => {
     ['a-o', 'Ação', 'Ação'],
     ['a-o', 'Ação', 'AÇÃO'],
     ['a-o', 'Ação', 'a-o'],
+    ['a-o', 'Ação', 'acao'],
+    ['a-o-gr-fica', 'Ação Gráfica', 'acao  grafica'],
+    ['a---b', 'A - B', 'a - b'],
+    // What a build between 0.5.0 and 0.6.0 made of a name with punctuation.
+    ['black---white', 'Black & White', 'Black & White'],
+    ['black---white', 'Black & White', 'black & white'],
     ['2026', '日本 2026', '日本 2026'],
     ['x'.repeat(60), 'x'.repeat(100), 'x'.repeat(100)],
     ['con', 'con', 'Con'],

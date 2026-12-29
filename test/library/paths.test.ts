@@ -31,6 +31,13 @@ describe('boardSlug', () => {
     expect(boardSlug('a/b\\c..d')).toBe('a-b-c-d');
     expect(boardSlug('keep_under-score')).toBe('keep_under-score');
   });
+  it('makes one dash of a run of punctuation, spaces and dashes', () => {
+    const names = ['Black & White', 'UI, mobile', 'Posters (70s)', 'a - b', 'a -- b', 'a_-_b'];
+    expect(names.map(boardSlug)).toEqual(['black-white', 'ui-mobile', 'posters-70s', 'a-b', 'a-b', 'a_-_b']);
+    expect(boardSlug('A & 日本')).toMatch(/^a-[0-9a-f]{8}$/);
+    // The dashes that go away do not count towards the 60 characters either.
+    expect(boardSlug(`${'a'.repeat(29)} & ${'b'.repeat(30)}`)).toBe(`${'a'.repeat(29)}-${'b'.repeat(30)}`);
+  });
   it('applies NFKC before filtering', () => {
     expect(boardSlug('ＡＢＣ １２３')).toBe('abc-123');
   });

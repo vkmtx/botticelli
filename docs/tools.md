@@ -240,7 +240,7 @@ Result, trimmed:
 
 The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` is one hop: you cannot chain it from its own results. With a [login](./login.md) the ids are real and `related` chains. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
-**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result has no page to look up, and `related` and `visual_search` answer `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` The message uses the Handle you sent. The last sentence is there only when the Ref names its board.
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result has no page to look up, and `related` and `visual_search` answer `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` The message uses the Handle you sent. The last sentence is there only when the Ref names its board. When you are logged in already, it says `Search again, or pass a page link` instead of the login: the Ref was found, or saved, while logged out.
 
 ### `collection`
 
@@ -843,7 +843,7 @@ With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, ca
 }
 ```
 
-Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
+Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. A Sidecar can come with a cloned project, so a `savedAt` that is not an ISO time is left out, a `note` loses its control characters (line breaks stay) and what is past 500 characters, and a Ref whose `source` or `key` is longer than 64 or 300 characters is skipped. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
 
 **Errors**
 

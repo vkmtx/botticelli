@@ -240,7 +240,7 @@ Resultado, cortado:
 
 As Refs são numeradas a partir de `#1`. Sem login elas não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Com um [login](./login.md) os ids são reais e o `related` encadeia. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
-**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela.
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela. Se você já está com login, ela diz `Search again, or pass a page link` em vez do login: a Ref foi achada, ou salva, sem login.
 
 ### `collection`
 
@@ -843,7 +843,7 @@ Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, 
 }
 ```
 
-Cada Ref mostra os mesmos campos do `search`, mais o `note` quando existe, `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
+Cada Ref mostra os mesmos campos do `search`, mais o `note` quando existe, `savedAt` e o `path` da imagem. Um Sidecar pode vir com um projeto clonado, então um `savedAt` que não é uma data ISO fica de fora, um `note` perde os caracteres de controle (as quebras de linha ficam) e o que passa de 500 caracteres, e uma Ref com `source` ou `key` de mais de 64 ou 300 caracteres é pulada. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
 
 **Erros**
 

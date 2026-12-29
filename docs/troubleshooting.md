@@ -57,7 +57,7 @@ The Source reads up to 12 pages to fill `limit`, but a very tight filter can sti
 
 ### A ref from search does not work in related
 
-Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). `related` and `visual_search` refuse them before any request: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (the last sentence only when the Ref names its board; open that board with `collection`). With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
+Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). `related` and `visual_search` refuse them before any request: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (the last sentence only when the Ref names its board; open that board with `collection`). When you are logged in already, for example with a Ref you saved while logged out, the message says `Search again, or pass a page link` instead. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
 
 ### Network errors
 
@@ -155,6 +155,7 @@ These appear in `look`, `palette` and `save` results, and in `dropped` as `thumb
 | `<url> is over the <n> MB limit` | A file over 30 MB (images) | Pick another Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | The thumbnail was another format | Report it with the URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | A damaged or unsafe PNG | Skip the Ref |
+| `Refusing JPEG with more than 64 scans` | An ordinary progressive JPEG has about 10 scans. One with this many would keep the server busy for a long time | Skip the Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | An image too big to decode safely | Skip the Ref |
 
 ### Video

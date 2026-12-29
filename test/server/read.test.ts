@@ -614,6 +614,29 @@ describe('a Handle whose ref has no page of its own', () => {
     }
   });
 
+  it.each([
+    ['related', 'related'],
+    ['visual_search', 'visualSearch'],
+  ] as const)('%s offers no login to who is logged in, and settles that first', async (tool, capability) => {
+    let loggedIn = false;
+    let onDisk = false;
+    const source = fakeSource([pageless()], {
+      capabilities: { visualSearch: true },
+      login: async () => 'ok',
+      prepare: async () => {
+        loggedIn = onDisk;
+      },
+    });
+    source.whyNot = (asked) => (loggedIn || asked !== capability ? undefined : 'it needs a login');
+    const client = await connect(await makeCtx({ sources: [source] }));
+    await call(client, 'search', { query: 'x' });
+    expect(text(await call(client, tool, { ref: '#1' }))).toContain('Log in with the login tool');
+    onDisk = true;
+    const said = text(await call(client, tool, { ref: '#1' }));
+    expect(said).toBe('#1 has no page of its own to look up. Search again, or pass a page link: refs found logged in can be looked up.');
+    expect([source.calls.related, source.calls.visualSearch]).toEqual([[], []]);
+  });
+
   it('offers no login when the Source has none, and no collection when the ref names none', async () => {
     const source = fakeSource([pageless()]);
     const client = await connect(await makeCtx({ sources: [source] }));

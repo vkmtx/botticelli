@@ -29,9 +29,9 @@ refs/
 
 Regras de nome:
 
-- A pasta de um Board é o nome do Board como slug: sem acentos (`Ação` vira `acao`), minúsculas, só `a-z`, `0-9`, `-` e `_`, as outras sequências viram `-`, no máximo 60 caracteres. Um nome com mais de 120 caracteres é recusado, e também um sem nenhuma letra, dígito ou símbolo aproveitável.
+- A pasta de um Board é o nome do Board como slug: sem acentos (`Ação` vira `acao`), minúsculas, só `a-z`, `0-9`, `-` e `_`, qualquer outra sequência, hífens incluídos, vira um só `-` (`Black & White` é `black-white`), no máximo 60 caracteres. Um nome com mais de 120 caracteres é recusado, e também um sem nenhuma letra, dígito ou símbolo aproveitável.
 - Quando o slug perderia mais do que acentos e pontuação, ele ganha um hash curto do nome: `日本 2026` vira `2026-2309553b`, e `ポスター` vira `board-` mais o hash. O mesmo vale para um nome cortado em 60 caracteres e para um nome que o Windows reserva para dispositivos (`con`, `nul`, `com1`).
-- Dois nomes diferentes nunca dividem um Board. Quando o slug é de um Board com outro nome, o Board novo também ganha o hash: depois que `Pôster` fica com `poster`, `Póster` vira `poster-` mais o hash. Maiúsculas, espaços e hífens não tornam um nome diferente. Um nome digitado sem acento abre o Board que os tem: `acao grafica` abre `Ação Gráfica`, a não ser que `acao grafica` seja um Board próprio.
+- Dois nomes diferentes nunca dividem um Board. Quando o slug é de um Board com outro nome, o Board novo também ganha o hash: depois que `Pôster` fica com `poster`, `Póster` vira `poster-` mais o hash. Maiúsculas, espaços e hífens não tornam um nome diferente. Um nome digitado sem acento abre o Board que os tem: `acao grafica` abre `Ação Gráfica`, a não ser que `acao grafica` seja um Board próprio. Isso vale também para um Board feito pela 0.5.0 e para um nome longo.
 - Para abrir um Board, digite o nome ou o slug (o nome da pasta). Um Board criado pela 0.5.0 ou antes mantém a pasta: `Ação` ainda abre `a-o` em uma Library que já o tem. Nada é movido nem renomeado.
 - Um arquivo é `NN_<key>.<ext>`. `NN` é o maior número que já existe naquele Board mais um, com pelo menos dois dígitos. `<key>` é a `key` da Ref limpa para `A-Z a-z 0-9 - _`, com no máximo 60 caracteres.
 - A extensão vem do tipo MIME: `jpg`, `png`, `gif`, `webp` ou `mp4`. Qualquer outro tipo é recusado.
@@ -100,7 +100,7 @@ Um Sidecar de verdade, escrito pelo `save` em 2026-12-02 para um pin salvo pela 
 }
 ```
 
-A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que foram salvos. São dados simples: você pode editar. O código não confia neles. O nome de um arquivo listado precisa ser só o nome (sem caminho), e a imagem e o sidecar dele precisam existir dentro da Library, senão é pulado. Se você mudar o `name` para algo que gera outro slug, as ferramentas mostram o slug, para que o que você vê sempre abra o Board. O nome novo também abre.
+A chave é o slug. `name` é o nome que você digitou. `files` é a ordem em que foram salvos. São dados simples: você pode editar. O código não confia neles. O nome de um arquivo listado precisa ser só o nome (sem caminho), e a imagem e o sidecar dele precisam existir dentro da Library, senão é pulado. Se você mudar o `name` para algo que gera outro slug, ou que tem uma quebra de linha ou outro caractere de controle, as ferramentas mostram o slug, para que o que você vê sempre abra o Board. O nome novo também abre.
 
 Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funções de leitura: `listBoards(root)` devolve todos os Boards do índice. `readBoard(root, board)` devolve o nome de um Board, a pasta e as Refs salvas com os caminhos, ou `undefined` quando ele não existe. `listBoard(root, board)` devolve os Sidecars de um Board na ordem do índice, e uma lista vazia para um Board desconhecido.
 
@@ -109,9 +109,9 @@ Um agente lê a Library com a ferramenta [`library`](./tools.md#library). Funç�
 Um conflito de merge pode quebrá-lo, e você pode apagá-lo sem querer. Nesse caso a lista é refeita a partir dos Sidecars em disco, e o resultado da ferramenta avisa em `rebuilt`:
 
 - O `library` e o `moodboard` usam a lista em memória. Eles nunca escrevem o `index.json`.
-- O próximo `save` ou `remove` escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
+- O próximo `save`, ou `remove` que tire alguma coisa, escreve um `index.json` novo. Um arquivo quebrado é antes guardado ao lado, como `index.json.broken-<time>`. Apague essa cópia quando não precisar dela.
 - A lista nova só tem as imagens com nome dado pelo `save`, que existem e que têm um Sidecar válido, tudo dentro da Library. Elas ficam na ordem do número do arquivo.
-- Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele.
+- Um Sidecar não guarda o nome do Board, então um Board refeito mostra o slug. O nome antigo ainda abre o Board, e volta com a próxima Ref que você salvar com ele. Digite o nome com os acentos: o primeiro nome que você usar para salvar, se não for o slug, vira o nome do Board. Se for `acao grafica`, o Board passa a se chamar assim, e `Ação Gráfica` cria um novo.
 - Uma Library sem Refs salvas continua vazia.
 
 ## Usar de novo uma Ref salva
@@ -122,7 +122,7 @@ Uma Ref salva não precisa mais da Source dela:
 - O `save` em outro Board copia a imagem, a paleta e o dhash. A nota fica com o primeiro Board.
 - O `palette` lê a miniatura, e responde com a paleta do Sidecar quando a miniatura não pode ser baixada.
 
-A imagem só é usada quando está dentro da Library, é um arquivo JPEG, PNG, GIF ou WebP do tamanho que o Sidecar diz, e o Sidecar traz a mesma Source, key e URL de imagem da Ref. O `look` não decodifica WebP, GIF nem uma imagem muito grande (acima de 4096 px, ou um JPEG a partir de uns 10 megapixels), então essas falham com o erro da própria Source. Uma imagem da Library nunca entra no cache compartilhado. Os motivos estão no [ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md).
+A imagem só é usada quando está dentro da Library, é um arquivo JPEG, PNG, GIF ou WebP do tamanho que o Sidecar diz, e o Sidecar traz a mesma Source, key e URL de imagem da Ref. O `look` não decodifica WebP, GIF nem uma imagem muito grande (acima de 4096 px, um JPEG a partir de uns 10 megapixels, ou um JPEG com mais de 64 scans), então essas falham com o erro da própria Source. O `palette` ainda responde por elas com as cores do Sidecar. Uma imagem da Library nunca entra no cache compartilhado. Os motivos estão no [ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md).
 
 ## Confinamento de caminho e segurança
 

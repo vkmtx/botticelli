@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listBoard, listBoards, readBoard, saveRef } from '../../src/library/store.js';
+import { listBoard, listBoards, openLibrary, readBoard, saveRef } from '../../src/library/store.js';
 
 let tmp: string;
 let root: string;
@@ -149,5 +149,35 @@ describe('Board names after a rebuild', () => {
     await save('acao', 'b');
     await save('Ação', 'c');
     expect(await keys('Ação')).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('a read while the first save of a Library runs', () => {
+  // The image and its Sidecar are there, index.json is not yet, and the save holds the lock.
+  const halfway = async () => {
+    await save('Warm Light', 'a');
+    const text = await readFile(index, 'utf8');
+    await rm(index);
+    await writeFile(path.join(root, 'index.lock'), '{}');
+    return text;
+  };
+
+  it('waits for the index instead of calling it missing', async () => {
+    const text = await halfway();
+    const reading = openLibrary(root);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await writeFile(index, text);
+    await rm(path.join(root, 'index.lock'));
+    const library = await reading;
+    expect([library.rebuilt, library.boards[0]!.name]).toEqual([undefined, 'Warm Light']);
+  });
+
+  it('does not wait long for a lock that was left behind', async () => {
+    await halfway();
+    const started = performance.now();
+    const library = await openLibrary(root);
+    expect(library.rebuilt).toContain('index.json is missing');
+    expect(library.boards[0]!.files).toEqual(['01_a.jpg']);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });

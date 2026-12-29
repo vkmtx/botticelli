@@ -4,7 +4,7 @@ import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import type { FetchedImage, Ref } from '../core/types.js';
 import { createExclusive, replaceFile, retryBusy } from './files.js';
-import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, openIndex, readIndex, readSidecar, writeIndex } from './index-file.js';
+import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, loadIndex, openIndex, readIndex, readSidecar, repairIndex, writeIndex } from './index-file.js';
 import { withLock } from './lock.js';
 import { assertInside, isSlug, MAX_BOARD_NAME, newSlugs, possibleSlugs, sameName, sameWithoutAccents } from './paths.js';
 
@@ -217,11 +217,11 @@ export interface SavedEntry {
 
 /**
  * The name a Board is shown under, which always opens this same Board: the stored name, or the slug when a
- * hand-edited name would lead to another Board or to none.
+ * hand-edited name would lead to another Board or to none, or has a line break or another control character.
  */
 function shownName(boards: LibraryIndex['boards'], slug: string): string {
   const name = boards[slug]!.name;
-  if (name.length > MAX_BOARD_NAME || (name !== slug && boards[name])) return slug;
+  if (name.length > MAX_BOARD_NAME || /\p{Cc}/u.test(name) || (name !== slug && boards[name])) return slug;
   try {
     return possibleSlugs(name).find((s) => boards[s]?.name === name) === slug ? name : slug;
   } catch {
@@ -231,18 +231,22 @@ function shownName(boards: LibraryIndex['boards'], slug: string): string {
 
 /**
  * The folder of the Board a typed name or slug opens. A Board with the same slug and a different name is not
- * it: refs would land in it unseen. Only the few folders the name can have are compared, so a big index stays cheap.
+ * it: refs would land in it unseen. The few folders the name can have come first. A name typed without its accents
+ * says nothing about the folder 0.5.0 made, or about a hash, so after those every Board is compared.
  */
 function findBoard(boards: LibraryIndex['boards'], typed: string): string | undefined {
   if (isSlug(typed) && boards[typed]) return typed;
   const candidates = possibleSlugs(typed).filter((slug) => boards[slug]);
+  const slugs = Object.keys(boards).filter(isSlug);
   return (
     candidates.find((slug) => boards[slug]!.name === typed) ??
     candidates.find((slug) => sameName(shownName(boards, slug), typed)) ??
     candidates.find((slug) => sameWithoutAccents(shownName(boards, slug), typed)) ??
     // A rebuilt index has no names. The folder with the hash of this name is surely its own; the others are where it would go.
     [newSlugs(typed)[1]!, ...candidates].find((slug) => boards[slug]?.name === '') ??
-    Object.keys(boards).find((slug) => boards[slug]!.name === typed && isSlug(slug))
+    slugs.find((slug) => boards[slug]!.name === typed) ??
+    slugs.find((slug) => sameName(boards[slug]!.name, typed)) ??
+    slugs.find((slug) => sameWithoutAccents(boards[slug]!.name, typed))
   );
 }
 
@@ -357,7 +361,9 @@ async function writeNote(root: string, saved: SavedRef, note: string, check: () 
 export async function removeRef(opts: RemoveRefOptions): Promise<RemovedRef> {
   const { root, board, target } = opts;
   const task = async (check: () => Promise<void>): Promise<RemovedRef> => {
-    const { index, rebuilt } = await openIndex(root, check);
+    // Written only once there is something to remove: a call that fails leaves the file for the next one to tell about.
+    const opened = await loadIndex(root);
+    const { index } = opened.loaded;
     const { boards } = index;
     const slug = findBoard(boards, board);
     if (!slug) throw new RefusedError(`There is no Board ${JSON.stringify(board)} in the Library`);
@@ -388,6 +394,7 @@ export async function removeRef(opts: RemoveRefOptions): Promise<RemovedRef> {
       throw new RefusedError(`${what} is not in the Board ${JSON.stringify(shown)}`);
     }
 
+    const rebuilt = await repairIndex(root, opened, check);
     await check();
     // The image goes first: if it cannot, nothing has changed. If it stops later, the entry has no image, which hides it.
     for (const { file } of found) {

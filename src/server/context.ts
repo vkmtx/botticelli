@@ -92,28 +92,31 @@ function sniff(bytes: Uint8Array): string | undefined {
 const SAVED_WIDTH: Record<ImageSize, number> = { thumb: 236, medium: 474, large: 1200, original: Number.POSITIVE_INFINITY };
 
 interface FromLibrary {
-  raw: RawImage;
+  /** Undefined for an image we do not decode: too big, too many scans, WebP, GIF. */
+  raw?: RawImage;
   mimeType: string;
   palette?: string[];
 }
 
 /**
- * The Ref's image out of the Library, scaled down; undefined when it is not saved or is not one we decode (too big,
- * WebP, GIF). It never goes into the cache: that is shared by every project, and a Library belongs to one (ADR 0007).
+ * The Ref's image out of the Library, scaled down, and its stored palette; undefined when it is not saved. It never
+ * goes into the cache: that is shared by every project, and a Library belongs to one (ADR 0007).
  */
 async function fromLibrary(ctx: ServerContext, ref: Ref, size: ImageSize): Promise<FromLibrary | undefined> {
+  let found: FromLibrary | undefined;
   try {
     await assertLibraryRoot(ctx);
     const saved = await findImage(ctx.root, ref);
     if (!saved) return undefined;
     const { bytes, mimeType } = saved.image;
+    found = { mimeType, palette: colours(saved.sidecar.palette) };
     const raw = decode(bytes, mimeType);
     const scale = Math.min(1, SAVED_WIDTH[size] / raw.width);
-    const small = resize(raw, Math.max(1, Math.round(raw.width * scale)), Math.max(1, Math.round(raw.height * scale)));
-    return { raw: small, mimeType, palette: colours(saved.sidecar.palette) };
+    found.raw = resize(raw, Math.max(1, Math.round(raw.width * scale)), Math.max(1, Math.round(raw.height * scale)));
   } catch {
-    return undefined;
+    // What was found up to here still counts.
   }
+  return found;
 }
 
 /** The palette of a Sidecar, which can say anything. */
@@ -123,7 +126,7 @@ function colours(value: unknown): string[] | undefined {
 }
 
 /** PNG stays PNG, for its transparency. */
-function encode({ raw, mimeType }: FromLibrary): { bytes: Uint8Array; mimeType: string } {
+function encode(raw: RawImage, mimeType: string): { bytes: Uint8Array; mimeType: string } {
   if (mimeType !== 'image/png') return { bytes: encodeJpeg(raw, 90), mimeType: 'image/jpeg' };
   const png = new PNG({ width: raw.width, height: raw.height });
   png.data = Buffer.from(raw.data);
@@ -140,8 +143,8 @@ export async function thumbnail(ctx: ServerContext, ref: Ref, size: ImageSize, o
     return await fetchThumbnail(ctx, ref, size, opts);
   } catch (err) {
     const saved = opts.signal?.aborted ? undefined : await fromLibrary(ctx, ref, size);
-    if (!saved) throw err;
-    return { ...encode(saved), url: ref.imageUrl };
+    if (!saved?.raw) throw err;
+    return { ...encode(saved.raw, saved.mimeType), url: ref.imageUrl };
   }
 }
 
@@ -171,10 +174,11 @@ async function fetchThumbnail(ctx: ServerContext, ref: Ref, size: ImageSize, opt
 export interface Prepared {
   /**
    * Refs whose thumbnail decoded, in input order, with `dhash` and `palette` filled. When the thumbnail cannot be
-   * had, a Ref that came with a palette (from its Sidecar, or an earlier list) keeps it.
+   * had, a Ref that came with a palette (from its Sidecar, or an earlier list) keeps it, and a saved one gets the
+   * palette of its Sidecar.
    */
   refs: Ref[];
-  /** Decoded thumbnails keyed by `refId`; none for a Ref that only kept its palette. */
+  /** Decoded thumbnails keyed by `refId`; none for a Ref that only has its palette. */
   pixels: Map<string, RawImage>;
   failed: { ref: Ref; reason: string }[];
 }
@@ -198,8 +202,12 @@ export async function prepare(ctx: ServerContext, refs: Ref[], opts: ReadOptions
           continue;
         }
         const saved = await fromLibrary(ctx, ref, 'thumb');
-        if (saved) {
+        if (saved?.raw) {
           results[i] = { ref: { ...ref, dhash: dhash(saved.raw), palette: saved.palette ?? palette(saved.raw) }, raw: saved.raw };
+          continue;
+        }
+        if (saved?.palette) {
+          results[i] = { ref: { ...ref, palette: saved.palette } };
           continue;
         }
         results[i] = { ref, reason: `thumbnail: ${err instanceof Error ? err.message : 'failed'}` };
