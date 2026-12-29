@@ -156,6 +156,7 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | A thumbnail estava em outro formato | Reporte com a URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | Um PNG danificado ou inseguro | Pule a Ref |
 | `Refusing JPEG whose scans go over the image more than 64 times` | Cada scan percorre a imagem uma vez por componente de cor que cita. Um JPEG progressivo comum soma cerca de 15. Tantas vezes deixariam o servidor ocupado por muito tempo | Pule a Ref |
+| `Refusing JPEG with a scan past the 64 coefficients of a block`, `Refusing JPEG that ends inside a scan header` ou `unexpected marker: ffd9` | O arquivo está danificado, foi cortado ou foi feito para deixar o servidor ocupado | Pule a Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | Uma imagem grande demais para decodificar com segurança | Pule a Ref |
 
 ### Vídeo
