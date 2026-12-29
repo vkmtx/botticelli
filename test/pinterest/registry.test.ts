@@ -143,6 +143,19 @@ describe('registry', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'dotfiles', 'endpoints.json'), 'utf8'))).toEqual({ search: [A] });
   });
 
+  it.skipIf(process.platform === 'win32')('a link through a linked folder saves where the system reads it, and one that never ends fails', () => {
+    const file = tmpFile();
+    const dir = path.dirname(file);
+    fs.mkdirSync(path.join(dir, 'far', 'away'), { recursive: true });
+    fs.symlinkSync(path.join('far', 'away'), path.join(dir, 'sub'));
+    // `..` after a linked folder is the parent of where that folder really is
+    fs.symlinkSync(['sub', '..', 'endpoints.json'].join('/'), file);
+    createRegistry({ defaults: {}, file }).promote('search', A);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'far', 'endpoints.json'), 'utf8'))).toEqual({ search: [A] });
+    expect(createRegistry({ defaults: {}, file }).candidates('search')).toEqual([A]);
+  });
+
   it.skipIf(process.platform === 'win32')('a link that leads back to itself is left alone, and the failed save is logged', () => {
     const file = tmpFile();
     fs.mkdirSync(path.dirname(file), { recursive: true });

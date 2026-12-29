@@ -59,24 +59,38 @@ function readLearned(file: string): EndpointTable {
   }
 }
 
+/** Links followed one after the other before giving up, as Linux does. */
+const MAX_LINKS = 40;
+
+/**
+ * The real path of a folder, also when the last part of it is not there yet. The system reads `..`
+ * after a linked folder from where the link leads, so no path is shortened as text.
+ */
+function realFolder(folder: string): string {
+  try {
+    return fs.realpathSync.native(folder);
+  } catch (err) {
+    const parent = path.dirname(folder);
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || parent === folder) throw err;
+    return path.join(realFolder(parent), path.basename(folder));
+  }
+}
+
 /** Where `file` leads once its symlinks are followed, also when the last one points at a file that is not there yet. */
 function realTarget(file: string): string {
   let at = file;
-  for (;;) {
-    try {
-      return fs.realpathSync(at);
-    } catch (err) {
-      // Anything else (links that lead back to themselves, say) has no safe target: the save fails.
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    }
+  for (let links = 0; links <= MAX_LINKS; links++) {
+    at = path.join(realFolder(path.dirname(at)), path.basename(at));
     let link: string;
     try {
       link = fs.readlinkSync(at);
     } catch {
-      return at; // not a link: just not there yet
+      return at; // not a link: a file, or not there yet
     }
-    at = path.resolve(fs.realpathSync(path.dirname(at)), link);
+    at = path.isAbsolute(link) ? link : `${path.dirname(at)}${path.sep}${link}`;
   }
+  // Links that lead back to themselves have no target: the save fails.
+  throw new Error(`more than ${MAX_LINKS} symlinks, one after the other`);
 }
 
 /**
