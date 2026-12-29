@@ -13,8 +13,11 @@ export interface RawImage {
 /** Largest width or height we agree to decode. */
 export const MAX_DIMENSION = 4096;
 const MAX_MEMORY_MB = 256;
-/** Most scans we agree to decode. A progressive JPEG has about 10; for each one the decoder walks the whole image. */
-const MAX_SCANS = 64;
+/**
+ * Most times the scans of a JPEG may go over the image: the decoder walks all of it for each component a scan
+ * names, the same one named twice included. An ordinary progressive JPEG adds up to about 15.
+ */
+const MAX_WALKS = 64;
 
 /** Reads the pixel size from the header without decoding, so oversized images are refused cheaply. */
 function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
@@ -41,7 +44,7 @@ function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | un
 }
 
 /**
- * Refuses a JPEG with too many scans before jpeg-js sees it: a few bytes per scan are enough to keep it busy for
+ * Refuses a JPEG whose scans are too much work before jpeg-js sees it: a few bytes are enough to keep it busy for
  * hours. The walk goes over the metadata in front by its lengths, as jpeg-js does, because that may hold a whole
  * JPEG thumbnail. From the first other marker on, jpeg-js does not always follow the lengths, so a walk that does
  * could be led past a scan: there every start-of-scan marker counts, wherever it is.
@@ -56,9 +59,10 @@ function guardScans(bytes: Uint8Array): void {
     at += 2 + length;
   }
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let scans = 0;
+  let walks = 0;
   for (let found = buffer.indexOf('ffda', at, 'hex'); found !== -1; found = buffer.indexOf('ffda', found + 2, 'hex')) {
-    if (++scans > MAX_SCANS) throw new Error(`Refusing JPEG with more than ${MAX_SCANS} scans`);
+    walks += Math.max(1, buffer[found + 4] ?? 0); // the number of components, after the marker and the length
+    if (walks > MAX_WALKS) throw new Error(`Refusing JPEG whose scans go over the image more than ${MAX_WALKS} times`);
   }
 }
 
