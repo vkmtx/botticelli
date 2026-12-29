@@ -92,7 +92,7 @@ function slugOf(input: string): string {
   if (url && !isPage(url)) throw refuse();
   const parts = url ? segmentsOf(url) : text.split('/');
   if (url && parts[0] === 'block') throw new RefusedError(`${text} is a block, not a channel. The get tool opens it.`);
-  if (url && (parts[0] === 'search' || (parts.length === 2 && PROFILE_TABS.includes(parts[1]!)))) throw refuse();
+  if (url && (parts[0] === 'search' || (parts.length === 2 && parts[0] !== 'channel' && PROFILE_TABS.includes(parts[1]!)))) throw refuse();
   // One part of a link is a profile; on its own it is a slug.
   const raw = parts.length === 1 && !url ? parts[0] : parts[1];
   let slug: string | undefined;

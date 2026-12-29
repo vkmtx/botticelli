@@ -131,7 +131,7 @@ A client for the public Are.na v3 API, with no account and no token. `collection
 
 | Input | Accepted forms |
 |---|---|
-| Channel (`collection`) | `https://www.are.na/<owner>/<channel>`, or `https://www.are.na/channel/<channel>`. From code also `<owner>/<channel>` or the slug alone. A block link, a profile or one of its tabs, a search page and a channel's number are refused before any request. Are.na's firewall answers 403 to a channel asked for by number |
+| Channel (`collection`) | `https://www.are.na/<owner>/<channel>`, or `https://www.are.na/channel/<channel>`. From code also `<owner>/<channel>` or the slug alone. A block link, a profile or its `index`, `channels` and `blocks` tabs, a search page and a channel's number are refused before any request. Are.na's firewall answers 403 to a channel asked for by number |
 | Block (`get`) | `https://www.are.na/block/<id>`. From code also the id alone. Any other page of the site is refused |
 
 In a tool call, pass the link. A bare slug or id goes to the first Source, which is Pinterest.

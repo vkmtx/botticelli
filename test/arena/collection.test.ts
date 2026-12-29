@@ -64,6 +64,12 @@ describe('a channel', () => {
     expect(seen.map((s) => s.url.pathname)).toEqual(['/v3/channels/arena-influences', '/v3/channels/arena-influences/contents']);
   });
 
+  it('a channel called like a profile tab opens from the short form', async () => {
+    const { src, seen } = site(many(1));
+    expect((await src.collection!('https://www.are.na/channel/index')).refs).toHaveLength(1);
+    expect(seen[0]!.url.pathname).toBe('/v3/channels/index');
+  });
+
   it.each([
     ['a block', 'https://www.are.na/block/9613792', /is a block, not a channel/],
     ['a profile', 'https://www.are.na/ada-example', /is not a channel/],

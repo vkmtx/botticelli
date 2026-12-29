@@ -131,7 +131,7 @@ Um cliente da API v3 pública do Are.na, sem conta e sem token. `collection` abr
 
 | Entrada | Formas aceitas |
 |---|---|
-| Canal (`collection`) | `https://www.are.na/<owner>/<channel>`, ou `https://www.are.na/channel/<channel>`. Pelo código, também `<owner>/<channel>` ou só o slug. Um link de bloco, um perfil ou uma aba dele, uma página de busca e o número de um canal são recusados antes de qualquer requisição. O firewall do Are.na responde 403 a um canal pedido pelo número |
+| Canal (`collection`) | `https://www.are.na/<owner>/<channel>`, ou `https://www.are.na/channel/<channel>`. Pelo código, também `<owner>/<channel>` ou só o slug. Um link de bloco, um perfil ou as abas `index`, `channels` e `blocks` dele, uma página de busca e o número de um canal são recusados antes de qualquer requisição. O firewall do Are.na responde 403 a um canal pedido pelo número |
 | Bloco (`get`) | `https://www.are.na/block/<id>`. Pelo código, também só o id. Qualquer outra página do site é recusada |
 
 Numa chamada de ferramenta, passe o link. Um slug ou id solto vai para a primeira Source, que é o Pinterest.
