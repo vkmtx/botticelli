@@ -6,9 +6,9 @@
 
 ## In one minute
 
-Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned and needs a token. Run `capabilities()` on a source to see what it can do right now.
+Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned: its public channels and blocks can be read without a token, and its search needs a token of a Premium account. Run `capabilities()` on a source to see what it can do right now.
 
-A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login.
+A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login. `whyNot(capability)` says what is missing: logged out, the Pinterest source explains there how to log in for `visualSearch`, and for `related` from a search result.
 
 ## Capability matrix
 
@@ -40,18 +40,17 @@ The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 n
 
 | Capability | Pinterest, logged out | Pinterest, logged in | Are.na |
 |---|---|---|---|
-| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | planned (M6). Needs a token |
+| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | planned (M6). Needs a token of a Premium account |
 | `related` | yes, one hop. Needs a real pin link or numeric id (built, M1) | chained from search results (built, M5) | not in the v1 plan |
-| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | channels (planned, M6) |
-| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | planned (M6) |
+| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | channels, no token needed (planned, M6) |
+| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | blocks, no token needed (planned, M6) |
 | `visualSearch` | no. Answers 401 | yes, a pin plus an optional crop (built, M5. Probed 2026-12-05) | no |
 
 What was measured on 2026-12-02, from the plan and the ADRs:
 
-- Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `get` and `related` on a Handle from those results are refused with "… is not a pin". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs a [login](./login.md) (M5), which gives real pin ids.
+- Logged-out search, board and related results carry no real pin id (seen in live captures on 2026-12-02). So `related` on a Handle from those results is refused with "… has no page of its own to look up". Pass a pin link (`pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id instead. Chaining `related` from search results needs a [login](./login.md) (M5), which gives real pin ids.
 - `RelatedPinFeedResource` works logged out. `RelatedModulesResource` needs a login.
 - `VisualSearchFlashlightUnifiedResource` answers 401 logged out. Logged in it works (probed 2026-12-05).
-- The Are.na v3 API answers 401 without a token.
 - 30 searches in a row and 10 in parallel, logged out, were not blocked.
 
 ## Pinterest
@@ -63,8 +62,8 @@ Built in M1. It reads the JSON resources of `www.pinterest.com` with no browser 
 | Input | Accepted forms |
 |---|---|
 | Pin (`related`, `get`, `visualSearch`) | A numeric id. A `pinterest.<tld>/pin/<id>/` URL on any regional Pinterest domain. A `pin.it` short link |
-| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/`, or `<user>/<board>` |
-| Anonymous id | An `e1_…` id, when one shows up, is refused with a `CapabilityError` that says what to do. Results with no id at all are refused with "… is not a pin" |
+| Board (`collection`) | `https://www.pinterest.com/<user>/<board>/` on any regional Pinterest domain, or `<user>/<board>`. Board sections are not supported: a link that goes past the board is refused and the error names the board link. Pinterest's own pages (`/pin/…`, `/search/…`, `/ideas/…`, `/today/…`, `/settings/…`) and profile tabs (`/<user>/_saved/`) are refused as "is not a board" before any request |
+| Anonymous id | An `e1_…` id, when one shows up, is refused with a `CapabilityError` that says what to do. Results with no id at all are refused with "… has no page of its own to look up" |
 
 A pin URL may carry a slug before the id (`/pin/<slug>--<id>`). The id is extracted.
 
@@ -74,9 +73,9 @@ The adapter follows a short link by hand, one hop at a time: `pin.it`, then Pint
 
 ### Cursors
 
-`search`, `related` and `collection` return `next` when more refs exist. Pass it back as `cursor` with the same call. Treat it as opaque. It records the bookmark that fetches a page and how many of that page's refs you already got, so no page is cut short and lost.
+`search`, `related` and `collection` return `next` when more refs exist. Pass it back as `cursor` with the same call. Treat it as opaque. It records the endpoint that issued it, the bookmark that fetches a page and how many of that page's refs you already got, so no page is cut short and lost.
 
-A cursor that does not come from this source is refused. A call with a cursor only tries the first endpoint Candidate, because a bookmark belongs to the resource that issued it ([Resilience](./resilience.md#failover-rules)).
+A cursor that does not come from this source is refused. A call with a cursor only tries the endpoint Candidate that issued it, because a bookmark belongs to one resource. When that endpoint is no longer in use, the cursor is refused: run the call again without it ([Resilience](./resilience.md#failover-rules)).
 
 One call reads at most 12 pages. When the adapter is called from code without a `limit`, the default is 20 for `search` and `related`, and 25 for `collection`. The MCP tools use `search.limit` instead ([Where the defaults come from](#where-the-defaults-come-from)). Ads (promoted pins) are dropped.
 
@@ -88,7 +87,7 @@ One call reads at most 12 pages. When the adapter is called from code without a 
 |---|---|
 | `thumb` | `236x`, `474x`, `736x`, `originals` |
 | `medium` | `474x`, `736x`, `originals` |
-| `large` | `736x`, `originals` |
+| `large` | `1200x`, `736x`, `originals` |
 | `original` | `originals` |
 
 If none of the renditions answers, it tries the URL you gave. Resized renditions are always JPEG, so a PNG, GIF or WebP original is requested as `.jpg` at those sizes ([ADR 0003](./adr/0003-no-native-deps.md)). The answer must have an `image/*` content type.
@@ -124,9 +123,22 @@ The file is read on the first Pinterest call and kept once it is accepted. If th
 
 ## Are.na
 
-> **Status:** planned (M6, #7). This describes the design.
+> **Status:** planned (M6, #7). This describes the design. None of it is in `src/` yet.
 
-A client for the Are.na v3 API with a token: search, channels (the `collection` Capability) and `get`. Downloads will be limited to HTTPS CDN hosts of Are.na and a size limit per file. The environment variable for the token is not decided yet.
+A client for the Are.na v3 API, built in two steps:
+
+1. **Without a token:** channels (the `collection` Capability) and `get`. `capabilities()` reports `search: false`, and `search` throws a `CapabilityError` that says what it needs. The `search` tool already leaves out, by default, a Source that reports `search: false`.
+2. **With a token:** `search`, reported `true` only when the account can use it. Issue #7 proposes `BOTTICELLI_ARENA_TOKEN` as the environment variable.
+
+Downloads will be limited to HTTPS CDN hosts of Are.na and a size limit per file.
+
+What the API allows, checked on 2026-12-28 with requests without a token and against the published [OpenAPI document](https://api.are.na/v3/openapi.json):
+
+- The contents of a public channel and a single block answer without a token. `/v3/search` answers 401.
+- The OpenAPI document marks `/v3/search` as Premium only. A token of a free account was not tried.
+- Reads per minute, across the whole API: 30 without a token (counted per IP address), 120 on a free account, 300 on Premium. Past the limit the API answers 429.
+- Channels and blocks follow their visibility. One that is not public needs a token of an account that can see it.
+- The API is not for scraping or bulk data collection, and systematic downloading is prohibited. The adapter reads a page when you ask for it and never walks a whole channel on its own.
 
 ## Adding a Source
 
@@ -156,6 +168,8 @@ The code calls `collection!` and `related!` because both methods are optional in
 ## Troubleshooting / FAQ
 
 **`Not a cursor from this source`.** You passed a cursor that is not from the Pinterest adapter, or you changed it. Pass `next` back unchanged.
+
+**`This cursor comes from an endpoint that Pinterest … does not use now`.** The endpoint changed since the first page, or the cursor belongs to another call (a `search` cursor in `related`). Run the call again without `cursor`.
 
 **`The short link … did not lead to a pin`.** The `pin.it` link is dead or points to a board or profile. Use a pin link.
 

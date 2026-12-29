@@ -24,8 +24,8 @@ A failed tool call comes back with `isError` set and one message, with no stack 
 npm 12 refuses to install a tarball straight from a URL. Download the file first, then install the local file:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 The flag `--allow-remote=all` also works, but a local file is safer and works on npm 10, 11 and 12.
@@ -35,29 +35,29 @@ The flag `--allow-remote=all` also works, but a local file is safer and works on
 Use PowerShell's own downloader, or save the file from the release page in your browser:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz -OutFile botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz -OutFile botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 ### No results or everything filtered
 
-A search that gets no Refs back is not an error. Read `dropped` in the result: each entry has a `reason`.
+A search that gets no Refs back is not an error. Read `dropped` in the result: each entry has a `reason` and a `count`.
 
 | Reason | Fix |
 |---|---|
 | `blocked domain: <domain>` | The site is on the shop and stock list. Set `filters.blockDomains` to your own list |
-| `min-width: <w> < <min>` | Lower `minWidth`, or drop it |
+| `min-width: under <min>` | Lower `minWidth`, or drop it |
 | `orientation: <actual> is not <wanted>` | Use `any`, or another orientation |
 | `media: <kind>, wanted <media>` | Set `media` to `any` |
 | `low-res` | Set `excludeLowRes` to `false` |
 | `thumbnail: <error>` | The image could not be fetched or decoded. See the Images table |
-| `repost of <key>` | The same image already appears in the result |
+| `repost of #<n>` | The same image already appears in the result |
 
-Filters run after Pinterest answers, so a tight filter with a small `limit` leaves few Refs. Raise `limit`, pass `next` as `cursor`, or loosen the filters. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
+The Source reads up to 12 pages to fill `limit`, but a very tight filter can still leave few Refs. Pass `next` as `cursor`, or loosen the filters. `search`, `related`, `collection` and `visual_search` all take `filters`, which win over the config for that call. Filters may also come from `botticelli.config.json` ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)).
 
-### A ref from search does not work in get or related
+### A ref from search does not work in related
 
-Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save` and `palette`. In `get` and `related` they fail with `"<key>" is not a pin. …`. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
+Only logged out. Logged-out Pinterest gives search, board and related results no pin id. Their Handles work in `look`, `save`, `palette` and `get` (which answers with what the search found). `related` and `visual_search` refuse them before any request: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (the last sentence only when the Ref names its board; open that board with `collection`). When you are logged in already, for example with a Ref you saved while logged out, the message says `Search again, or pass a page link` instead. With a [login](./login.md), search results carry real pin ids and this error goes away. Without one, paste a real pin link (`https://www.pinterest.com/pin/<id>/`), a `pin.it` link or the numeric id. After `get` on a pin, its `stable` Handle works in `related` for the session ([Tools](./tools.md#what-you-can-pass-as-a-ref)).
 
 ### Network errors
 
@@ -90,6 +90,7 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 | `Unknown source "<id>"` | `sources` names an unknown Source | Use `pinterest`, or leave `sources` out |
 | `No source supports search` / `No source is configured` | The server has no Source for the call | Reinstall |
 | `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: <reason> at <param>` | A param is missing, out of range or of the wrong type | Fix the param ([Tools](./tools.md)) |
+| `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: Unrecognized key: "<name>"` | The tool has no param with that name, for example `orientation` at the top level of `search` instead of inside `filters` | Remove it, or move it to where [Tools](./tools.md) lists it |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | `cursor` was edited, or is from another call | Pass the `next` of the same query unchanged |
 | `A search needs a query` | The query is empty (the schema normally stops this earlier) | Give a query |
 
@@ -97,7 +98,8 @@ Link: [Configuration](./configuration.md#project-config-file-botticelliconfigjso
 
 | Message | Cause | Fix |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address. Also shown for a search-result Handle with no pin id (logged out only) | Pass a pin URL or id |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | The input is not a pin address | Pass a pin URL or id |
+| `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` | `related` or `visual_search` got a Handle with no pin id (a logged-out result) | Call `login` and search again, open the board with `collection`, or pass a pin link |
 | `<url> is not a pin. …` | A board or profile URL | Use `collection` for boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input to `collection` is not a board | Pass the board URL |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | An `e1_…` id or `/pin/e1_…/` URL (`related` says `cannot related`) | Use a real pin link |
@@ -130,7 +132,7 @@ These come from the optional [login](./login.md). A cookie file that is set but 
 
 | Message | Cause | Fix |
 |---|---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | `visual_search` with no login set | Put a cookie file at the default path, or set `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md#make-the-cookie-file-by-hand-fallback)) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run …` | `visual_search` with no login set | Put a cookie file at the default path, or set `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md#make-the-cookie-file-by-hand-fallback)) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session | Make the file again and restart the agent. Do not click Log out in that window |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | The path is wrong | Use an absolute path to the file. `~` is not expanded in JSON |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | The file exists but the open failed, for example `EACCES` | Fix its permissions |
@@ -153,6 +155,8 @@ These appear in `look`, `palette` and `save` results, and in `dropped` as `thumb
 | `<url> is over the <n> MB limit` | A file over 30 MB (images) | Pick another Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | The thumbnail was another format | Report it with the URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | A damaged or unsafe PNG | Skip the Ref |
+| `Refusing JPEG whose scans go over the image more than 64 times` | Each scan goes over the image once for each colour component it names. An ordinary progressive JPEG adds up to about 15. This many would keep the server busy for a long time | Skip the Ref |
+| `Refusing JPEG with a scan past the 64 coefficients of a block`, `Refusing JPEG that ends inside a scan header`, `Refusing JPEG with too many scan headers`, `Refusing JPEG whose frame headers ask for more than any image needs`, or `unexpected marker: ffd9` | The file is damaged, was cut short, or was made to keep the server busy | Skip the Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | An image too big to decode safely | Skip the Ref |
 
 ### Video
@@ -171,15 +175,19 @@ These appear when `frames` fails. Every other tool works without ffmpeg.
 
 | Message | Cause | Fix |
 |---|---|---|
-| `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters or digits | Pick another name |
+| `Board name "<name>" leaves nothing usable for a folder name` | The name has no letters, digits or symbols a folder can be named after | Pick another name |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library, for example through a symlink | Use a folder inside the Library |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set | Set `BOTTICELLI_LIBRARY`, or remove the symlink |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in `botticelli.config.json` leaves the working directory, directly or through a symlink | Point `library` inside the project, or set `BOTTICELLI_LIBRARY` to that folder |
 | `Path <path> goes through a broken symlink` | A dangling symlink on the path | Remove it |
 | `Cannot save "<mime>": not a supported image or video type` | The download was not an image (`jpg`, `png`, `gif`, `webp`, `mp4`) | Check the URL |
 | `Image is <n> bytes, over the <max> byte limit` | A file over 30 MB | Pick another Ref |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index was edited into something broken | Fix it, or delete it. Deleting forgets the Board list, not the files |
-| `<root>/index.json has an unexpected shape; fix or delete it before saving more refs` | The index is JSON but not an index | Same |
+| `index.json is broken, so this comes from the Sidecars on disk. …` (or `is missing`), in `rebuilt` | A merge conflict or a hand edit broke the index, or it was deleted | Nothing is lost. The next `save` writes a new one. To keep Board names and order, fix the file first ([details](./library-and-moodboards.md#when-indexjson-is-missing-or-broken)) |
+| `index.json was broken and was rebuilt from the Sidecars on disk. The broken file is kept as …`, in `rebuilt` | A `save` wrote a new index | Delete the copy when you do not need it |
+| `Another process (pid <n> on <host>) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Another session held the Library for more than 10 seconds, or was stopped in the middle | Try again. A lock left behind is taken over within a minute |
+| `There is no Board "<name>" in the Library. It has: …` | `library` on an unknown Board | Use one of the names it lists |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | `remove` on a file whose name or Sidecar is not what `save` writes, or on a symlink | Delete it yourself |
+| `… is not in the Board "<name>"` | `remove` on a Ref that Board does not have | List the Board with `library` and use a Handle or file name from there |
 | `Board "<name>" has no saved refs` | `moodboard` on an unknown or empty Board | Use the name you gave `save` |
 | `<path> is a directory` | A folder sits where `moodboard.html` goes | Rename the folder |
 

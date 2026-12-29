@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filters, dedupe, palette, rank, sheet, pure-JS image code | built (M2) |
 | library | `src/library/` | Saved refs on disk, sidecars, `index.json`, path safety | built (M3a) |
 | cache | `src/cache/` | Disk cache with TTL and a size cap | built (M3a). Wired by the server (M3b) |
-| server | `src/server/` | Thirteen MCP tools, session handles, the config file, the stdio entry | built (M3b, M4, M5) |
+| server | `src/server/` | Fifteen MCP tools, session handles, the config file, the stdio entry | built (M3b, M4, M5) |
 
 The server wires the disk cache. Search pages are cached for 24 hours and thumbnails for 7 days ([Library and moodboards](./library-and-moodboards.md#the-cache)). The Pinterest source itself does not use the cache. The Moodboard page is written by `src/library/moodboard.ts` and is part of the `library` module.
 
-Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the seven read-only tools, `tools/library.ts` has `save` and `moodboard`, `tools/video.ts` has `frames`, `tools/health.ts` has `health`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
+Inside `src/server/`: `config.ts` reads `botticelli.config.json`, `handles.ts` keeps the Handles of one session, `context.ts` holds the shared state and the cached calls, `tools/read.ts` has the seven read-only tools, `tools/library.ts` has `save`, `remove`, `moodboard` and `library`, `summary.ts` picks the fields a listed Ref shows, `tools/video.ts` has `frames`, `tools/health.ts` has `health`, `server.ts` builds the MCP server from a `ServerContext` (`createBotticelliServer`), and `index.ts` is the stdio entry and the composition root where Sources are registered ([Writing a Source](./writing-a-source.md#register-the-source)). The server only sees `Ref`s and `Source`s. It has no Pinterest-specific code.
 
 ## The `Source` interface
 
@@ -62,6 +62,7 @@ A Source is one place Refs come from. Each adapter lives in `src/sources/<id>/` 
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
 
   search(query: string, opts?: PageOptions): Promise<Page>;
@@ -81,6 +82,7 @@ Rules:
 
 - `search` and `fetchImage` are required. The rest are optional.
 - `capabilities()` says what the Source can do right now. It can change with login.
+- `owns(url)` says whether a URL is on one of the Source's own hosts, with no network. The server sends the URL to that Source in every tool. A URL nobody owns, or a bare id, goes to the first Source with the Capability. It is optional, but with more than one Source each should have it.
 - An optional method is left out when the adapter has no implementation. It throws `CapabilityError` when the implementation exists but is unavailable now (for example, visual search while logged out). `visualSearch` is the one method that is always on the Pinterest object: it throws `CapabilityError` until a login is set.
 - `fetchImage` only accepts the Source's own CDN hosts. Anything else throws `RefusedError`. Sizes are `thumb`, `medium`, `large` and `original`. The adapter maps each onto its CDN renditions and falls back to the nearest one.
 - `fetchVideo` is optional. It downloads a Ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS) for `frames`. Only the Source's own CDN hosts are allowed and the size is capped; anything else throws `RefusedError`. Leave it out when the Source has no video to download.
@@ -121,13 +123,15 @@ sequenceDiagram
   participant E as extractRefs (built)
   participant P as Pipeline (built)
   A->>T: search(query, filters, sheet)
-  T->>S: search(query, limit, cursor)
-  S->>R: candidates("search")
-  R-->>S: ordered Candidates
-  S->>X: GET /resource/BaseSearchResource/get/
-  X-->>S: JSON (or an error)
-  S->>E: extractRefs(body)
-  E-->>S: Refs and raw item count
+  T->>S: search(query, limit, cursor, accepts)
+  loop until enough Refs pass the filters, 12 pages at most
+    S->>R: candidates("search")
+    R-->>S: ordered Candidates
+    S->>X: GET /resource/BaseSearchResource/get/
+    X-->>S: JSON (or an error)
+    S->>E: extractRefs(body)
+    E-->>S: Refs and raw item count
+  end
   S-->>T: Page of Refs, next cursor
   T->>P: thumbnails, dhash, filters, dedupe, palette, rank
   P-->>T: kept Refs, dropped with reasons
@@ -143,16 +147,16 @@ Every step is built. The `search` tool in `src/server/tools/read.ts` chains them
 
 ![TAB. II — Cribrum](assets/plates/tab-ii-cribrum.jpg)
 
-The Pipeline is source-agnostic. Every step is a pure function of its input. It works on thumbnails, never on originals ([ADR 0003](./adr/0003-no-native-deps.md)).
+The Pipeline is source-agnostic. Every step is a pure function of its input. It works on thumbnails, never on originals ([ADR 0003](./adr/0003-no-native-deps.md)). The server makes one exception: an image already saved in the Library is scaled down for `look` ([ADR 0007](./adr/0007-saved-images-stand-for-their-refs.md)).
 
 | Step | Function | What it does |
 |---|---|---|
 | Image code | `decode`, `resize`, `encodeJpeg` | JPEG and PNG in pure JS. Refuses images over 4096 px a side |
 | Filters | `applyFilters` | Drops refs and says why. See below |
-| Dedupe | `dhash`, `hamming`, `dedupe` | 64-bit difference hash of the thumbnail. A Repost is a ref within 6 bits of one already kept |
-| Palette | `palette`, `mergePalettes` | Up to 5 colours by k-means in L\*a\*b\* over at most 64×64 pixels. `mergePalettes` builds one palette for a set |
-| Rank | `rank`, `score` | Stable sort: known origin +2, low-res −3, log10(saves+1), width up to 1600 |
-| Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, 1568 px wide by default |
+| Dedupe | `dhash`, `hamming`, `dedupe` | 64-bit difference hash of the thumbnail. A Repost is a ref within 6 bits of one already kept whose pixels also match |
+| Palette | `palette`, `mergePalettes` | Up to 5 colours of the image. K-means in L\*a\*b\* over at most 64×64 pixels finds 16 clusters. Near ones merge, and so do the small pieces of one grainy area when they run into each other. Tiny ones and blends along edges are dropped, and the rest are chosen by size and difference. `mergePalettes` builds one palette for a set |
+| Rank | `rank` | Stable sort over the Source's order: low-res refs go last, and a known save count raises a ref. With no saves the order is the Source's own. Origin and size do not count |
+| Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, never over 1568×1568 px by default: it picks the columns that give the largest tiles. With `shapeToContent` the cells take the images' own shape and nothing is enlarged |
 
 Filter order is: blocked domain, media, low-res, minimum width, orientation. The first failing filter gives the reason. The default blocked domains are shops and stock sites (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock and similar). Read the list in `src/pipeline/filters.ts`.
 
@@ -188,8 +192,8 @@ A logged-out search for `brutalist poster typography` returns a pin object. Here
 2. `toRef` in `src/sources/pinterest/extract.ts` makes a `Ref`: `source: "pinterest"`, `imageUrl` from the largest image, `lowRes` if it is under 500 px wide, `sourceDomain` from the pin's `domain`. The id is anonymous (`e1_…`), so `key` is a hash of the image URL and `id` is absent.
 3. `applyFilters` checks the domain against the blocked list, then media, low-res, width and orientation. A pin whose `sourceDomain` is `etsy.com` is dropped with the reason `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` downloads a 236 px rendition. `decode` turns it into pixels.
-5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a Repost and is dropped, with a pointer to the ref it copies.
-6. `palette` gives up to 5 colours. `rank` scores the ref.
+5. `dhash` gives a 16-character hash. `dedupe` compares it to the refs already kept. A hash within 6 bits is a candidate: the two thumbnails are then compared at 32×32, allowing for a small crop on any side, and so is the content alone when the background is plain, because on a plain background different logos have close hashes. If they match, the ref is a Repost and is dropped, with a pointer to the ref it copies.
+6. `palette` gives up to 5 colours. `rank` leaves the ref where Pinterest put it: this search gives no save counts, and the pin is not low-res.
 7. `renderSheet` draws the thumbnail in a numbered cell.
 
 A runnable version of steps 4 to 7 is in [Getting started](./getting-started.md#worked-example-search-filter-dedupe-sheet).

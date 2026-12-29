@@ -3,8 +3,8 @@ import { lstat, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
 import { mergePalettes } from '../pipeline/index.js';
-import { assertInside, boardSlug } from './paths.js';
-import { listBoard, type Sidecar } from './store.js';
+import { assertInside } from './paths.js';
+import { readBoard, type Sidecar } from './store.js';
 
 export interface MoodboardInput {
   name: string;
@@ -69,12 +69,14 @@ function figure(sidecar: Sidecar, index: number): string {
       : '';
   const domain = link(webUrl(ref.sourceLink) ?? webUrl(ref.pageUrl), domainOf(ref));
   const colours = hexes(sidecar.palette ?? ref.palette);
+  const note = text(sidecar.note);
   return `<figure id="tab-${n}">
   <div class="mount"><img src="${esc(encodeURIComponent(String(sidecar.file)))}"${dims} loading="lazy" alt="${esc(alt)}"></div>
   <figcaption>
     <span class="num">Tab. ${n}</span>
     ${title ? `<span class="title">${esc(title)}</span>` : ''}
     <span class="by">${author ? `${esc(author)} &middot; ` : ''}${domain}</span>
+    ${note ? `<span class="note">${esc(note)}</span>` : ''}
     ${colours.length ? `<span class="chips">${swatches(colours, 'chip')}</span>` : ''}
   </figcaption>
 </figure>`;
@@ -178,6 +180,7 @@ figcaption { display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.
 .num { font-variant: small-caps; letter-spacing: 0.16em; font-size: 0.95rem; font-variant-numeric: lining-nums tabular-nums; }
 .title { font-style: italic; }
 .by { color: var(--sepia-soft); }
+.note { margin-top: 0.4rem; white-space: pre-line; }
 .chips { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
 .chip { display: block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--sepia); }
 footer { padding-top: 1.25rem; padding-bottom: clamp(2.5rem, 7vw, 5rem); }
@@ -264,15 +267,17 @@ ${input.sidecars.map(credit).join('\n')}
 export async function writeMoodboard(
   root: string,
   board: string
-): Promise<{ path: string; refs: number; palette: string[] }> {
-  const sidecars = await listBoard(root, board);
-  if (sidecars.length === 0) throw new RefusedError(`Board "${board}" has no saved refs`);
+): Promise<{ path: string; refs: number; palette: string[]; rebuilt?: string }> {
+  // The file name comes from the checked entry: a Sidecar can say anything.
+  const found = await readBoard(root, board);
+  const sidecars = (found?.saved ?? []).map((s) => ({ ...s.sidecar, file: path.basename(s.path) }));
+  if (!found || sidecars.length === 0) throw new RefusedError(`Board "${board}" has no saved refs`);
 
   const palette = mergePalettes(
     sidecars.map((s) => hexes(s.palette ?? s.ref?.palette)).filter((p) => p.length > 0)
   );
 
-  const boardDir = path.join(root, boardSlug(board));
+  const boardDir = found.dir;
   const target = path.join(boardDir, FILE_NAME);
   // The folder is resolved through symlinks; the file itself is only ever replaced, not followed.
   assertInside(root, boardDir);
@@ -288,5 +293,5 @@ export async function writeMoodboard(
     await rm(tmp, { force: true });
     throw err;
   }
-  return { path: target, refs: sidecars.length, palette };
+  return { path: target, refs: sidecars.length, palette, ...(found.rebuilt ? { rebuilt: found.rebuilt } : {}) };
 }

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -31,6 +31,13 @@ describe('boardSlug', () => {
     expect(boardSlug('a/b\\c..d')).toBe('a-b-c-d');
     expect(boardSlug('keep_under-score')).toBe('keep_under-score');
   });
+  it('makes one dash of a run of punctuation, spaces and dashes', () => {
+    const names = ['Black & White', 'UI, mobile', 'Posters (70s)', 'a - b', 'a -- b', 'a_-_b'];
+    expect(names.map(boardSlug)).toEqual(['black-white', 'ui-mobile', 'posters-70s', 'a-b', 'a-b', 'a_-_b']);
+    expect(boardSlug('A & 日本')).toMatch(/^a-[0-9a-f]{8}$/);
+    // The dashes that go away do not count towards the 60 characters either.
+    expect(boardSlug(`${'a'.repeat(29)} & ${'b'.repeat(30)}`)).toBe(`${'a'.repeat(29)}-${'b'.repeat(30)}`);
+  });
   it('applies NFKC before filtering', () => {
     expect(boardSlug('ＡＢＣ １２３')).toBe('abc-123');
   });
@@ -44,7 +51,37 @@ describe('boardSlug', () => {
     expect(() => boardSlug('')).toThrow(RefusedError);
     expect(() => boardSlug('...')).toThrow(RefusedError);
     expect(() => boardSlug('../')).toThrow(RefusedError);
-    expect(() => boardSlug('日本語')).toThrow(RefusedError);
+    expect(() => boardSlug('?!—')).toThrow(RefusedError);
+  });
+  it('reduces accented letters to their base letter, however they are encoded', () => {
+    expect(boardSlug('Ação')).toBe('acao');
+    expect(boardSlug('Ação'.normalize('NFD'))).toBe('acao');
+    expect(boardSlug('Ícones de Café')).toBe('icones-de-cafe');
+  });
+  it('adds a stable hash when letters, digits or symbols are lost', () => {
+    expect(boardSlug('日本 2026')).toMatch(/^2026-[0-9a-f]{8}$/);
+    expect(boardSlug('日本 2026')).toBe(boardSlug('日本 2026'));
+    expect(boardSlug('日本 2026')).not.toBe(boardSlug('中国 2026'));
+    expect(boardSlug('ポスター')).toMatch(/^board-[0-9a-f]{8}$/);
+    expect(boardSlug('ガ')).not.toBe(boardSlug('カ'));
+    expect(boardSlug('ガ')).toBe(boardSlug('ガ'.normalize('NFD')));
+    expect(boardSlug('🐱')).not.toBe(boardSlug('🐶'));
+    expect(boardSlug('Straße')).toMatch(/^stra-e-[0-9a-f]{8}$/);
+    const [a, b] = [boardSlug('x'.repeat(100)), boardSlug('x'.repeat(101))];
+    expect(a).not.toBe(b);
+    expect(a.length).toBeLessThanOrEqual(60);
+  });
+  it('is pinned: a changed hash would lose the folder of a saved Board', () => {
+    expect(boardSlug('日本 2026')).toBe('2026-2309553b');
+  });
+  it.each(['con', 'PRN', 'aux', 'Nul', 'com1', 'COM¹', 'lpt9'])('gives the Windows device name %s a suffix', (name) => {
+    expect(boardSlug(name)).toMatch(/^[a-z]{3}\d?-[0-9a-f]{8}$/);
+    expect(boardSlug(`${name} x`)).toMatch(/^[a-z]{3}\d?-x$/);
+  });
+  it('refuses an oversized name at once, before any work that grows with its length', () => {
+    const started = performance.now();
+    expect(() => boardSlug(`a${'-'.repeat(200_000)}a`)).toThrow(/200002 characters/);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });
 
@@ -55,6 +92,10 @@ describe('assertInside', () => {
     expect(() => assertInside(root, root)).not.toThrow();
     expect(() => assertInside(root, path.join(root, 'board'))).not.toThrow();
     expect(() => assertInside(root, path.join(root, 'new', 'deep', 'file.jpg'))).not.toThrow();
+  });
+  it('accepts a path under a file: it is inside, and fails later with its own error', async () => {
+    await writeFile(path.join(tmp, 'file'), '');
+    expect(() => assertInside(tmp, path.join(tmp, 'file', 'child'))).not.toThrow();
   });
   it('accepts a root that does not exist yet', () => {
     const root = path.join(tmp, 'missing-root');

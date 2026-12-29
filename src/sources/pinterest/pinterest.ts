@@ -4,7 +4,7 @@
 // Which resource answers a capability is data (registry.ts), the
 // pins are found by shape (extract.ts), and the network rules live in transport.ts.
 import { statSync } from 'node:fs';
-import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
+import { CapabilityError, NetworkError, RefusedError, SourceError } from '../../core/errors.js';
 import type {
   Capabilities,
   Capability,
@@ -17,6 +17,7 @@ import type {
   LoginState,
   Page,
   PageOptions,
+  ReadOptions,
   Ref,
   Transport,
   VisualSearchOptions,
@@ -27,6 +28,7 @@ import {
   type BrowserCookie,
   type CookieLogin,
   defaultCookieFile,
+  isLoginCookieHost,
   isPinterestHost,
   netscapeOf,
   readCookieFile,
@@ -44,8 +46,8 @@ import {
   timeoutText,
 } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
-import { createSession, type Session } from './session.js';
-import { createHttp, defaultTransport, sleep } from './transport.js';
+import { answeredLoggedOut, createSession, type Session } from './session.js';
+import { abortable, createHttp, defaultTransport, sleep, waitText } from './transport.js';
 
 export interface PinterestOptions {
   /** The network seam. Defaults to undici's fetch through the configured proxy. */
@@ -80,7 +82,7 @@ export interface PinterestOptions {
 
 export interface PinterestSource extends Source {
   /** Download a video from the Pinterest CDN (MP4 or fragmented MP4, 200 MB at most). */
-  fetchVideo(url: string): Promise<FetchedVideo>;
+  fetchVideo(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
   /** Open the login window, wait for a confirmed login, and save the session to the cookie file. */
   login(opts?: LoginOptions): Promise<string>;
 }
@@ -91,9 +93,13 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const MAX_PAGES = 12;
+/** Pages in a row with nothing new, each already re-read, before the walk takes the feed as looping. */
+const MAX_STALE_PAGES = 2;
 /** Waits before the 1st, 2nd and 3rd re-read of a page that came back empty-handed. */
 const REREAD_WAITS = [300, 600, 900];
 const MAX_SHORT_LINK_REQUESTS = 5;
+/** Redirects a resource call follows, all of them on Pinterest. */
+const MAX_RESOURCE_HOPS = 3;
 const EARLY_END_SHARE = 0.9;
 const IMAGE_LIMIT = 30 * 1024 * 1024;
 const VIDEO_LIMIT = 200 * 1024 * 1024;
@@ -113,6 +119,8 @@ const HEALTH_LIMIT = 5;
 /** The login call was cancelled by its caller (an MCP client's cancel or timeout). */
 const LOGIN_ABORTED = 'The Pinterest login was cancelled: the request was cancelled, so the window was closed. Nothing was saved.';
 const NEEDS_LOGIN = 'needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)';
+/** How long the answer about a doubtful login stands before it is asked for again. */
+const LOGIN_CHECK_MS = 5 * 60 * 1000;
 /** `health` warns this long before the session cookie expires. */
 const EXPIRY_WARNING_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -131,6 +139,15 @@ function sessionExpiry(cookies: BrowserCookie[]): number | undefined {
   return ends;
 }
 
+/**
+ * The endpoint works and says the pin or the board does not exist. A resource Pinterest no longer has also
+ * answers 404, but with no resource_response, so its error never carries this message (seen 2026-12-28).
+ */
+const isMissingItem = (err: SourceError): boolean => err.status === 404 && /^\w+: (?:Pin|Board) not found\b/i.test(err.message);
+
+/** The source or the network failed: what the call read before it is still good. */
+const isFailedRead = (err: unknown): boolean => err instanceof SourceError || err instanceof NetworkError;
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
 
@@ -138,8 +155,12 @@ const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.repl
 // Inputs: cursors, pin references, short links, boards
 // ---------------------------------------------------------------------------------------
 
-/** `bm` is the bookmark that fetches the page (none for the first one); `skip` counts the refs of that page already handed out. */
+/**
+ * `r` is the resource that issued the cursor (absent in cursors from before it was recorded); `bm` is the bookmark
+ * that fetches the page (none for the first one); `skip` counts the refs of that page already handed out.
+ */
 interface Cursor {
+  r?: string;
   bm?: string;
   skip: number;
 }
@@ -155,11 +176,11 @@ function decodeCursor(raw: string): Cursor {
     throw refuse();
   }
   if (!isObj(value)) throw refuse();
-  const { bm, skip } = value;
+  const { r, bm, skip } = value;
   if (typeof skip !== 'number' || !Number.isInteger(skip) || skip < 0) throw refuse();
-  if (bm === undefined) return { skip };
-  if (typeof bm !== 'string' || bm === '') throw refuse();
-  return { bm, skip };
+  if (r !== undefined && (typeof r !== 'string' || r === '')) throw refuse();
+  if (bm !== undefined && (typeof bm !== 'string' || bm === '')) throw refuse();
+  return { ...(r === undefined ? {} : { r }), ...(bm === undefined ? {} : { bm }), skip };
 }
 
 /** A URL, with or without scheme; null when the text does not look like one. */
@@ -201,6 +222,12 @@ interface Board {
   path: string;
 }
 
+/** First path segments that are Pinterest's own pages, never a user. Compared in lower case. */
+const NOT_A_USER = new Set([
+  'pin', 'search', 'ideas', 'today', 'settings', 'explore', 'categories', 'topics', 'source', 'business', 'resource',
+  'login', 'logout', 'password', 'oauth', 'notifications', 'news_hub', 'pin-builder', 'pin-creation-tool',
+]);
+
 function parseBoard(input: string): Board {
   const text = input.trim();
   const bad = () =>
@@ -225,7 +252,15 @@ function parseBoard(input: string): Board {
   };
   const username = decode(rawUser);
   const slug = decode(rawSlug);
-  return { username, slug, path: `/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/` };
+  // `_saved`, `_created`… are the tabs of a profile
+  if (NOT_A_USER.has(username.toLowerCase()) || slug.startsWith('_')) throw bad();
+  const path = `/${encodeURIComponent(username)}/${encodeURIComponent(slug)}/`;
+  if (parts.length > 2) {
+    throw new RefusedError(
+      `"${text}" goes past a board. Board sections are not supported: pass the board link ${ORIGIN}${path} for the whole board.`
+    );
+  }
+  return { username, slug, path };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -248,7 +283,7 @@ function cdnUrl(raw: string): URL {
 const RENDITION_LADDER: Record<ImageSize, string[]> = {
   thumb: ['236x', '474x', '736x', 'originals'],
   medium: ['474x', '736x', 'originals'],
-  large: ['736x', 'originals'],
+  large: ['1200x', '736x', 'originals'],
   original: ['originals'],
 };
 
@@ -350,10 +385,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const where = explicit
     ? { file: explicit, from: 'env' as const }
     : { file: opts.defaultCookieFile ?? defaultCookieFile(), from: 'default' as const };
-  const loginNeeded =
+  const howToLogIn =
     where.from === 'default'
       ? `it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at ${where.file}, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one`
       : 'it needs a Pinterest login. Set BOTTICELLI_PINTEREST_COOKIE_FILE to a cookie file of a logged-in pinterest.com session';
+  const loginNeeded = `${howToLogIn}. Or run \`login pinterest\` (in a terminal: \`botticelli login pinterest\`)`;
   /** A login is configured: an explicit file, or a default cookie file that was there at the last read. */
   let present = where.from === 'env';
   /** The site refused the login: anonymous until a changed file is read. */
@@ -363,6 +399,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   /** `printOf` the file taken before the read that gave the login now in use, and the one recorded at the drop. */
   let loginPrint: string | undefined;
   let droppedPrint: string | undefined;
+  /** A changed file that was refused while the login before it still works: its print, and what to tell the user. */
+  let refusedChange: { print: string; why: string } | undefined;
   let loading: Promise<void> | undefined;
   /** Bumped by `logout()`: a read that started before it is not applied after it. */
   let generation = 0;
@@ -372,14 +410,49 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     session = createSession();
     login = undefined;
     loginPrint = undefined;
+    refusedChange = undefined;
     present = false;
     dropped = false;
     droppedStamp = undefined;
     droppedPrint = undefined;
   };
+  /** `print` is the file as it stood before the read. A file whose content and mtime did not change (a chmod) keeps the running session. */
+  const takeLogin = (read: CookieLogin, print: string | undefined) => {
+    if (read.stamp !== login?.stamp || !session.loggedIn()) session = createSession(read.jar);
+    login = read;
+    loginPrint = print;
+    refusedChange = undefined;
+    dropped = false;
+    droppedStamp = undefined;
+    droppedPrint = undefined;
+  };
   /**
-   * Reads the cookie file before a resource call while not logged in, so a new, fixed or replaced file
-   * takes effect without a restart. A refused file makes every call fail with its RefusedError: the
+   * While logged in: a file that changed since it was read is read again, and its login replaces the
+   * running one. No file (the env var's was deleted) keeps the login. A refused file keeps it too, because
+   * it still works, and `notice()` and `health()` say so. The check is one sync stat per call.
+   */
+  const readChange = async (): Promise<void> => {
+    const print = printOf(where.file);
+    if (print === undefined || print === loginPrint) {
+      refusedChange = undefined;
+      return;
+    }
+    if (print === refusedChange?.print) return;
+    const started = generation;
+    const sent = session;
+    try {
+      const read = await readCookieFile(where.file, where.from);
+      // a logout, a login window or a refusal by Pinterest settled the login meanwhile: the next call looks again
+      if (read && started === generation && sent === session && session.loggedIn()) takeLogin(read, print);
+    } catch (err) {
+      if (started !== generation || sent !== session || !session.loggedIn()) return;
+      const why = err instanceof Error ? err.message : String(err);
+      refusedChange = { print, why: `The Pinterest cookie file changed and the new one was refused, so the login read before it stays in use. ${why}` };
+    }
+  };
+  /**
+   * Reads the cookie file before a resource call while not logged in (while logged in, see `readChange`),
+   * so a new, fixed or replaced file takes effect without a restart. A refused file makes every call fail with its RefusedError: the
    * user asked for a login, and going anonymous quietly would hide the mistake. The exception is the
    * very file whose login the site dropped, unchanged since: it stays anonymous with its notice
    * (ADR 0004: the call is retried anonymously), so an expired export does not turn into failing
@@ -395,7 +468,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         present = false;
         return;
       }
-      if (session.loggedIn()) return;
+      if (session.loggedIn()) return readChange();
       const started = generation;
       // Taken before the read: a file replaced during the read keeps the older print, so its refusal is not swallowed.
       const print = printOf(where.file);
@@ -417,12 +490,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       present = read !== undefined || where.from === 'env';
       if (!read) return;
       if (dropped && read.stamp === droppedStamp) return; // the same refused file: stay anonymous
-      login = read;
-      loginPrint = print;
-      session = createSession(read.jar);
-      dropped = false;
-      droppedStamp = undefined;
-      droppedPrint = undefined;
+      takeLogin(read, print);
     })().finally(() => {
       loading = undefined;
     }));
@@ -447,6 +515,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (ends) state.expires = ends.toISOString().slice(0, 10);
     if (refusal) state.warning = refusal;
     else if (dropped) state.warning = expired(where.file);
+    else if (refusedChange) state.warning = refusedChange.why;
     else if (ends && state.expires && ends.getTime() - Date.now() < EXPIRY_WARNING_MS)
       state.warning = `The Pinterest session expires on ${state.expires}, in less than 7 days. Log in again with \`login pinterest\`, or replace ${where.file} with a fresh cookie export.`;
     return state;
@@ -454,12 +523,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   // ---- one resource call ----
 
-  /** The URL and headers of one resource call, with the cookies of `sent`. */
+  /** The URL and headers of one resource call; `sendResource` adds the cookies. */
   function resourceRequest(
     candidate: Candidate,
     vars: Vars,
-    bookmark: string | undefined,
-    sent: Session
+    bookmark: string | undefined
   ): { url: string; headers: Record<string, string> } {
     const sourceUrl = fill(candidate.sourceUrl, vars);
     const options = fill(candidate.options, vars);
@@ -478,31 +546,75 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         'X-Pinterest-AppState': 'active',
         'X-Pinterest-PWS-Handler': candidate.handler,
         'X-Pinterest-Source-Url': sourceUrl,
-        ...sent.headers(),
       },
     };
   }
 
   /**
-   * `keepLogin`: a 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt
-   * validation replays use it: a sniffed resource may refuse the session without the login having expired.
+   * One resource call with the cookies of `sent`. Redirects are followed here, never by the transport: 3 at
+   * most, and only to a host that may hold the login (pinterest.com, www or a regional subdomain) over https.
+   * So the cookies and the CSRF token stay on Pinterest, and `onAnswer` sees only Pinterest's own answers.
    */
+  async function sendResource(
+    candidate: Candidate,
+    request: { url: string; headers: Record<string, string> },
+    sent: Session,
+    onAnswer?: (res: Response) => void,
+    signal?: AbortSignal
+  ): Promise<{ res: Response; url: string }> {
+    let { url } = request;
+    for (let hops = 0; ; hops++) {
+      // rebuilt per hop: the answer before may have set a cookie
+      const res = await http.send(url, { redirect: 'manual', headers: { ...request.headers, ...sent.headers() }, signal }, 2);
+      onAnswer?.(res);
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+      if (!location) return { res, url };
+      void res.body?.cancel().catch(() => {});
+      const refuse = (why: string) => new SourceError(SOURCE, `${candidate.resource}: redirects ${why}`, res.status);
+      if (hops === MAX_RESOURCE_HOPS) throw refuse(`more than ${MAX_RESOURCE_HOPS} times`);
+      let next: URL;
+      try {
+        next = new URL(location, url);
+      } catch {
+        throw refuse('to an address that cannot be read');
+      }
+      if (next.protocol !== 'https:' || next.port !== '' || next.username !== '' || next.password !== '' || !isLoginCookieHost(next.hostname)) {
+        throw refuse(`to ${next.host}, which is not a Pinterest address over https`);
+      }
+      url = next.href;
+    }
+  }
+
+  interface AttemptOptions extends ReadOptions {
+    /**
+     * A 401/403 is just this Candidate's failure, never a reason to drop the login. Hunt validation
+     * replays use it: a sniffed resource may refuse the session without the login having expired.
+     */
+    keepLogin?: boolean;
+  }
+
+  /** Once `signal` aborts, this and everything built on it rejects with its reason: a cancel says nothing about the endpoint. */
   async function attempt(
     capability: string,
     candidate: Candidate,
     vars: Vars,
     bookmark: string | undefined,
-    keepLogin = false
+    o: AttemptOptions = {}
   ): Promise<Reply> {
+    const { keepLogin = false, signal } = o;
+    signal?.throwIfAborted();
     await ready();
     const sent = session;
     const sentLoggedIn = sent.loggedIn();
-    const { url, headers } = resourceRequest(candidate, vars, bookmark, sent);
-
-    const res = await http.send(url, { headers }, 2);
-    // Into the session that sent it: an answer to a request from before logout() never reaches the new jar.
-    sent.absorb(res);
-    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
+    let doubtful = false;
+    // Cookies go into the session that sent the request: an answer to one from before logout() never reaches the new jar.
+    // An answer given as logged out brings the cookies of a new anonymous session: they never replace the login's.
+    const onAnswer = (res: Response) => {
+      if (sentLoggedIn && answeredLoggedOut(res)) doubtful = true;
+      else sent.absorb(res);
+    };
+    const { res, url } = await sendResource(candidate, resourceRequest(candidate, vars, bookmark), sent, onAnswer, signal);
+    const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT, signal));
 
     let body: unknown;
     try {
@@ -513,12 +625,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const answer = isObj(body) && isObj(body.resource_response) ? body.resource_response : undefined;
     const error = isObj(answer?.error) ? answer.error : undefined;
 
-    if (!res.ok || error) {
-      const reason = tidy(error?.message) ?? `HTTP ${res.status}`;
-      const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
-      if (sentLoggedIn && !keepLogin && (status === 401 || status === 403)) {
+    const status = res.ok ? (typeof error?.http_status === 'number' ? error.http_status : undefined) : res.status;
+
+    if (sentLoggedIn && !keepLogin) {
+      const refused = status === 401 || status === 403 || (doubtful && res.ok && (await abortable(loginRefused(sent), signal)));
+      if (refused) {
         // Sent with a session that logout() or a new login has since replaced: not this login's refusal. Retry with the current one.
-        if (sent !== session) return attempt(capability, candidate, vars, bookmark);
+        if (sent !== session) return attempt(capability, candidate, vars, bookmark, o);
         // The site no longer takes the login. Forget it until a changed file is read; what needs it stops, the rest goes on anonymously.
         session.drop();
         dropped = true;
@@ -527,9 +640,13 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         droppedPrint = loginPrint ?? droppedPrint;
         login = undefined;
         loginPrint = undefined;
+        refusedChange = undefined;
         if (LOGIN_ONLY.has(capability)) throw new CapabilityError(SOURCE, 'visualSearch', expired(where.file));
-        return attempt(capability, candidate, vars, bookmark);
+        return attempt(capability, candidate, vars, bookmark, o);
       }
+    }
+    if (!res.ok || error) {
+      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res);
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
     }
     if (body === undefined) {
@@ -557,8 +674,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     const probe = createSession(jar);
     for (const candidate of registry.candidates('visual_search')) {
       try {
-        const { url, headers } = resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined, probe);
-        const res = await http.send(url, { headers }, 2);
+        const { res, url } = await sendResource(candidate, resourceRequest(candidate, { pin: HEALTH_PIN, ...FULL_IMAGE }, undefined), probe);
         const text = new TextDecoder().decode(await http.read(res, url, RESOURCE_LIMIT));
         if (res.status === 401 || res.status === 403) return false;
         let body: unknown;
@@ -572,58 +688,106 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (error?.http_status === 401 || error?.http_status === 403) return false;
         if (res.ok && answer && answer.error == null) return true;
       } catch {
-        // a network error or an oversized answer: this endpoint cannot tell; the message may not be reported
+        // a network error, a refused redirect or an oversized answer: this endpoint cannot tell; the message may not be reported
       }
     }
     return 'unknown';
   }
 
+  /** The last question about a doubtful login: which session, when, and whether Pinterest refused it. */
+  let loginCheck: { of: Session; at: number; refused: Promise<boolean> } | undefined;
+
+  /**
+   * An answer to `sent` came back as logged out. One such answer is not proof, so visual search, which
+   * answers only to a login, is asked: only its refusal counts, never a failure to answer. Calls at the same
+   * time share the question, so it takes no cancel, and its answer stands for a while: a session that works
+   * is not asked about on every request. True too when `sent` is no longer the login in use.
+   * It asks with the cookies `sent` holds now, which Pinterest may have renewed since the file was read.
+   * When those are refused, the ones in the file are asked about: if they still work, `sent` goes back to them.
+   */
+  function loginRefused(sent: Session): Promise<boolean> {
+    if (sent !== session || !login) return Promise.resolve(true);
+    if (loginCheck?.of !== sent || Date.now() - loginCheck.at >= LOGIN_CHECK_MS) {
+      const fromFile = login.jar;
+      const check = async (): Promise<boolean> => {
+        const held = sent.cookies();
+        if ((await probeLogin(held)) !== false) return false;
+        if (sent !== session) return true; // logged out meanwhile: its cookies go nowhere any more
+        if (held.size === fromFile.size && [...held].every(([name, value]) => fromFile.get(name) === value)) return true;
+        const answer = await probeLogin(fromFile);
+        if (answer === true) sent.reset();
+        return answer === false;
+      };
+      loginCheck = { of: sent, at: Date.now(), refused: check() };
+    }
+    return loginCheck.refused;
+  }
+
   /**
    * Ask the endpoints of a capability, in order, until one answers. Failover rules:
    * only a SourceError moves on to the next endpoint (a NetworkError ends the call at once);
-   * `solo` (a cursor is in play) tries the first endpoint only; an endpoint that answers
-   * after an earlier one failed is promoted in the registry.
+   * with `cursor` only the endpoint that issued it is asked (the first one when the cursor does not say); an endpoint that really
+   * answers (see `accepts`) after an earlier one failed is promoted in the registry.
    */
   async function call(
     capability: string,
     vars: Vars,
     bookmark: string | undefined,
-    solo: boolean,
+    cursor: Cursor | undefined,
+    signal: AbortSignal | undefined,
     check?: (reply: Reply) => void
   ): Promise<{ candidate: Candidate; reply: Reply }> {
     const known = registry.candidates(capability);
     if (known.length === 0) throw new SourceError(SOURCE, `Pinterest ${capability}: no endpoint is registered`);
-    const tried = solo ? known.slice(0, 1) : known;
+    const issuer = cursor?.r === undefined ? known[0] : known.find((c) => c.resource === cursor.r);
+    if (!issuer) {
+      throw new RefusedError(
+        `This cursor comes from an endpoint that Pinterest ${capability} does not use now. Run the call again without the cursor.`
+      );
+    }
+    const tried = cursor ? [issuer] : known;
 
     const failures: string[] = [];
     let status: number | undefined;
+    /**
+     * The last answer that says something about an endpoint; a 5xx here is Pinterest being down, not a moved
+     * endpoint. A login refusal does not count: logged out, the login-only fallback always gives one.
+     */
+    let last: SourceError | undefined;
+    /** A rate limit or a missing item settles it, whatever a later endpoint adds. */
+    let settled = false;
     for (const candidate of tried) {
       try {
-        const reply = await attempt(capability, candidate, vars, bookmark);
+        const reply = await attempt(capability, candidate, vars, bookmark, { signal });
         check?.(reply);
-        if (failures.length > 0) registry.promote(capability, candidate);
+        // An empty answer proves nothing: saving it could hide a first endpoint that was only busy for a moment.
+        if (failures.length > 0 && accepts(capability, reply.body, vars)) registry.promote(capability, candidate);
         return { candidate, reply };
       } catch (err) {
+        signal?.throwIfAborted();
         if (!(err instanceof SourceError)) throw err;
         failures.push(err.message);
         status = err.status ?? status;
+        if (err.status !== 401 && err.status !== 412) last = err;
+        settled ||= err.status === 429 || isMissingItem(err);
       }
     }
-    const where = solo ? 'the endpoint that issued the cursor' : 'every known endpoint';
+    const where = cursor ? 'the endpoint that issued the cursor' : 'every known endpoint';
     const msg = `Pinterest ${capability} failed on ${where}: ${failures.join('; ')}`;
     const failed = new SourceError(SOURCE, msg, status);
-    if (solo || bookmark) throw failed;
+    if (cursor || bookmark || settled || (last?.status ?? 0) >= 500) throw failed;
 
     const found = huntOnce(capability, vars);
     if (!found) throw failed;
-    const result = await found;
+    const result = await abortable(found, signal);
     if (!result.ok) throw new SourceError(SOURCE, `${msg}; Hunter: ${result.reason}`, status);
     const candidate = result.candidate;
     try {
-      const reply = await attempt(capability, candidate, vars, bookmark);
+      const reply = await attempt(capability, candidate, vars, bookmark, { signal });
       check?.(reply);
       return { candidate, reply };
     } catch (err) {
+      signal?.throwIfAborted();
       if (!(err instanceof SourceError)) throw err;
       throw new SourceError(SOURCE, `${msg}; Hunter's ${candidate.resource}: ${err.message}`, err.status ?? status);
     }
@@ -648,7 +812,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   /**
    * The running hunt for this capability, or a new one. Undefined when the Hunter is off, a hunt
-   * for this capability already finished, there is no browser, or no bundled page to open.
+   * for this capability already finished, there is no browser, or no bundled page to open. It takes no
+   * cancel: it is the only one of the process and others may share it, so a caller that cancels just stops waiting.
    */
   function huntOnce(capability: string, vars: Vars): Promise<HuntResult> | undefined {
     if (process.env.BOTTICELLI_HUNTER === 'off' || !launchBrowser) return undefined;
@@ -660,7 +825,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     if (!bundled) return undefined;
     const replay = async (c: Candidate): Promise<boolean> => {
       try {
-        const reply = await attempt(capability, c, vars, undefined, true);
+        const reply = await attempt(capability, c, vars, undefined, { keepLogin: true });
         return accepts(capability, reply.body, vars);
       } catch {
         return false;
@@ -692,7 +857,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   // ---- health ----
 
   /** The registry capabilities a health check exercises; the last one names the endpoint that answered. */
-  interface Probe {
+  interface Probe extends ReadOptions {
     capability: Capability;
     /** Registry capability whose endpoint is reported. */
     endpoint: string;
@@ -704,8 +869,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
   const messageOf = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'Unexpected error');
 
-  /** One check: never throws. A hunt that began meanwhile (here or inside `call`) is reported. */
+  /** One check: never throws, except the reason of a cancel. A hunt that began meanwhile (here or inside `call`) is reported. */
   async function check(p: Probe): Promise<CapabilityHealth> {
+    const { signal } = p;
+    signal?.throwIfAborted();
     const started = Date.now();
     const before = new Set(hunts.keys());
     const out: CapabilityHealth = { capability: p.capability, ok: false, ms: 0 };
@@ -716,18 +883,19 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (refs === 0) {
           error = 'answered with no refs';
           const found = p.hunt ? huntOnce(p.hunt.capability, p.hunt.vars) : undefined;
-          if (found && (await found).ok) {
+          if (found && (await abortable(found, signal)).ok) {
             refs = await p.run();
             if (refs > 0) error = undefined;
           }
         }
       } catch (err) {
+        signal?.throwIfAborted();
         error = messageOf(err);
       }
       for (const [key, hunted] of hunts) {
         if (before.has(key)) continue;
         out.hunted = true;
-        const result = await hunted;
+        const result = await abortable(hunted, signal);
         if (result.ok) out.recovered = { resource: result.candidate.resource };
       }
       if (error === undefined) {
@@ -738,6 +906,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         out.error = error;
       }
     } catch (err) {
+      signal?.throwIfAborted();
       out.ok = false;
       out.error = messageOf(err);
     }
@@ -761,11 +930,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   async function walk(w: Walk): Promise<Page> {
     const limit = Number.isFinite(w.opts.limit) ? Math.max(1, Math.floor(w.opts.limit!)) : w.defaultLimit;
     const media = w.opts.media ?? 'any';
-    const start: Cursor = w.opts.cursor ? decodeCursor(w.opts.cursor) : { skip: 0 };
-    const solo = Boolean(w.opts.cursor);
+    const signal = w.opts.signal;
+    const given = w.opts.cursor ? decodeCursor(w.opts.cursor) : undefined;
+    const start: Cursor = given ?? { skip: 0 };
 
     const wanted = (r: Ref) => media === 'any' || (media === 'video') === Boolean(r.video);
     const out: Ref[] = [];
+    /** How many of `out` count towards the limit: all of them unless the caller passed `accepts`. */
+    let accepted = 0;
     const seen = new Set<string>();
     /** Keys of every distinct, non-promoted pin the walk has read, before the media filter. */
     const distinct = new Set<string>();
@@ -774,18 +946,29 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     /** One page of refs, read again (fresh session when it has no bookmark) if it brought nothing new or ended too early. */
     async function readPage(bm: string | undefined, skip: number) {
       let best: { refs: Ref[]; raw: number; next?: string; fresh: number } | undefined;
+      /** The page holds pins, and the walk has read every one of them before (wanted by the media filter or not). */
+      let stale = false;
+      const known = distinct.size;
       for (let round = 0; ; round++) {
         if (round > 0) {
-          await sleep(REREAD_WAITS[round - 1]!);
+          await sleep(REREAD_WAITS[round - 1]!, signal);
           if (!bm) session.reset();
         }
         let reply: Reply;
-        if (chosen) {
-          reply = await attempt(w.capability, chosen, w.vars, bm);
-        } else {
-          const first = await call(w.capability, w.vars, bm, solo);
-          chosen = first.candidate;
-          reply = first.reply;
+        try {
+          if (chosen) {
+            reply = await attempt(w.capability, chosen, w.vars, bm, { signal });
+          } else {
+            const first = await call(w.capability, w.vars, bm, given, signal);
+            chosen = first.candidate;
+            reply = first.reply;
+          }
+        } catch (err) {
+          signal?.throwIfAborted();
+          // a re-read is a precaution: when it fails, a page that brought pins stands. One that brought none
+          // is a page still to be read: its `-end-` is not the end of the feed.
+          if (best && distinct.size > known && isFailedRead(err)) return { ...best, stale };
+          throw err;
         }
         const { refs: all, raw } = extractRefs(reply.body);
         // `all` is before the media filter and already has no ads, typed objects or repeats within the page
@@ -794,9 +977,11 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         const fresh = refs.slice(skip).filter((r) => !seen.has(r.key)).length;
         const page = { refs, raw, next: reply.next, fresh };
         if (!best || fresh >= best.fresh) best = page;
+        stale = all.length > 0 && distinct.size === known;
 
-        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat)
-        const replay = skip < refs.length && fresh === 0;
+        // a page that only repeats what the call already holds (a cursor past the page's end is not a repeat, and
+        // neither are new pins that the media filter drops)
+        const replay = skip < refs.length && fresh === 0 && stale;
         // the feed ended before the board's pin_count while the call still holds fewer refs than it asked for
         // (the feed's size is the distinct, non-promoted pins read so far: not raw items, which count ads and
         // replayed pages, and not the refs left by a media filter)
@@ -805,23 +990,35 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           !reply.next &&
           w.expected !== undefined &&
           distinct.size < EARLY_END_SHARE * w.expected &&
-          out.length + fresh < limit;
-        if (!(replay || early) || round >= REREAD_WAITS.length) return best;
+          accepted + fresh < limit;
+        if (!(replay || early) || round >= REREAD_WAITS.length) return { ...best, stale };
       }
     }
 
     let bm = start.bm;
     let skip = start.skip;
     let next: Cursor | undefined;
+    let stalePages = 0;
+    let partial = false;
     for (let n = 0; n < MAX_PAGES; n++) {
-      const page = await readPage(bm, skip);
+      let page: Awaited<ReturnType<typeof readPage>>;
+      try {
+        page = await readPage(bm, skip);
+      } catch (err) {
+        signal?.throwIfAborted(); // a cancelled call gives no partial page
+        if (out.length === 0 || !isFailedRead(err)) throw err;
+        next = { bm, skip }; // what was read is good, and the caller can go on from the page that failed
+        partial = true;
+        break;
+      }
 
       let i = Math.min(skip, page.refs.length); // a page shorter than the cursor expects counts as read
-      for (; i < page.refs.length && out.length < limit; i++) {
+      for (; i < page.refs.length && accepted < limit; i++) {
         const ref = page.refs[i]!;
         if (!seen.has(ref.key)) {
           seen.add(ref.key);
           out.push(ref);
+          if (!w.opts.accepts || w.opts.accepts(ref)) accepted++;
         }
       }
       skip = 0;
@@ -830,15 +1027,19 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         next = { bm, skip: i }; // the limit landed inside this page
         break;
       }
-      if (out.length >= limit) {
+      if (accepted >= limit) {
         if (page.next) next = { bm: page.next, skip: 0 };
         break;
       }
       if (page.raw === 0 || !page.next) break;
       bm = page.next;
-      if (n === MAX_PAGES - 1) next = { bm, skip: 0 };
+      stalePages = page.stale ? stalePages + 1 : 0;
+      if (n === MAX_PAGES - 1 || stalePages >= MAX_STALE_PAGES) {
+        next = { bm, skip: 0 };
+        break;
+      }
     }
-    return { refs: out, ...(next ? { next: encodeCursor(next) } : {}) };
+    return { refs: out, ...(partial ? { partial } : {}), ...(next ? { next: encodeCursor({ ...(chosen ? { r: chosen.resource } : {}), ...next }) } : {}) };
   }
 
   // ---- pin links ----
@@ -846,15 +1047,16 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const navHeaders = { 'User-Agent': USER_AGENT, 'Accept-Language': locale };
 
   /** Follow a pin.it link by hand: https only, pin.it or Pinterest hosts only, 5 requests at most. */
-  async function followShortLink(start: URL, capability: PinCapability): Promise<string> {
+  async function followShortLink(start: URL, capability: PinCapability, signal: AbortSignal | undefined): Promise<string> {
     // Every refusal here is final: a pin.it link is a Pinterest page, never an image.
     const dead = () => new RefusedError(`The short link ${start.href} did not lead to a pin`, { final: true });
     if (start.protocol !== 'https:') throw new RefusedError(`The short link ${start.href} must use https`, { final: true });
     let current = start;
     for (let n = 0; n < MAX_SHORT_LINK_REQUESTS; n++) {
-      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders }, 2);
+      const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders, signal }, 2);
       const location = res.headers.get('location');
       void res.body?.cancel().catch(() => {});
+      if (res.status === 429) throw new SourceError(SOURCE, `${start.href} answered HTTP ${res.status}${waitText(res)}`, res.status);
       if (res.status < 300 || res.status >= 400 || !location) throw dead();
 
       let next: URL;
@@ -877,14 +1079,14 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     throw dead();
   }
 
-  async function pinId(input: string, capability: PinCapability): Promise<string> {
+  async function pinId(input: string, capability: PinCapability, signal: AbortSignal | undefined): Promise<string> {
     const text = input.trim();
     if (/^\d+$/.test(text)) return text;
     if (/^e1_/i.test(text)) throw anonymousId(capability);
     const url = asUrl(text);
     if (!url) throw notAPin(`"${text}"`);
     const host = url.hostname.toLowerCase();
-    if (host === 'pin.it') return followShortLink(url, capability);
+    if (host === 'pin.it') return followShortLink(url, capability, signal);
     if (!isPinterestHost(host)) throw notAPin(text);
     const id = pinIdIn(url, capability);
     if (!id) throw notAPin(text, true); // a Pinterest page that is not a pin (a board, a profile)
@@ -896,18 +1098,23 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   async function download(
     urls: string[],
     accept: (type: string, url: string, res: Response) => Error | undefined,
-    limit: number
+    limit: number,
+    signal: AbortSignal | undefined
   ) {
     let last: SourceError | undefined;
     for (const url of urls) {
       const res = await http.send(
         url,
-        { redirect: 'error', headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` } },
+        {
+          redirect: 'error',
+          headers: { 'User-Agent': USER_AGENT, Accept: '*/*', 'Accept-Language': locale, Referer: `${ORIGIN}/` },
+          signal,
+        },
         1
       );
       if (!res.ok) {
         void res.body?.cancel().catch(() => {});
-        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}`, res.status);
+        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}${waitText(res)}`, res.status);
         continue;
       }
       const type = mimeOf(res);
@@ -919,7 +1126,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         last = problem;
         continue;
       }
-      return { bytes: await http.read(res, url, limit), mimeType: type, url };
+      return { bytes: await http.read(res, url, limit, signal), mimeType: type, url };
     }
     throw last ?? new SourceError(SOURCE, 'Nothing to download');
   }
@@ -929,10 +1136,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
   const source: PinterestSource = {
     id: SOURCE,
 
+    owns(input) {
+      const host = asUrl(input.trim())?.hostname.toLowerCase();
+      return host !== undefined && (host === 'pin.it' || isPinterestHost(host) || host.endsWith('.pinimg.com'));
+    },
+
     prepare: ready,
 
     notice(): string | undefined {
-      return dropped ? expired(where.file) : undefined;
+      return dropped ? expired(where.file) : refusedChange?.why;
     },
 
     // Writes the env-var file when BOTTICELLI_PINTEREST_COOKIE_FILE is set (the user chose it), else the default cookie file.
@@ -993,6 +1205,15 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return { search: true, related: true, collection: true, get: true, visualSearch: present && !dropped };
     },
 
+    whyNot(capability): string | undefined {
+      if (present && !dropped) return undefined;
+      if (capability === 'visualSearch') return dropped ? expired(where.file) : loginNeeded;
+      if (capability !== 'related') return undefined;
+      // `related` is on while logged out; what is off is chaining it from a result.
+      const limit = 'logged out, it works only from a pin link or a numeric pin id, because logged-out results carry no pin id.';
+      return dropped ? `${limit} ${expired(where.file)}` : `${limit} To start from a result, ${loginNeeded}`;
+    },
+
     async search(query, pageOpts = {}) {
       const q = query.trim();
       if (!q) throw new RefusedError('A search needs a query');
@@ -1005,7 +1226,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
     },
 
     async related(ref, pageOpts = {}) {
-      const pin = await pinId(ref, 'related');
+      const pin = await pinId(ref, 'related', pageOpts.signal);
       return walk({ capability: 'related', vars: { pin }, opts: pageOpts, defaultLimit: DEFAULT_LIMIT.related });
     },
 
@@ -1015,7 +1236,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       if (problem) throw new RefusedError(problem);
       await ready();
       if (!session.loggedIn()) throw new CapabilityError(SOURCE, 'visualSearch', dropped ? expired(where.file) : loginNeeded);
-      const pin = await pinId(ref, 'visualSearch');
+      const pin = await pinId(ref, 'visualSearch', pageOpts.signal);
       return walk({
         capability: 'visual_search',
         vars: { pin, x: crop.x, y: crop.y, w: crop.w, h: crop.h },
@@ -1024,9 +1245,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       });
     },
 
-    async get(ref) {
-      const pin = await pinId(ref, 'get');
-      const { reply } = await call('pin', { pin }, undefined, false, (r) => {
+    async get(ref, { signal }: ReadOptions = {}) {
+      const pin = await pinId(ref, 'get', signal);
+      const { reply } = await call('pin', { pin }, undefined, undefined, signal, (r) => {
         if (extractRefs(r.body, { byId: true }).refs.length === 0) throw new SourceError(SOURCE, 'PinResource: the answer holds no pin');
       });
       return extractRefs(reply.body, { byId: true }).refs[0]!;
@@ -1034,7 +1255,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     async collection(input, pageOpts = {}): Promise<CollectionPage> {
       const board = parseBoard(input);
-      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, false, (r) => {
+      const { reply } = await call('board_info', { username: board.username, slug: board.slug, board_path: board.path }, undefined, undefined, pageOpts.signal, (r) => {
         const data = isObj(r.body) && isObj(r.body.resource_response) ? r.body.resource_response.data : undefined;
         if (!isObj(data) || (typeof data.id !== 'string' && typeof data.id !== 'number')) {
           throw new SourceError(SOURCE, 'BoardResource: the answer holds no board');
@@ -1062,7 +1283,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return { ...page, collection: info };
     },
 
-    async health(): Promise<HealthReport> {
+    async health({ signal }: ReadOptions = {}): Promise<HealthReport> {
+      const ask = { limit: HEALTH_LIMIT, signal };
       const checks: CapabilityHealth[] = [];
       let pin = HEALTH_PIN;
       checks.push(
@@ -1070,28 +1292,31 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           capability: 'search',
           endpoint: 'search',
           run: async () => {
-            const page = await source.search(HEALTH_QUERY, { limit: HEALTH_LIMIT });
+            const page = await source.search(HEALTH_QUERY, ask);
             const id = page.refs[0]?.id;
             if (id && /^\d+$/.test(id)) pin = id;
             return page.refs.length;
           },
           hunt: { capability: 'search', vars: { query: HEALTH_QUERY, query_uri: encodeURIComponent(HEALTH_QUERY) } },
+          signal,
         })
       );
-      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin)) ? 1 : 0) }));
+      checks.push(await check({ capability: 'get', endpoint: 'pin', run: async () => ((await source.get!(pin, { signal })) ? 1 : 0), signal }));
       checks.push(
         await check({
           capability: 'related',
           endpoint: 'related',
-          run: async () => (await source.related!(pin, { limit: HEALTH_LIMIT })).refs.length,
+          run: async () => (await source.related!(pin, ask)).refs.length,
           hunt: { capability: 'related', vars: { pin } },
+          signal,
         })
       );
       checks.push(
         await check({
           capability: 'collection',
           endpoint: 'board',
-          run: async () => (await source.collection!(HEALTH_BOARD, { limit: HEALTH_LIMIT })).refs.length,
+          run: async () => (await source.collection!(HEALTH_BOARD, ask)).refs.length,
+          signal,
         })
       );
       if (source.capabilities().visualSearch) {
@@ -1099,8 +1324,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           await check({
             capability: 'visualSearch',
             endpoint: 'visual_search',
-            run: async () => (await source.visualSearch!(pin, { limit: HEALTH_LIMIT })).refs.length,
+            run: async () => (await source.visualSearch!(pin, ask)).refs.length,
             hunt: { capability: 'visual_search', vars: { pin, ...FULL_IMAGE } },
+            signal,
           })
         );
       } else {
@@ -1109,16 +1335,17 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       return { source: SOURCE, login: await loginState(), checks };
     },
 
-    async fetchImage(url, size): Promise<FetchedImage> {
+    async fetchImage(url, size, o = {}): Promise<FetchedImage> {
       const given = cdnUrl(url);
       return download(
         imageUrls(given, size),
         (type, at) => (type.startsWith('image/') ? undefined : new RefusedError(`${at} answered with ${type || 'no content type'}, not an image`)),
-        IMAGE_LIMIT
+        IMAGE_LIMIT,
+        o.signal
       );
     },
 
-    async fetchVideo(url): Promise<FetchedVideo> {
+    async fetchVideo(url, o = {}): Promise<FetchedVideo> {
       const given = cdnUrl(url);
       if (given.pathname.endsWith('.m3u8')) {
         throw new RefusedError(`${url} is an HLS playlist. Pass a single-file MP4 or .cmfv rendition.`);
@@ -1129,7 +1356,8 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           type.startsWith('video/')
             ? undefined
             : new SourceError(SOURCE, `${at} answered with ${type || 'no content type'}, not a video`, res.status),
-        VIDEO_LIMIT
+        VIDEO_LIMIT,
+        o.signal
       );
     },
   };

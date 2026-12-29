@@ -79,6 +79,14 @@ describe('renderMoodboard', () => {
     expect(html).toContain('#112233');
   });
 
+  it('prints a note under its image, escaped, and nothing where there is none', () => {
+    const page = (note?: unknown) => renderMoodboard({ name: 'b', palette: [], sidecars: [sidecar({ note } as object)] });
+    const html = page(' the <b>green</b> & "type"\nsecond line ');
+    expect(html).toContain('<span class="note">the &lt;b&gt;green&lt;/b&gt; &amp; &quot;type&quot;\nsecond line</span>');
+    expect(html.indexOf('class="note"')).toBeGreaterThan(html.indexOf('<img '));
+    for (const none of [undefined, '', '  ', 7, { toString: 1 }]) expect(page(none)).not.toContain('class="note"');
+  });
+
   it('links http and https sources', () => {
     const html = renderMoodboard({
       name: 'b',

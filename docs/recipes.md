@@ -118,10 +118,7 @@ You found one pin you like and want more.
     "…"
   ],
   "dropped": [
-    {
-      "key": "4b0ec42974b1124d",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjo4fQ"
 }
@@ -129,7 +126,7 @@ You found one pin you like and want more.
 
 3. You pick, and the agent calls `save` or `look`.
 
-Two limits to know. First, `related` needs a real pin, so you start from a pin link you copied in your browser. Logged out, Refs that came from `search` or `collection` have no pin id, so `related` refuses them. Second, the Refs `related` returns have no pin id either, so you cannot chain it: it is one hop. With the optional [login](./login.md), search results have real ids and `related` chains. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+Two limits to know. First, `related` needs a real pin, so you start from a pin link you copied in your browser. Logged out, Refs that came from `search` or `collection` have no pin id, so `related` refuses them. Second, the Refs `related` returns have no pin id either, so you cannot chain it: it is one hop. With the optional [login](./login.md), search results have real ids and `related` chains. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
 ## Import a Pinterest board into the Library
 
@@ -254,17 +251,15 @@ Restart the server after you edit the file. It is read once, at start.
     "…"
   ],
   "dropped": [
-    {
-      "key": "617382b5359d822e",
-      "reason": "min-width: 810 < 1000"
-    },
-    "…"
+    { "reason": "min-width: under 1000", "count": 18 },
+    { "reason": "blocked domain: payhip.com", "count": 1 },
+    { "reason": "low-res", "count": 4 }
   ],
-  "next": "eyJza2lwIjo2fQ"
+  "next": "…"
 }
 ```
 
-Five of the six Refs were narrower than 1000 px, so one is left. A tight filter plus a small `limit` returns few Refs. Raise `limit` or ask the agent for the next page.
+The Source read 29 Refs to find six that pass (captured on 2026-12-23). A very tight filter can still leave fewer Refs than `limit`. Loosen it or ask the agent for the next page.
 
 To override the file for one search, say so in the prompt: "search again with no minimum width". The agent passes `filters: {"minWidth": 1}` (the value must be a whole number above zero). Every key is in [Configuration](./configuration.md#project-config-file-botticelliconfigjson).
 

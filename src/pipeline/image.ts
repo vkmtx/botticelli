@@ -13,6 +13,18 @@ export interface RawImage {
 /** Largest width or height we agree to decode. */
 export const MAX_DIMENSION = 4096;
 const MAX_MEMORY_MB = 256;
+/**
+ * Most times the scans of a JPEG may go over the image: the decoder walks all of it for each component a scan
+ * names, the same one named twice included. An ordinary progressive JPEG adds up to about 15.
+ */
+const MAX_WALKS = 64;
+/**
+ * Most rows the frame headers of a JPEG may ask for, over all their components: the decoder builds the rows of
+ * every header it meets, also when their width is 0. One image of the largest size has 3 or 4 times 4096.
+ */
+const MAX_FRAME_ROWS = 64 * MAX_DIMENSION;
+/** Most component ids to compare in what looks like headers: ones that overlap could fill a large file. */
+const MAX_CHECKS = 1_000_000;
 
 /** Reads the pixel size from the header without decoding, so oversized images are refused cheaply. */
 function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | undefined {
@@ -36,6 +48,81 @@ function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | un
     i += 2 + view.getUint16(i + 2);
   }
   return undefined;
+}
+
+/**
+ * The ids of the components in every frame header jpeg-js could take, wherever something looks like one. It
+ * stops at a frame that is too large or has a sampling factor of 0, so those have none. Refuses a file whose frames
+ * together are too much work. Data after the end of the image can look like a frame: most of it fits the limit.
+ */
+function componentIds(jpegBytes: Buffer): Set<number> {
+  const ids = new Set<number>();
+  let rows = 0;
+  let checks = 0;
+  for (const marker of ['ffc0', 'ffc1', 'ffc2']) {
+    for (let at = jpegBytes.indexOf(marker, 0, 'hex'); at !== -1 && at + 10 <= jpegBytes.length; at = jpegBytes.indexOf(marker, at + 2, 'hex')) {
+      const height = jpegBytes.readUInt16BE(at + 5);
+      if (height * jpegBytes.readUInt16BE(at + 7) > MAX_DIMENSION ** 2) continue;
+      const components = jpegBytes.subarray(at + 10, at + 10 + 3 * jpegBytes[at + 9]!);
+      const frame: number[] = [];
+      for (let i = 0; i + 1 < components.length; i += 3) {
+        const sampling = components[i + 1]!;
+        if (sampling >> 4 === 0 || (sampling & 15) === 0) break;
+        frame.push(components[i]!);
+      }
+      checks += frame.length;
+      if (frame.length * 3 >= components.length) {
+        for (const id of frame) ids.add(id);
+        rows += frame.length * (height + 120); // rounded up to whole blocks, of up to 15 at a time
+      }
+      if (rows > MAX_FRAME_ROWS || checks > MAX_CHECKS) throw new Error('Refusing JPEG whose frame headers ask for more than any image needs');
+    }
+  }
+  return ids;
+}
+
+/**
+ * Refuses a JPEG whose scans are too much work before jpeg-js sees it: a few bytes are enough to keep it busy for
+ * hours. The walk goes over the metadata in front by its lengths, as jpeg-js does, because that may hold a whole
+ * JPEG thumbnail. From the first other marker on, jpeg-js does not always follow the lengths, so a walk that does
+ * could be led past a scan: there every start-of-scan marker counts, wherever it is. The exception is one that
+ * names a component no frame has: jpeg-js fails on it at once, and data after the end of the image is full of them.
+ */
+function guardScans(bytes: Uint8Array): void {
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1]!;
+    const length = bytes[at + 2]! * 256 + bytes[at + 3]!;
+    // APP0..APP15 and COM.
+    if (!((marker >= 0xe0 && marker <= 0xef) || marker === 0xfe) || length < 2) break;
+    at += 2 + length;
+  }
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ids = componentIds(buffer);
+  let walks = 0;
+  let checks = 0;
+  for (let found = buffer.indexOf('ffda', at, 'hex'); found !== -1; found = buffer.indexOf('ffda', found + 2, 'hex')) {
+    // After the marker and the length: the number of components, two bytes for each, and the range of coefficients.
+    const count = buffer[found + 4] ?? 0;
+    let named = 0;
+    while (named < count && (found + 5 + 2 * named >= buffer.length || ids.has(buffer[found + 5 + 2 * named]!))) named++;
+    checks += named;
+    if (checks > MAX_CHECKS) throw new Error('Refusing JPEG with too many scan headers');
+    if (named < count) continue;
+    // Cut short, it would take the end marker of `endMarked` for its own bytes.
+    if (found + 8 + 2 * count > buffer.length) throw new Error('Refusing JPEG that ends inside a scan header');
+    if (count > 0 && buffer[found + 6 + 2 * count]! > 63) throw new Error('Refusing JPEG with a scan past the 64 coefficients of a block');
+    walks += Math.max(1, count);
+    if (walks > MAX_WALKS) throw new Error(`Refusing JPEG whose scans go over the image more than ${MAX_WALKS} times`);
+  }
+}
+
+/** The bytes and an end marker. Without one jpeg-js reads zeros past the end, for every block of every scan. */
+function endMarked(bytes: Uint8Array): Uint8Array {
+  const marked = new Uint8Array(bytes.length + 2);
+  marked.set(bytes);
+  marked.set([0xff, 0xd9], bytes.length);
+  return marked;
 }
 
 const CHUNKS_ALLOWED = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND']);
@@ -90,7 +177,8 @@ export function decode(bytes: Uint8Array, mimeType: string): RawImage {
   const type = mimeType.split(';')[0]!.trim().toLowerCase();
   if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/pjpeg') {
     guardSize(peekJpegSize(bytes));
-    const img = jpeg.decode(bytes, {
+    guardScans(bytes);
+    const img = jpeg.decode(endMarked(bytes), {
       useTArray: true,
       formatAsRGBA: true,
       maxMemoryUsageInMB: MAX_MEMORY_MB,

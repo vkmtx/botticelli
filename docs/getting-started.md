@@ -2,7 +2,7 @@
 
 # Getting started
 
-> **Status:** built (M3b, #4). The MCP server is built and v0.5.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
+> **Status:** built (M3b, #4). The MCP server is built and v0.6.0 is released on GitHub. The npm package is planned (M7, #8). The outputs on this page were captured from the real server against live Pinterest on 2026-12-02.
 
 ## In one minute
 
@@ -11,8 +11,8 @@ Install the server, add it to your agent, then ask for references. In about five
 ## 1. Install
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 Then register it with your agent. In Claude Code, from your project folder:
@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Every client takes the same entry, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. [Install](./install.md) has the file and steps for Claude Desktop, Cursor, VS Code, Codex CLI and Windsurf, Windows notes and how to uninstall. Start your agent from the project folder: the Library (`refs/`) is created there.
 
-Check it. In Claude Code, run `/mcp`. You should see `botticelli` with thirteen tools: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login` and `logout`.
+Check it. In Claude Code, run `/mcp`. You should see `botticelli` with fifteen tools: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `remove`, `moodboard`, `library`, `health`, `login` and `logout`.
 
 ## 2. Search, with a Sheet
 
@@ -76,6 +76,7 @@ The agent calls `save`. This is the real result, trimmed:
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -83,6 +84,7 @@ The agent calls `save`. This is the real result, trimmed:
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -151,7 +153,7 @@ This script does by hand what the `search` tool does. Save it in the repo root a
 import { writeFile } from 'node:fs/promises';
 import { createPinterestSource } from './src/sources/pinterest/index.js';
 import { applyFilters, decode, dedupe, dhash, palette, rank, renderSheet, type RawImage } from './src/pipeline/index.js';
-import type { Ref } from './src/core/types.js';
+import { type Ref, refId } from './src/core/types.js';
 
 const pinterest = createPinterestSource();
 const { refs } = await pinterest.search('brutalist poster typography', { limit: 24 });
@@ -164,15 +166,15 @@ const prepared: Ref[] = [];
 for (const ref of kept) {
   const thumb = await pinterest.fetchImage(ref.imageUrl, 'thumb');
   const raw = decode(thumb.bytes, thumb.mimeType);
-  pixels.set(ref.key, raw);
+  pixels.set(refId(ref), raw);
   prepared.push({ ...ref, dhash: dhash(raw), palette: palette(raw) });
 }
 
-const { kept: unique, reposts } = dedupe(prepared);
+const { kept: unique, reposts } = dedupe(prepared, { pixels });
 console.log(`${reposts.length} reposts removed`);
 
 const top = rank(unique).slice(0, 36);
-const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(ref.key)!, label: `#${i + 1}` })));
+const sheet = renderSheet(top.map((ref, i) => ({ image: pixels.get(refId(ref))!, label: `#${i + 1}` })));
 await writeFile('sheet.jpg', sheet);
 ```
 
@@ -186,4 +188,4 @@ The full lists are in [Troubleshooting](./troubleshooting.md) and the [FAQ](./fa
 
 **`npm ci` fails with an engine error.** Your Node is older than 22.19.0. Check `node --version`.
 
-**`search` returned fewer Refs than my `limit`.** Filters and Repost removal run after Pinterest answers. Pass `next` as `cursor` to get more.
+**`search` returned fewer Refs than my `limit`.** The Source reads up to 12 pages to fill it, but very strict filters can still leave fewer. Pass `next` as `cursor` to get more.

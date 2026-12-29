@@ -60,10 +60,11 @@ Placeholders are `{name}` inside any string, including nested values. They are f
 ### Promotion and persistence
 
 - `candidates(capability)` returns learned Candidates first, then the defaults, with no duplicates (a Candidate is the same when resource, handler, sourceUrl and options are all equal).
-- When a Candidate succeeds after an earlier one failed in the same call, it is promoted: it moves to the front and the registry is written to disk.
+- When a Candidate really answers (refs, the pin asked for, or a board) after an earlier one failed in the same call, it is promoted: it moves to the front and the registry is written to disk.
 - File: `BOTTICELLI_ENDPOINTS_FILE`, else `~/.config/botticelli/endpoints.json`. The folder is created if missing. The file is written owner-only (`0600`, also over an older file) on macOS and Linux.
 - The file is a JSON object from Capability name to an array of Candidates. Entries with a bad shape are ignored. An unreadable file counts as empty.
-- The file is read once when the Pinterest source is created. A running process does not re-read it.
+- The file is read once when the Pinterest source is created. A running process does not re-read it to choose a Candidate. Before it saves a promotion, it reads the file again and changes only that Capability, so several servers on one file keep what each other learned. The new file replaces the old one in one step, so no process reads half of it.
+- The file can be a symlink, for example into your dotfiles. The link stays, and the file it points at is written, or created when it is not there yet.
 - `promote` never throws. If it cannot write, it prints `[botticelli] could not save endpoint registry to <file>: <reason>` to stderr and carries on.
 
 To fix a broken endpoint yourself, add a Candidate. See [CONTRIBUTING.md](../CONTRIBUTING.md#fixing-a-broken-endpoint).
@@ -72,14 +73,16 @@ To fix a broken endpoint yourself, add a Candidate. See [CONTRIBUTING.md](../CON
 
 These rules are in `call()` in `src/sources/pinterest/pinterest.ts` and are tested in `test/pinterest/failover.test.ts`.
 
-1. **Network errors never fail over.** A `NetworkError` (DNS, TCP, TLS, timeout, a stalled or cut body) ends the call at once. Another endpoint cannot fix your connection.
+1. **Network errors never fail over.** A `NetworkError` (DNS, TCP, TLS, timeout, a stalled or cut body) ends the call at once, with the pages already read when there are any ([Paging safeguards](#paging-safeguards)). Another endpoint cannot fix your connection.
 2. **Only a `SourceError` fails over.** That is an HTTP error status, a resource-level error in the JSON, or a body that is not JSON.
-3. **Only the first page fails over.** A bookmark belongs to the resource that issued it. A call that carries a bookmark tries the first Candidate only.
-4. **A cursor pins the call to the first Candidate.** A cursor with no bookmark (`{skip: N}`) counts refs of the first Candidate's page, so another Candidate would give a different list. With any cursor, only the first Candidate is tried.
-5. **Promotion needs a failure first.** Success on the first Candidate changes nothing.
+3. **Only the first page fails over.** A bookmark belongs to the resource that issued it, so later pages of a call stay on the Candidate that served the first one.
+4. **A cursor pins the call to the Candidate that issued it.** The cursor names its resource, so page 2 goes there even when another call promoted a different Candidate in between. The same holds for a cursor with no bookmark: it counts refs of that Candidate's page. When the resource is no longer registered, the cursor is refused with `This cursor comes from an endpoint that Pinterest <capability> does not use now. Run the call again without the cursor.` A cursor from an older version names no resource and goes to the first Candidate, as before.
+5. **Promotion needs a failure first, and a usable answer.** Success on the first Candidate changes nothing. A fallback that answers with no refs gives you that empty page, but it is not promoted or saved, so a first Candidate that was only busy for a moment is back on the next call.
 6. **The error says what was tried.** It reads `Pinterest <capability> failed on every known endpoint: <each message>`, or `…on the endpoint that issued the cursor: …` for rules 3 and 4. It carries the last HTTP status.
 
-Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once.
+A resource call follows at most 3 redirects, only over `https` and only to `pinterest.com`, `www.pinterest.com` or a regional `xx.pinterest.com` host. Any other redirect counts as a failure of that Candidate, and nothing is sent there.
+
+Before failover, the transport retries `429` and `5xx` answers twice, waiting 1 s then 2 s. Image and video downloads retry once. When a `429` says how long to wait (`Retry-After`), a wait of up to 10 s is honoured. A longer one ends the attempt at once, and the error says how long Pinterest asks to wait.
 
 ## Shape-based extraction
 
@@ -98,7 +101,10 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 
 - A page that adds nothing new is retried, up to 3 times, waiting 300 ms, 600 ms, 900 ms. Without a bookmark the session cookie is cleared first, because a degraded session keeps serving the same short feed.
 - On a first call, an early `-end-` is retried when the board's pin count says more should exist.
+- A page is new when it brings a pin the call has not read yet, also one that the media filter drops.
+- After two pages in a row with nothing new, each already re-read, the call ends with what it has. `next` goes on from there.
 - One call reads at most 12 pages.
+- When a re-read fails, the page already read stands if it brought a new pin. A page that brought none counts as a page that failed. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
 
 ## Timeouts
 
@@ -108,13 +114,17 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 | Silence between body chunks | The same value. A long download is fine while bytes keep arriving |
 | Failure | A `NetworkError` that names the host. It mentions `BOTTICELLI_PROXY` when no proxy is set |
 
-Set `BOTTICELLI_TIMEOUT_MS` to a positive number. Zero or a non-number falls back to the default; a negative value is not rejected today.
+Set `BOTTICELLI_TIMEOUT_MS` to a number from 1 to 2147483647 (the longest a timer holds, about 24 days). Any other value falls back to the default.
+
+### Cancelling a call
+
+`search`, `related`, `collection`, `get`, `visualSearch`, `health`, `fetchImage` and `fetchVideo` take a `signal`. When it aborts, the request or the wait in progress ends at once, nothing else starts, and the call rejects with the signal's reason. A cancel says nothing about the endpoint: it is not retried, does not fail over, promotes nothing, starts no hunt and gives no partial page. A hunt that is already running goes on, because other calls may be waiting for it; the call that was cancelled just stops waiting.
 
 ## Hunter and health
 
 > **Status:** built (M4, #5). The Hunter runs by itself; `health` is a tool.
 
-**The Hunter** runs when every Candidate of a Capability fails on a first call.
+**The Hunter** runs when every Candidate of a Capability fails on a first call, and the failures say the endpoint itself changed ([Limits](#hunter-limits)).
 
 1. It opens a headless Chrome or Chromium with `playwright-core`, in the [browser launch order](#browser-launch-order) below, always with the Chromium sandbox on. It never downloads a browser ([ADR 0003](./adr/0003-no-native-deps.md)). `playwright-core` is an optional dependency and is loaded only when a hunt really runs.
 2. It loads the equivalent page of the real site, built from the bundled default Candidate (never a learned one), on `https://www.pinterest.com` only. It scrolls up to three times.
@@ -138,10 +148,11 @@ What the Hunter refuses to persist, because a sniffed request is third-party inp
 | No placeholder for the caller's identity (`{query}` for search, `{pin}` for related, `get` and visual search, `{board_id}` or `{board_path}` for a board) | A captured "poster" search would answer "poster" forever |
 | The caller's query (3 characters or more; raw, percent- or `+`-encoded), pin id or board still somewhere outside a placeholder, nested URLs and free text included. A query that is a word of Pinterest's own fixed requests (`pins`, `typed`, `search`…) cannot be told apart and is not checked | The learned file would keep a private search, and replay it, forever |
 
-Limits:
+#### Hunter limits
 
 - Once per Capability per process. Every caller shares that one hunt: a call that fails while it runs waits for it, then replays the result with its own query. A failed hunt is not retried until the server restarts.
 - No hunt on a network error, a refused input, an unsupported Capability, or a call with a `cursor` (that call must stay on the endpoint that issued the cursor).
+- No hunt when the endpoint is fine and the answer is about something else: a rate limit (`429`), a server error (`5xx`) as the last answer, or a `404` with Pinterest's own `Pin not found` or `Board not found`. A login refusal (`401` or `412`) does not count as the last answer: logged out, the fallback of `related` always gives one, and it does not hide a `5xx` from the endpoint before it. Such a call does not use up the hunt of its Capability. A resource name Pinterest no longer knows also answers `404`, but with no `resource_response` (measured 2026-12-28), so it still starts a hunt.
 - `BOTTICELLI_HUNTER=off` turns it off, for the automatic path and for `health` ([Configuration](./configuration.md#environment-variables-built)).
 - With a login, the browser gets the login cookies, scoped to `.pinterest.com` only. No cookie value appears in a reason, a log or a tool result ([ADR 0004](./adr/0004-optional-login.md)).
 - The browser goes through the same proxy as every other request (`BOTTICELLI_PROXY`, then the standard variables). A `user:pass` in the proxy URL is handed to the browser apart from the server and never appears in a reason or a log.
@@ -166,6 +177,8 @@ The Hunter tries these in order and takes the first that starts. It never downlo
 Every Hunter launch is headless; the [login window](./login.md) uses the same order but opens a visible window. The Chromium sandbox is on either way, and the launch goes through the proxy when one is set. When none starts, the reason is `no browser for the Hunter (<detail>): install Google Chrome, run npx playwright install chromium, or set BOTTICELLI_CHROME to a Chrome or Chromium executable`.
 
 ## Troubleshooting / FAQ
+
+**`PinResource: Pin not found` or `BoardResource: Board not found`.** The pin or the board does not exist, was deleted, or the link has a typo. Pinterest says `Board not found` for an unknown user too. The endpoint works, so the Hunter does not run.
 
 **Search suddenly fails with HTTP 4xx on every endpoint.** Pinterest probably changed the resource. Open a "source broken" issue with the error text and date. Do not paste cookies.
 

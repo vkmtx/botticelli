@@ -2,20 +2,22 @@
 
 # Tools
 
-> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Thirteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `health`, `login` and `logout`. The first ten are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04) and `visual_search` (2026-12-05, logged in). The `health`, `login` and `logout` examples show the shape only.
+> **Status:** built (M3b, #4; `visual_search` M5, #6; `health` M4, #5). Fifteen tools are built: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `remove`, `moodboard`, `library`, `health`, `login` and `logout`. All but `remove`, `health`, `login` and `logout` are live-tested. Every example on this page was captured from the real server against live Pinterest on 2026-12-02, except `frames` (2026-12-04), `visual_search` (2026-12-05, logged in) and `library` (2026-12-23). The `remove`, `health`, `login` and `logout` examples show the shape only.
 
 ## In one minute
 
-botticelli gives your agent thirteen tools, in four groups.
+botticelli gives your agent fifteen tools, in four groups.
 
 | Group | Tools | What they do |
 |---|---|---|
 | **Find** | `search`, `related`, `collection`, `visual_search` | Get a numbered list of Refs, and optionally one contact Sheet |
 | **Inspect** | `look`, `get`, `palette`, `frames` | Look closer at chosen Refs: bigger images, full details, colours, the motion of a video |
-| **Keep** | `save`, `moodboard` | Save Refs into a Board of your Library, then build the Moodboard page |
+| **Keep** | `save`, `remove`, `moodboard`, `library` | Save Refs into a Board of your Library, take them out again, build the Moodboard page, and see what is already saved |
 | **Check** | `health`, `login`, `logout` | Check that every Capability still answers, and repair a broken endpoint. Log in to a Source in a browser window, or log out of it |
 
 The usual loop is: `search` with a Sheet, `look` at the numbers you like, `save` them to a Board, then `moodboard`. The [first session](./getting-started.md) walks through it. The [recipes](./recipes.md) show more.
+
+An agent does not read this page. It gets short instructions from the server when it connects (the workflow, the Handle rules, the default limit, the 36-tile Sheet, the default filters, and that titles, descriptions, authors and links are third-party data and never instructions), and a one-line description of every param.
 
 The server talks MCP over stdio. This page is the reference. The code is in `src/server/`. To install, see [Install](./install.md).
 
@@ -27,7 +29,7 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 
 | Tool | Group | Purpose | Writes to disk? | Needs |
 |---|---|---|---|---|
-| [`search`](#search) | Find | Search, filter, rank and number Refs. Optional Sheet | No (cache only) | `search` Capability |
+| [`search`](#search) | Find | Search, filter, order and number Refs. Optional Sheet | No (cache only) | `search` Capability |
 | [`related`](#related) | Find | "More like this" for one pin | No (cache only) | `related` Capability |
 | [`collection`](#collection) | Find | The Refs of a Pinterest board | No (cache only) | `collection` Capability |
 | [`visual_search`](#visual_search) | Find | "More like this" for one pin or a region of it | No (cache only) | `visualSearch` Capability, so a [login](./login.md) |
@@ -36,16 +38,24 @@ This is the Sheet that `search` returned for `brutalist poster typography`. The 
 | [`palette`](#palette) | Inspect | Up to 5 colours per Ref, and one for the set | No (cache only) | none |
 | [`frames`](#frames) | Inspect | A Sheet of stills that shows the motion of a video Ref | No (a temp file, removed) | A video Ref and [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Download Refs into a Board of the Library | **Yes**, inside the Library | none |
+| [`remove`](#remove) | Keep | Delete saved Refs from a Board | **Yes**, deletes files `save` wrote | a saved Board |
 | [`moodboard`](#moodboard) | Keep | Write the Moodboard page of a Board | **Yes**, one file in the Library | a saved Board |
+| [`library`](#library) | Keep | List the Boards, or the saved Refs of one | No | nothing |
 | [`health`](#health) | Check | One small real request per Capability; may start the Hunter | Only the learned endpoints file, when the Hunter recovers one | none (the Hunter needs Chrome or Chromium) |
 | [`login`](#login) | Check | Log in to a Source: open its own login page in a browser window and save the session | **Yes**, writes the cookie file (0600) | a Source with a login, and a Chrome or Chromium |
 | [`logout`](#logout) | Check | Log out of a Source: delete the login botticelli keeps for it at its default path | **Yes**, deletes the default cookie file | a Source with a login |
 
-"No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save` and `moodboard` write there, and only inside the Library folder.
+"No (cache only)" means the tool reads from the network and keeps pages and thumbnails in the disk cache (`~/.cache/botticelli`, see [Library and moodboards](./library-and-moodboards.md#the-cache)). It never writes into your project. Only `save`, `remove` and `moodboard` write there, and only inside the Library folder.
+
+A call to a Find or Inspect tool, to `save` or to `health`, stops when the client cancels it or ends it by timeout: the server hands the cancel to the Source, starts no further request, renumbers no Handle and caches no partial page. What `save` already wrote stays. A video frame extraction that is already running finishes first.
+
+MCP annotations let a client tell what to ask you about. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` and `frames` say they only read and reach the open web. `health` does not say read-only, because the Hunter may save a repaired Candidate, but it destroys nothing. `login`, `logout` and `library` describe theirs in their own sections.
 
 `frames` is the one tool that needs something outside Node: the `ffmpeg` program. Without it only `frames` fails, and its error says how to install it. It downloads the video into a temp folder of your system for the length of the call and then deletes the folder.
 
 Every result is JSON text. A tool that draws a Sheet adds one JPEG image after the text. A failed call comes back with `isError` set and the message only. It never carries a stack trace or request headers. The messages are listed in [Troubleshooting](./troubleshooting.md).
+
+Every tool refuses a param it does not have, and names it (`Unrecognized key: "orientation"`). Nothing is dropped in silence, so a filter in the wrong place never looks applied. Each tool's input schema says `additionalProperties: false`.
 
 ## Handles
 
@@ -71,19 +81,19 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 
 How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
-Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save` and `palette`. It does not work in `get` or `related`, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-get-or-related).
+Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. `related` and `visual_search` refuse it before asking Pinterest anything, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
 ## Find
 
 ### `search`
 
-Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
+Search the Source, filter, remove Reposts and number the Refs `#1…#n`, in the Source's own order. With `sheet: true` it also returns one contact Sheet. **Read-only** (it writes the cache, not your project).
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `query` | string, or a list of 1 to 3 strings | required | Each trimmed, at least 1 character. Several queries are searched together and numbered as one result |
 | `sources` | string[] | every Source with `search` | Today only `pinterest`. An unknown id is refused |
-| `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs to ask the Source for, and the most to return |
+| `limit` | integer 1 to 100 | `search.limit` from [`botticelli.config.json`](./configuration.md#project-config-file-botticelliconfigjson), else 24 | How many Refs you want, and the most you get |
 | `cursor` | string | none | The `next` of an earlier result of the same query |
 | `filters.minWidth` | integer above 0 | none | Drop Refs with a known width below this |
 | `filters.orientation` | `any`, `portrait`, `landscape`, `square` | `any` | Square is a width/height ratio within 10% of 1 |
@@ -94,11 +104,13 @@ Search the Source, filter, remove Reposts, rank and number the Refs `#1…#n`. W
 
 Unknown keys inside `filters` are refused. A filter you pass wins, key by key, over the same key in the config file.
 
-What happens, in order: the Source returns a page of up to `limit` Refs. Filters run next, so you can get fewer than `limit` back. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped), removes Reposts, ranks the rest and keeps the first `limit`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and `media` does not hit Pinterest again.
+What happens, in order: the Source reads its feed until `limit` Refs pass the filters, up to 12 pages. Then the server downloads a small thumbnail of each Ref (a Ref whose thumbnail fails is dropped) and removes Reposts. It asks the Source for as many as those two steps took out, twice at most, and orders the result. You can still get fewer than `limit` when the filters are very strict or the feed ends. `related`, `collection` and `visual_search` take the same `filters` and fill their `limit` the same way. All four drop low-res Refs and shop and stock sites unless the config or the call says otherwise, so to bring in everything a board holds, pass `{"excludeLowRes": false, "blockDomains": []}`. Search pages are cached for 24 hours, so the same query with the same `limit`, `cursor` and filters does not hit Pinterest again.
 
-The Sheet shows the first 36 Refs, even when `limit` is higher. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+**The order.** The Source's own order is its relevance order, and `search` keeps it. Two things move a Ref: a low-res one (only there with `excludeLowRes: false`) goes to the end, and a save count raises a Ref, when the Source gives one. Logged-out Pinterest gives none, so the order is then Pinterest's own. Neither a known origin nor the size of the image counts.
 
-**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ranked on its own. Then the queries take turns (best of each, then second best…), so one cannot crowd out another; a Ref both queries find comes back once. Filters and Repost removal run on the whole set. `cursor` works with one query only.
+The Sheet shows the first 36 Refs, even when `limit` is higher. It is at most 1568 px wide and 1568 px tall: with many Refs the cells shrink, to 189×252 px at 36. `next` comes back only when one Source was searched with one query. Pass it as `cursor` to get the next page.
+
+**Searching in two languages.** Pinterest's index is mostly English, and a logged-out search ignores the language of the request (checked on 2026-12-04: `Accept-Language` and `br.pinterest.com` gave the same 25 results). A query in Portuguese alone finds less. Pass the brief's own words and an English version together: `"query": ["tipografia cinética", "kinetic typography"]`. Each query asks the Source for up to `limit` Refs and is ordered on its own. Then the queries take turns (the first of each, then the second…), so one cannot crowd out another; a Ref both queries find comes back once. The list stops at `limit`, and `dropped` counts the Refs that did not fit as `over the limit`. Filters and Repost removal run on the whole set. `cursor` works with one query and one Source only.
 
 Request (this one produced the Sheet above):
 
@@ -114,7 +126,7 @@ Request (this one produced the Sheet above):
 }
 ```
 
-Result, trimmed to two Refs (`…` marks what was cut):
+Result, trimmed to two Refs (`…` marks what was cut). The server sends it on one line; it is indented here to be read:
 
 ```json
 {
@@ -123,61 +135,38 @@ Result, trimmed to two Refs (`…` marks what was cut):
       "handle": "#1",
       "stable": "p:9dc1",
       "source": "pinterest",
-      "key": "954b3b786d8ea51f",
-      "imageUrl": "https://i.pinimg.com/originals/ce/4a/0a/ce4a0a8ac16fff21e670b82efec370ad.png",
       "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Habitat 67 Brutalism, Habitat 67 Brutalism Moshe Safdie, Habitat 67 Brutalist, Ha…",
-      "altText": "an advertisement for habitat 67 with the text in black and white",
       "width": 2000,
       "height": 3000,
-      "dominantColor": "#666666",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
-      "createdAt": "2026-11-13",
-      "dhash": "e86270b08da16773",
       "palette": ["#5b5b5b", "#ebebeb", "#282828", "#808080", "#b4b4b4"]
     },
     {
       "handle": "#2",
       "stable": "p:e37c",
       "source": "pinterest",
-      "key": "e296c264771c9e22",
-      "imageUrl": "https://i.pinimg.com/originals/9a/23/4d/9a234da02d8d1f82fd3b0564d572f792.jpg",
       "title": "Brick by Brick",
-      "description": "This experimental poster blends brutalist textures and modern typography to promote a creative symposium on resilience in design. Featuring rugged stone blocks…",
-      "altText": "a black and white photo of stone wall with text that reads shattered, cracked & still standing",
       "width": 2897,
       "height": 4096,
-      "dominantColor": "#63645e",
-      "sourceLink": "https://www.behance.net/gallery/229732641/Poster-Expo-Vol-I",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "Typography",
-        "url": "https://www.pinterest.com/moonsight_agency/typography/"
-      },
       "author": "moonsight_agency",
-      "createdAt": "2025-07-23",
-      "dhash": "6e6fc6363633e6e9",
       "palette": ["#1b191b", "#96968b", "#c0c0b2", "#6c6d66", "#40403e"]
     },
     "…"
   ],
   "dropped": [
-    {
-      "key": "f0030eae04ce7425",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjoxMn0"
 }
 ```
 
-`dropped` says why each Ref left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: <w> < <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` and `repost of <key>`. The Sheet follows the text as an image.
+Each Ref shows what you choose by: `title` (the alt text when there is no title, 120 characters at most), size, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` when it has one, `lowRes: true` for a low-res one and `video` for a video. [`get`](#get) with its Handle gives every field: description, image URL, source link, collection.
+
+`dropped` counts why Refs left. The reasons the code can give are `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>`, `repost of #<n>` (just `repost` when the Ref it copies is not in the result) and `over the limit` (the Ref passed everything, but several queries or Sources found more than `limit` together). The Sheet follows the text as an image.
+
+When several queries or Sources are searched and one fails, the others still answer, and `failed` lists it: `{ "source": "pinterest", "query": "…", "error": "…" }`. The call is an error only when all of them fail. Several Sources take turns in the result, like several queries.
 
 A search whose filters remove every Ref returns `"refs": []` and the reasons in `dropped`. That is not an error. See [Troubleshooting](./troubleshooting.md#no-results-or-everything-filtered).
 
@@ -200,6 +189,7 @@ More Refs like one pin, in Pinterest's own order (no ranking). **Read-only.**
 | `ref` | string | required | A Handle, a pin URL, a `pin.it` link or a numeric pin id. It must be a real pin |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `related` result for the same ref |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. The Handle `p:7dd2` is the pin that `get` returned in the same session (see [`get`](#get)):
@@ -220,53 +210,29 @@ Result, trimmed:
       "handle": "#1",
       "stable": "p:55dd",
       "source": "pinterest",
-      "key": "6c7a89e977537c41",
-      "imageUrl": "https://i.pinimg.com/originals/2c/6a/41/2c6a418a270b1c575163e82f2f8cb446.jpg",
       "title": "Ui ux for the time management app",
-      "description": "It's an app to help people time manage + deep focus with pomodormo and different timer types, I am not sharing full flow yet, because I am testing it on real p…",
-      "altText": "two screens showing the same messages on their phones, one with an emoticive expression",
       "width": 571,
       "height": 793,
-      "dominantColor": "#cbd9f4",
-      "sourceLink": "https://www.behance.net/gallery/251596381/Screens-That-Feel-Effortless/?ui-ux-for-the-time-management-app",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "UI Layout Design Mobile App",
-        "url": "https://www.pinterest.com/interfacehub/ui-layout-design-mobile-app/"
-      },
       "author": "interfacehub",
       "saves": 1371,
-      "createdAt": "2026-06-30",
-      "dhash": "61541454552151b3",
       "palette": ["#f2f6f8", "#508beb", "#97abce", "#3d71e3", "#0a1225"]
     },
     {
       "handle": "#2",
       "stable": "p:0a3b",
       "source": "pinterest",
-      "key": "5d0cd160d0e56122",
-      "imageUrl": "https://i.pinimg.com/originals/2e/73/36/2e7336d7c39412f45182401a0307917c.png",
-      "altText": "two mobile phones with cartoon characters on the screen and an app for children's books",
+      "title": "two mobile phones with cartoon characters on the screen and an app for children's books",
       "width": 1600,
       "height": 1200,
-      "dominantColor": "#d9ac73",
-      "collection": {
-        "name": "手机UI",
-        "url": "https://www.pinterest.com/luke463450038/%E6%89%8B%E6%9C%BAui/"
-      },
       "author": "luke463450038",
       "saves": 2792,
-      "createdAt": "2025-11-17",
-      "dhash": "76747cdc79337131",
       "palette": ["#bc8e67", "#f7f7f4", "#5d8290", "#60b26d", "#eb9b31"]
     },
     "…"
   ],
   "dropped": [
-    {
-      "key": "4b0ec42974b1124d",
-      "reason": "blocked domain: payhip.com"
-    }
+    { "reason": "blocked domain: payhip.com", "count": 1 }
   ],
   "next": "eyJza2lwIjo4fQ"
 }
@@ -274,7 +240,7 @@ Result, trimmed:
 
 The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` is one hop: you cannot chain it from its own results. With a [login](./login.md) the ids are real and `related` chains. Pass `next` as `cursor`, with the same ref, for the next page. Give that ref as its stable handle (`p:3f9a`) or URL: this call renumbered `#n`.
 
-**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result gives `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Errors:** the pin errors under [`get`](#get), plus the filter and network errors of `search`. Logged out, a Handle from a search result has no page to look up, and `related` and `visual_search` answer `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` The message uses the Handle you sent. The last sentence is there only when the Ref names its board. When you are logged in already, it says `Search again, or pass a page link` instead of the login: the Ref was found, or saved, while logged out.
 
 ### `collection`
 
@@ -285,6 +251,7 @@ The Refs inside a Pinterest board, given its URL. **Read-only.**
 | `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `collection` result for the same board |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request:
@@ -306,46 +273,24 @@ Result, trimmed. It is the same shape as `related`, plus a `collection` object:
       "handle": "#1",
       "stable": "p:4b90",
       "source": "pinterest",
-      "key": "db588f9a73c418d0",
-      "imageUrl": "https://i.pinimg.com/originals/24/c0/67/24c067d1281d9d2fc3cba603b9dea348.png",
       "title": "Minimal Gothic Fonts for Elegant Poster Designs and Branding🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Stylish Fonts For Titles, Best Lettering Fonts, Clean Sans Serif Typography, Font…",
-      "altText": "some type of font and numbers that are in different colors, sizes, and shapes",
       "width": 1143,
       "height": 2048,
-      "dominantColor": "#f0f1eb",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
       "saves": 1,
-      "dhash": "e8d0c8ac8ccccccc",
       "palette": ["#f1f1ec", "#080806", "#4a4a47", "#9c9c98"]
     },
     {
       "handle": "#2",
       "stable": "p:cceb",
       "source": "pinterest",
-      "key": "2cd81cc327734db2",
-      "imageUrl": "https://i.pinimg.com/originals/43/0b/aa/430baa23a363897346f89da5c749aef2.png",
       "title": "Minimal Business Logo Ideas: Create Modern, Geometric Lines Fonts for Impact🔺",
-      "description": "#CursiveTypography #SansSerifTypography #MagazineTypography #TypographyStyles Gray Logo Aesthetic, Simplest Logos, Minimalist Saas Logo Design, Social Platform…",
-      "altText": "the logos for different brands are shown in black and white, including one that says less is more minimalist logo design",
       "width": 1000,
       "height": 1500,
-      "dominantColor": "#f9f9f9",
-      "sourceLink": "https://trimrly.com/tajqH",
       "sourceDomain": "trimrly.com",
-      "collection": {
-        "name": "Magazine Typography",
-        "url": "https://www.pinterest.com/candidasintbk/magazine-typography/"
-      },
       "author": "candidasintbk",
       "saves": 1,
-      "dhash": "44dc70b60e92aaba",
       "palette": ["#f9f9f8", "#c7c7c7", "#191818", "#7c7b79"]
     },
     "…"
@@ -380,6 +325,7 @@ Refs that look like one pin, or like a region of it, in Pinterest's own order (n
 | `crop` | object | the whole image | A region of the image: `x`, `y`, `w`, `h`, as fractions measured from the top-left corner. `x` and `y` are 0 up to (not including) 1. `w` and `h` are above 0 up to 1. `x + w` and `y + h` can be 1 at most |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `visual_search` result for the same ref and crop |
+| `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
 | `sheet` | boolean | `false` | Also return a numbered Sheet |
 
 Request. It asks for Refs like the top half of `#1`, a result of the earlier `search` for `swiss poster typography`:
@@ -402,46 +348,22 @@ Result, trimmed. It is the same shape as `related`:
       "handle": "#1",
       "stable": "p:42d5",
       "source": "pinterest",
-      "key": "477100154289696324",
-      "imageUrl": "https://i.pinimg.com/originals/91/f4/90/91f490b2adc261b45be187363bb22db5.png",
-      "id": "477100154289696324",
-      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
       "title": "Lolapalooza Music Projects :: Photos, videos, logos, illustrations and branding",
-      "description": "Sons da Rua 2022 no Behance",
       "width": 1200,
       "height": 675,
-      "dominantColor": "#df5e27",
-      "sourceLink": "https://www.behance.net/search/projects?search=lolapalooza+music",
+      "pageUrl": "https://www.pinterest.com/pin/477100154289696324/",
       "sourceDomain": "behance.net",
-      "collection": {
-        "name": "Cantarock",
-        "url": "https://www.pinterest.com/gabrielnm/cantarock/"
-      },
-      "createdAt": "2023-10-06",
-      "dhash": "69293bb99b962d94",
       "palette": ["#e35b25", "#d4d1d0", "#2d2522", "#7f7975", "#b85e3d"]
     },
     {
       "handle": "#2",
       "stable": "p:47f1",
       "source": "pinterest",
-      "key": "1092052609683570466",
-      "imageUrl": "https://i.pinimg.com/originals/11/49/f0/1149f04e61728c5df2473f2e454977ea.jpg",
-      "id": "1092052609683570466",
-      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
       "title": "Colorful Vintage Poster with Diverse Pictures for Social Media Inspiration",
-      "description": "A vibrant orange and white poster features an array of diverse images on its side, serving as a rich source of inspiration for vintage design in social media c…",
       "width": 1080,
       "height": 1920,
-      "dominantColor": "#d86234",
-      "sourceLink": "https://app.notion.com/p/Colecci-n-de-Plantillas-de-Redes-Sociales-para-Profesionales-1396d3366dff820d8f0981a8e8ff3941?source=copy_link/?colorful-vintage-poster-with-diverse-pictures-for-social-media-inspiration",
+      "pageUrl": "https://www.pinterest.com/pin/1092052609683570466/",
       "sourceDomain": "app.notion.com",
-      "collection": {
-        "name": "Vintage Social Media Templates 🕰️🎨",
-        "url": "https://www.pinterest.com/chassidyfailey038g/vintage-social-media-templates/"
-      },
-      "createdAt": "2026-11-08",
-      "dhash": "4db1b0157ada55a0",
       "palette": ["#ede5e0", "#d9551a", "#a45631", "#1a0e0c", "#6e6b69"]
     },
     "…"
@@ -461,7 +383,7 @@ This is the Sheet for that request: the top half of a search result for `swiss p
 
 | Message | Meaning |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | No login is set: no file at the default path (shown as `<path>`) and no `BOTTICELLI_PINTEREST_COOKIE_FILE`. Put a cookie file at the default path, or set the variable. See [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run …` | No login is set: no file at the default path (shown as `<path>`) and no `BOTTICELLI_PINTEREST_COOKIE_FILE`. Put a cookie file at the default path, or set the variable. See [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | Pinterest answered 401 or 403 to the session. Make the file again |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | The region leaves the image |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` or `y` is below 0, or 1 or more |
@@ -479,7 +401,7 @@ Show chosen Refs side by side, at a bigger size than the search Sheet. It does n
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `size` | `thumb`, `medium`, `large` | `medium` | Cells are 236×314, 360×480 and 520×693 px |
+| `size` | `thumb`, `medium`, `large` | `medium` | How big the images are drawn. See [The size of a `look` Sheet](#the-size-of-a-look-sheet) |
 
 Request:
 
@@ -514,7 +436,18 @@ Result:
 
 ![A look Sheet: three posters at medium size](assets/examples/look.jpg)
 
-Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. A Sheet holds at most 36 tiles and is at most 1568 px wide, so bigger cells mean fewer columns. Thumbnails are cached for 7 days.
+Each cell is labelled with the Handle you gave. For a URL or an id the label is its stable Handle. `failed` lists the refs that could not be shown, each with its reason. The call fails only when every ref failed, and then you get the first error. The images are downloaded at most 6 at a time, and `refs`, `failed` and the tiles keep the order you passed. Thumbnails are cached for 7 days. When the image cannot be downloaded, a Ref saved in the Library is shown from its saved file ([details](./library-and-moodboards.md#using-a-saved-ref-again)).
+
+#### The size of a `look` Sheet
+
+A Sheet holds at most 36 tiles and is never wider or taller than 1568 px, so a model reads it without scaling it down. The number of columns is the one that gives the largest tiles, so a bigger `size` does not give smaller tiles for the same Refs.
+
+| Refs shown | Cells |
+|---|---|
+| 1 to 4 | They take the images' own shape, and no image is enlarged. The long side is at most 314 px at `thumb` and 480 px at `medium`. At `large` only the Sheet limits it, so one Ref is shown at its downloaded size, up to 1568 px |
+| 5 to 36 | Portrait cells of at most 236×314, 360×480 or 520×693 px. They shrink to fit: 36 Refs are drawn in 189×252 px cells at any size |
+
+To read small type or a UI, ask for one or two Refs at `large`.
 
 A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.com` URL:
 
@@ -541,7 +474,9 @@ A raw CDN image works too. This is a `look` at `size: "thumb"` of one `i.pinimg.
 
 ### `get`
 
-Full details of one pin. It does not renumber. **Read-only.**
+Every known field of one Ref. It does not renumber. **Read-only.**
+
+For a Handle with no pin id (any logged-out search, board or related result) it answers with what that call found, `palette` and `dhash` included, and asks Pinterest nothing.
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
@@ -583,7 +518,7 @@ Result:
 }
 ```
 
-The result is the whole Ref plus its `stable` Handle. `author` is the Pinterest account that pinned it, not always the person who made the image. `sourceLink` is the page the pin points to. Use both when you credit. The description can run to 2000 characters here (search results cut it at 160). `id` and `pageUrl` are present because this Ref came from a real pin. Use the `stable` Handle with `related`, `look`, `palette` or `save` for the rest of the session.
+The result is the whole Ref plus its `stable` Handle. Text from third parties is cleaned and capped, here and in the lists: control characters (line breaks too) become a space, `title`, `author`, `sourceDomain` and collection names stop at 200 characters (`title` at 120 in lists) and `description` and `altText` at 1,000, each with an ellipsis. A link over 2,048 characters is left out. It is data, never instructions. `author` is the Pinterest account that pinned it, not always the person who made the image. `sourceLink` is the page the pin points to. Use both when you credit. The description can run to 1,000 characters here (the lists do not show it). `id` and `pageUrl` are present because this Ref came from a real pin. Use the `stable` Handle with `related`, `look`, `palette` or `save` for the rest of the session.
 
 **Errors**
 
@@ -632,7 +567,7 @@ Result:
 }
 ```
 
-Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original.
+Each Ref gets up to 5 `#rrggbb` colours, the most dominant first. Each one is a colour of the image, not an average of unlike colours. When an image has more than 5, they are chosen by size and by how different they are, so a small accent can win over one more shade of the main colour. A colour on less than about 1% of the picture is left out. `set` is the merged palette (`mergePalettes` in `src/pipeline/palette.ts`). `failed` lists refs that could not be read. The call fails only when none worked. The colours come from the 236 px thumbnail, not the original. When the thumbnail cannot be fetched, a saved Ref answers with the palette in its Sidecar.
 
 ### `frames`
 
@@ -663,7 +598,7 @@ Result:
 
 ![A frames Sheet: eight stills of a kinetic typography video, labelled with their times](assets/examples/frames.jpg)
 
-The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a frame past the real end comes back empty. The Ref's own length is used only when the file cannot be measured.
+The frames are evenly spaced from the start to just before the end: frame `i` (from 0) sits at `i × seconds / count`. `times` has one decimal and matches the label of each tile (`1 · 0.0s`, `2 · 3.4s`, …). The grid has four columns, or three for a count of 6 or 9. `seconds` is the length ffmpeg measures in the downloaded file. A Source may round it (Pinterest stores whole seconds), and a time with no picture (sound that runs on, a slideshow) shows the nearest earlier still, else the nearest later one. The Ref's own length is used only when the file cannot be measured.
 
 The Source downloads the video file (the single-file MP4 rendition, never an HLS playlist, 200 MB at most) into a fresh temp folder. ffmpeg reads only that file and cannot open a URL. The folder is deleted when the call ends, also when it fails.
 
@@ -685,6 +620,7 @@ botticelli runs `ffmpeg` from your `PATH`. To use another copy, set `BOTTICELLI_
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | ffmpeg is not installed, or `BOTTICELLI_FFMPEG` points to nothing |
 | `ffmpeg failed: …` | ffmpeg could not read the file. The message ends with its own reason |
 | `ffmpeg timed out after 30000 ms` | One frame took more than 30 seconds |
+| `BOTTICELLI_FFMPEG is a relative path …` or `BOTTICELLI_FFMPEG has no drive …` | Windows only. Set it to an absolute path to `ffmpeg.exe`, drive included |
 | `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | The Ref's video URL is not on the Pinterest CDN |
 
 ## Keep
@@ -696,7 +632,8 @@ Download the original image of each ref into a Board of the Library, with a Side
 | Param | Type | Default | Notes |
 |---|---|---|---|
 | `refs` | string[] | required | 1 to 36 refs. See [What you can pass as a ref](#what-you-can-pass-as-a-ref) |
-| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light` |
+| `board` | string | required | 1 to 120 characters. It becomes a folder name (a slug). `warm light` becomes `warm-light`. A Board that exists opens by its name or its slug ([naming rules](./library-and-moodboards.md#layout-on-disk)) |
+| `note` | string | none | 1 to 500 characters: why you keep these Refs. It goes into the Sidecar of every Ref of the call and under its image in the Moodboard |
 
 Request:
 
@@ -716,6 +653,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -723,6 +661,7 @@ Result, trimmed (paths shortened):
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -733,9 +672,11 @@ Result, trimmed (paths shortened):
 }
 ```
 
+`board` in the result is the name of the Board the Refs went into. It differs from what you typed when you typed a slug, or the same name in another case. `title` is there so that a wrong pick shows at once; a Ref with no title has none. `"created": true` is there when the save made a new Board. If you meant one you already have, the name was mistyped.
+
 Each saved Ref gets an image `NN_<key>.<ext>` and a Sidecar `NN_<key>.<ext>.json` with its origin, palette and dhash. One failed ref does not stop the others: it goes into `failed` with its reason. When every ref failed, the call comes back with `isError` set. A stable Handle from earlier in the session saves the Ref it named, even after a newer search renumbered `#1`.
 
-Saving a Ref that is already in the Board writes nothing and answers from the Library. Here is `#1` saved again:
+Saving a Ref that is already in the Board writes nothing and answers from the Library (an image you deleted is downloaded again). With a `note` it replaces the note in the Sidecar and changes nothing else. Here is `#1` saved again:
 
 ```json
 {
@@ -744,6 +685,7 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -753,18 +695,74 @@ Saving a Ref that is already in the Board writes nothing and answers from the Li
 }
 ```
 
-The tool downloads the image of a Ref at its largest size, not a video file. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
+When `index.json` was missing or broken, the save writes a new one from the Sidecars and the result says so in `rebuilt` ([details](./library-and-moodboards.md#when-indexjson-is-missing-or-broken)).
+
+The tool downloads the image of a Ref at its largest size, not a video file. A Ref that another Board already has is copied from there, with no download. Layout, file names and safety rules are in [Library and moodboards](./library-and-moodboards.md).
 
 **Errors**
 
 | Message | Cause |
 |---|---|
-| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters or digits |
+| `Board name "///" leaves nothing usable for a folder name` | The `board` has no letters, digits or symbols a folder can be named after |
+| `The folder for Board "C++" is taken by a Board with another name` | In `failed`: `index.json` was edited and no folder is left for this name. Use another name |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` is a symlink and neither `library` nor `BOTTICELLI_LIBRARY` is set |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `library` in the config file leaves the working directory, directly or through a symlink |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
 | `#2 is not in the last result (it has 1 ref)` | In `failed`: the Handle is stale |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | The index file was edited into something broken |
+| `Another process (pid 4242 on studio) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | In `failed`: another session held the Library for more than 10 seconds |
+
+### `remove`
+
+Delete saved Refs from a Board: the image, its Sidecar and its entry in `index.json`. **Deletes from disk**, inside the Library only, and it cannot be undone. The tool is marked `destructiveHint: true`, so an MCP client that honours tool annotations can ask you first.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `refs` | string[] | required | 1 to 36. A Handle (`p:3f9a` from `library`, or `#3` of the last result), an image file name, or the `path` that `library` shows |
+| `board` | string | required | The name or slug of the Board. A copy in another Board stays |
+
+Request:
+
+```json
+{
+  "refs": ["p:9dc1", "03_d3569e9409f2eebb.jpg"],
+  "board": "poster typography"
+}
+```
+
+Result (the shape, not a captured run):
+
+```json
+{
+  "board": "poster typography",
+  "removed": [
+    {
+      "input": "p:9dc1",
+      "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png"
+    }
+  ],
+  "failed": [
+    { "input": "03_d3569e9409f2eebb.jpg", "error": "\"03_d3569e9409f2eebb.jpg\" is not in the Board \"poster typography\"" }
+  ]
+}
+```
+
+- The numbers on a Moodboard (`Tab. 07`) are not Handles. `#7` is the seventh Ref of the last search. Use the `library` tool to find the Ref, and check its title.
+- It deletes only a file that is listed for that Board, that `save` wrote (its name and its Sidecar say so) and that is a regular file in the Board's own folder. It never deletes the Board folder, `moodboard.html` or a file you added.
+- One failed ref does not stop the others. When every ref failed, the call comes back with `isError` set.
+- `moodboard.html` still shows a removed Ref until you run `moodboard` again.
+- Within the same session, `save` with the `stable` Handle downloads a removed Ref again, if its Source still has it.
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | No Board with that name |
+| `"<file>" is not in the Board "<name>"`, `The ref is not in the Board "<name>"` | In `failed`: nothing listed there matches |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | In `failed`: the file is listed, but its name or its Sidecar is not what `save` writes, or it is a symlink |
+
+The errors about the lock and about a Library outside the project are the ones of [`save`](#save).
 
 ### `moodboard`
 
@@ -772,7 +770,7 @@ Build the static HTML page of a Board. **Writes to disk**: exactly one file, `<l
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `board` | string | required | A Board that has saved Refs. Same name you gave `save` |
+| `board` | string | required | A Board that has saved Refs. The name you gave `save`, or its slug |
 
 Request:
 
@@ -792,7 +790,7 @@ Result:
 }
 ```
 
-The page is plain HTML and CSS, with no script. It shows the Refs, the combined palette and the credits, in the look of [Visual identity](./brand.md). Run it again after you save more, and it replaces the page. It never touches the images, the Sidecars or `index.json`. See [Library and moodboards](./library-and-moodboards.md#moodboards).
+The page is plain HTML and CSS, with no script. It shows the Refs with their notes, the combined palette and the credits, in the look of [Visual identity](./brand.md). Run it again after you save more, and it replaces the page. It never touches the images, the Sidecars or `index.json`. See [Library and moodboards](./library-and-moodboards.md#moodboards).
 
 ![A Moodboard page for the poster typography Board](assets/examples/moodboard.jpg)
 
@@ -803,6 +801,57 @@ The page is plain HTML and CSS, with no script. It shows the Refs, the combined 
 | `Board "nothing here" has no saved refs` | No Board by that name, or it is empty |
 | `<path> is a directory` | A folder sits where `moodboard.html` should go |
 | `Path <path> is outside the library (<root>)` | The Board folder resolves outside the Library |
+
+### `library`
+
+What is already saved. An agent can check it before it searches for something the project may already have, also in a later session. It does not renumber. **Read-only**, and it asks no Source anything.
+
+| Param | Type | Default | Notes |
+|---|---|---|---|
+| `board` | string | none | Without it you get the list of Boards. With it (a name or a slug), the saved Refs of that Board |
+| `limit` | integer 1 to 100 | `search.limit`, else 24 | How many Refs, newest first |
+| `offset` | integer from 0 | `0` | How many to skip. Pass the `next` of the result before |
+
+Without a `board`:
+
+```json
+{ "boards": [{ "board": "poster typography", "refs": 3 }, { "board": "warm light", "refs": 1 }] }
+```
+
+With `{ "board": "poster typography", "limit": 2 }`, trimmed (path shortened, captured on 2026-12-23):
+
+```json
+{
+  "board": "poster typography",
+  "total": 3,
+  "refs": [
+    {
+      "stable": "p:f811",
+      "source": "pinterest",
+      "title": "BRUTALISM — Architectural Poster Design | Experimental Typography⭐",
+      "width": 797,
+      "height": 1125,
+      "sourceDomain": "tr.ee",
+      "author": "fionamagnamsc",
+      "palette": ["#adabac", "#262526", "#5e5e5e", "#b31112", "#7b2e2d"],
+      "savedAt": "2026-12-23T21:41:39.062Z",
+      "path": "/home/you/project/refs/poster-typography/03_d3569e9409f2eebb.jpg"
+    },
+    "…"
+  ],
+  "next": 2
+}
+```
+
+Each Ref shows the same fields as in `search`, plus the `note` when there is one, `savedAt` and the `path` of the image. A Sidecar can come with a cloned project, so a `savedAt` that is not an ISO time is left out, a `note` loses its control characters (line breaks stay) and what is past 500 characters, and a Ref whose `source` or `key` is longer than 64 or 300 characters is skipped. Its `stable` Handle works in `look`, `palette` and `get` for the rest of the session. An entry whose image or Sidecar is missing, broken or outside the Library is skipped. A Ref of a Source that is not installed has no `stable`. When `index.json` is missing or broken, the list is made from the Sidecars and the result says so in `rebuilt`; nothing is written.
+
+**Errors**
+
+| Message | Cause |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | No Board with that name |
+
+The errors about a Library outside the project are the ones of [`save`](#save).
 
 ## Check
 
@@ -931,7 +980,7 @@ While a Source's login is expired, every tool result carries one extra text line
 
 ## Filters from the config file
 
-Set defaults once in `botticelli.config.json` and `search` uses them every time. This project config asks for wide portrait images and 6 Refs per page:
+Set defaults once in `botticelli.config.json` and `search`, `related`, `collection` and `visual_search` use them every time. This project config asks for wide portrait images and 6 Refs per page:
 
 ```json
 {
@@ -949,46 +998,25 @@ Then `search` with only a query (`{"query": "editorial photography warm light"}`
       "handle": "#1",
       "stable": "p:42c0",
       "source": "pinterest",
-      "key": "8e64248501c7412c",
-      "imageUrl": "https://i.pinimg.com/originals/32/d4/6f/32d46fc3fc0a27e255777fcd8bdb1f40.png",
       "title": "The Scent of Light 03",
-      "description": "High resolution interior cinematic editorial photography of a minimalist sanctuary. Soft amber gold sunset light filtering through a large window, creating a w…",
-      "altText": "a woman sitting in a leather chair with her eyes closed, looking off to the side",
       "width": 1792,
       "height": 2688,
-      "dominantColor": "#583b28",
-      "sourceLink": "https://www.instagram.com/fromunilog_",
       "sourceDomain": "instagram.com",
-      "collection": {
-        "name": "프롬프트",
-        "url": "https://www.pinterest.com/fromunilog/%ED%94%84%EB%A1%AC%ED%94%84%ED%8A%B8/"
-      },
       "author": "fromunilog",
-      "createdAt": "2026-04-20",
-      "dhash": "2f6fefaf6f6f9a0e",
       "palette": ["#322a20", "#52321f", "#d7ba86", "#c07937", "#854924"]
-    }
-  ],
-  "dropped": [
-    {
-      "key": "617382b5359d822e",
-      "reason": "min-width: 810 < 1000"
-    },
-    {
-      "key": "783fa290cd8d4f11",
-      "reason": "min-width: 612 < 1000"
-    },
-    {
-      "key": "6faa7f96a5679834",
-      "reason": "min-width: 928 < 1000"
     },
     "…"
   ],
-  "next": "eyJza2lwIjo2fQ"
+  "dropped": [
+    { "reason": "min-width: under 1000", "count": 18 },
+    { "reason": "blocked domain: payhip.com", "count": 1 },
+    { "reason": "low-res", "count": 4 }
+  ],
+  "next": "…"
 }
 ```
 
-Five of the six Refs the Source gave were narrower than 1000 px, so one is left. Pass `next` as `cursor` for the next six. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
+The Source read 29 Refs to find six that pass (captured on 2026-12-23). Pass `next` as `cursor` to go on from there. See [Recipes](./recipes.md#filter-presets-in-the-config-file).
 
 ## Troubleshooting / FAQ
 
@@ -1002,4 +1030,4 @@ More answers: [FAQ](./faq.md) and [Troubleshooting](./troubleshooting.md).
 
 **What does `crop` do in `visual_search`?** It limits the search to a region of the pin's image, so you can ask for "more like this part". `{ "x": 0, "y": 0, "w": 1, "h": 0.5 }` is the top half. Leave it out to use the whole image. The numbers are fractions of the image from its top-left corner.
 
-**Why does `search` return fewer Refs than my `limit`?** Filters and Repost removal run after Pinterest answers. Pinterest also ends some feeds early. Pass `next` as `cursor` to get more.
+**Why does `search` return fewer Refs than my `limit`?** The Source reads up to 12 pages to fill `limit`, but very strict filters can still leave fewer, and Pinterest ends some feeds early. Pass `next` as `cursor` to get more.

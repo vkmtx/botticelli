@@ -63,6 +63,8 @@ export interface Ref {
 export interface Page {
   refs: Ref[];
   next?: string;
+  /** A later page failed, so this holds less than was asked for: good to use, not to cache. `next` goes on from there. */
+  partial?: boolean;
 }
 
 export interface CollectionInfo {
@@ -77,12 +79,26 @@ export interface CollectionPage extends Page {
   collection: CollectionInfo;
 }
 
-export interface PageOptions {
+/** The identity of a ref across sources: two sources may use the same `key`. */
+export const refId = (ref: Pick<Ref, 'source' | 'key'>): string => `${ref.source}\0${ref.key}`;
+
+/** Options of a single network read. */
+export interface ReadOptions {
+  /** The caller's cancel. Once aborted, no further request starts and the call rejects with the signal's reason. */
+  signal?: AbortSignal;
+}
+
+export interface PageOptions extends ReadOptions {
   /** How many refs to return. Sources may return fewer at the end of a feed. */
   limit?: number;
-  /** `next` from a previous page of the same call. */
+  /** `next` from a previous page of the same call. `limit` may differ from that page's. */
   cursor?: string;
   media?: MediaFilter;
+  /**
+   * Only refs that pass count towards `limit`. The others read on the way are returned too, in place,
+   * so the caller can say why each was dropped. A source that ignores it just returns fewer that pass.
+   */
+  accepts?: (ref: Ref) => boolean;
 }
 
 /** A region of an image, as fractions of its size, measured from the top-left corner. */

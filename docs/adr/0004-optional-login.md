@@ -1,6 +1,6 @@
 # 0004. Login is optional and opt-in, through a cookie file
 
-Status: accepted (2026-12-02), amended 2026-12-05 (M5). The amendment below replaces the third rule of the Decision.
+Status: accepted (2026-12-02), amended 2026-12-05 (M5) and 2026-12-28. The first amendment replaces the third rule of the Decision. The second changes when a refused file fails calls and what counts as a refused login.
 
 ## Context
 Some Pinterest capabilities need a logged-in session: visual search, private boards, related pins with real ids that can be chained. Scraping while logged in can get the account restricted.
@@ -34,3 +34,10 @@ The original rule ("use the cookie only for capabilities that need it, or after 
 - `visual_search` takes a pin (a Handle, a link or an id) and an optional crop. It does not take a local image. Uploading a local file would send the user's file to Pinterest, and that path was not probed.
 
 Private boards were not probed in M5. They are not claimed.
+
+## Amendment (2026-12-28)
+
+Two rules of the amendment above change:
+
+- **A refused file no longer fails calls while an earlier login still works.** botticelli now reads a cookie file that changes while its login is in use. If the new file is refused, the login read before it stays in use, and the notice on each tool result and `health` give the reason until the file is fixed. The user is told either way, and failing calls that can still be answered would help nobody. With no working login, a file that is set but refused still fails every Pinterest call with the reason.
+- **A `200` can be a refusal too.** Pinterest answered a made-up session with a normal `200`, as if logged out, and set the cookie `_auth=0` (seen live on 2026-12-28). One such answer is not proof, so botticelli asks visual search, which answers only to a login. If visual search refuses the cookies in use, and the ones in the file when they differ, the login is dropped exactly as after a 401 or 403. If only the ones in the file still work, the session goes back to them. A check that gets no clear answer drops nothing.

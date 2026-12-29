@@ -28,15 +28,18 @@ A interface está em `src/sources/types.ts`. Os tipos compartilhados que ela usa
 export interface Source {
   readonly id: SourceId;
   capabilities(): Capabilities;
+  owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
+  whyNot?(capability: Capability): string | undefined; // por que está desligada e o que liga
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
-  get?(ref: string): Promise<Ref>;
+  get?(ref: string, opts?: ReadOptions): Promise<Ref>;
   visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
-  fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
-  fetchVideo?(url: string): Promise<FetchedVideo>;
+  fetchImage(url: string, size: ImageSize, opts?: ReadOptions): Promise<FetchedImage>;
+  fetchVideo?(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
+  health?(opts?: ReadOptions): Promise<HealthReport>; // one small real request per Capability
 }
 ```
 
@@ -64,7 +67,9 @@ interface Capabilities {
 | `get` | `get(ref)` | A URL de uma página ou um id | Uma `Ref` |
 | `visualSearch` | `visualSearch(ref, opts)` | Um pin desta Source (a URL de uma página, um link curto ou o id da própria Source), mais um crop opcional | `Page` |
 
-`PageOptions` tem `limit`, `cursor` e `media` (`any`, `image` ou `video`). `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+`PageOptions` tem `limit`, `cursor`, `signal` ([regra 9](#9-pare-quando-a-chamada-for-cancelada)), `media` (`any`, `image` ou `video`) e `accepts`, um teste que o servidor passa com os filtros dele: só as Refs que passam contam para o `limit`, e você devolve também as outras que leu no caminho, no lugar delas, para o servidor poder dizer por que cada uma saiu. Um adaptador pode ignorar o `accepts`, como o esqueleto abaixo: os resultados dele só ficam menores quando os filtros descartam Refs. `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next?, partial? }`. O `next` fica ausente no fim de um feed. Use `partial: true` quando uma página seguinte falhou e você devolve o que já tinha lido: o `next` então retoma na página que falhou, e o servidor não guarda o resultado em cache.
+
+O `owns(url)` diz ao servidor quais URLs são suas ([Registre a Source](#registre-a-source)).
 
 O `prepare()` é opcional. Implemente quando `capabilities()` depender de algo que você lê sob demanda, como um arquivo de login. O servidor espera por ele antes de usar `capabilities()` na chave do cache de busca, e um erro ali faz a chamada falhar.
 
@@ -75,6 +80,8 @@ Uma `Ref` precisa de `source` (o seu id), `key` e `imageUrl`. Todo o resto é op
 ### 1. Informe só o que funciona agora
 
 `capabilities()` diz o que a Source consegue fazer neste momento. O servidor confere isso antes de chamar um método. `requireCapability`, em `src/server/context.ts`, lança um `CapabilityError` quando a Capability é `false` ou quando o método não existe. Mantenha os dois de acordo.
+
+O servidor não chama um método que foi informado como desligado, então diga o porquê em `whyNot(capability)`: o texto termina o erro que o agente lê (`<id> cannot <capability>: <reason>`). Diga o que liga, como a ferramenta `login`. Devolva `undefined` quando não houver o que acrescentar, e nunca um segredo.
 
 ### 2. Deixe o método de fora, ou lance `CapabilityError`
 
@@ -94,7 +101,7 @@ Não devolva uma página vazia para dizer "não consigo". Uma página vazia quer
 
 ### 4. Os cursores são opacos
 
-`Page.next` é uma string que quem chama devolve como `cursor`. Nada fora do seu adaptador a interpreta. Codifique o que precisar (um número de página, um bookmark, quantas Refs de uma página já foram devolvidas) e valide na volta. Um cursor que não decodifica lança `RefusedError`. O Pinterest faz isso em `decodeCursor`, em `src/sources/pinterest/pinterest.ts`.
+`Page.next` é uma string que quem chama devolve como `cursor`. Nada fora do seu adaptador a interpreta. O `limit` pode mudar entre uma página e o `next` dela (o servidor pede só as Refs que faltam), então um número de página não basta: pularia ou repetiria Refs. Codifique o que precisar (um offset, um bookmark mais quantas Refs daquela página já foram devolvidas) e valide na volta. Um cursor que não decodifica lança `RefusedError`. O Pinterest faz isso em `decodeCursor`, em `src/sources/pinterest/pinterest.ts`.
 
 ### 5. Marque como `final` as suas próprias páginas que não são Refs
 
@@ -129,13 +136,17 @@ Nunca ponha um cookie, token ou outro segredo em uma mensagem. O servidor devolv
 
 Não filtre, não remova Reposts, não ranqueie nem monte paletas no adaptador. Devolva o que a Source deu. Se o adaptador precisar descartar algo (o Pinterest descarta anúncios), diga isso em [Fontes](./sources.md).
 
+### 9. Pare quando a chamada for cancelada
+
+Toda leitura recebe `opts.signal`: em `PageOptions` para `search`, `related`, `collection` e `visualSearch`, em `ReadOptions` para `get`, `fetchImage`, `fetchVideo` e `health`. Ele é abortado quando o cliente MCP cancela a chamada, quando o timeout dele a encerra ou quando a conexão fecha. Depois de abortado, não comece mais nenhum pedido e rejeite com `signal.reason` (`signal.throwIfAborted()` faz as duas coisas). Passe o sinal para o `Transport` como `{ signal }` para que um pedido em andamento também termine. O servidor nunca o coloca numa chave de cache e não guarda no cache a página de uma chamada cancelada.
+
 ## Um adaptador mínimo
 
 Este adaptador tem `search` com cursor e `fetchImage` com a checagem de CDN. Ele deixa de fora `related`, `collection`, `get` e `visualSearch`. Salve como `src/sources/example/index.ts`. A API por trás dele é inventada.
 
 ```ts
 import { NetworkError, RefusedError, SourceError } from '../../core/errors.js';
-import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, Ref, Transport } from '../../core/types.js';
+import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, ReadOptions, Ref, Transport } from '../../core/types.js';
 import type { Source } from '../types.js';
 
 const ID = 'example';
@@ -157,14 +168,14 @@ interface ApiItem {
   title?: string;
 }
 
-/** The cursor is ours: base64url of `{ page }`. Callers pass it back and never read it. */
-const encodeCursor = (page: number): string => Buffer.from(JSON.stringify({ page })).toString('base64url');
+/** The cursor is ours: base64url of `{ offset }`. Callers pass it back and never read it. */
+const encodeCursor = (offset: number): string => Buffer.from(JSON.stringify({ offset })).toString('base64url');
 
 function decodeCursor(raw: string): number {
   try {
     const value: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
-    const page = (value as { page?: unknown } | null)?.page;
-    if (typeof page === 'number' && Number.isInteger(page) && page >= 1) return page;
+    const offset = (value as { offset?: unknown } | null)?.offset;
+    if (typeof offset === 'number' && Number.isInteger(offset) && offset >= 0) return offset;
   } catch {
     // fall through to the refusal
   }
@@ -190,11 +201,13 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
   const transport: Transport = opts.transport ?? ((url, init) => fetch(url, init));
 
   /** One request. A refused connection becomes a NetworkError; an HTTP error becomes a SourceError. */
-  async function send(url: string): Promise<Response> {
+  async function send(url: string, signal?: AbortSignal): Promise<Response> {
+    signal?.throwIfAborted(); // a cancelled call starts no request
     let res: Response;
     try {
-      res = await transport(url);
+      res = await transport(url, signal ? { signal } : {});
     } catch (err) {
+      signal?.throwIfAborted(); // a cancel is not a network error
       const host = new URL(url).hostname;
       throw new NetworkError(host, `Network error reaching ${host}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -210,18 +223,28 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
       return { search: true, related: false, collection: false, get: false, visualSearch: false };
     },
 
+    // The server sends a URL here when it is on one of our own hosts. The whole host name, never a suffix.
+    owns(input: string): boolean {
+      try {
+        return ['example.test', CDN_HOST].includes(new URL(input).hostname);
+      } catch {
+        return false;
+      }
+    },
+
     async search(query: string, pageOpts: PageOptions = {}): Promise<Page> {
       const q = query.trim();
       if (!q) throw new RefusedError('A search needs a query');
-      const page = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 1;
+      const offset = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 0;
       const limit = pageOpts.limit ?? DEFAULT_LIMIT;
-      const res = await send(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&per_page=${limit}`);
+      const url = `${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`;
+      const res = await send(url, pageOpts.signal);
       const body = (await res.json()) as { items?: ApiItem[]; has_more?: boolean };
       const refs = (body.items ?? []).map(toRef);
-      return { refs, ...(body.has_more ? { next: encodeCursor(page + 1) } : {}) };
+      return { refs, ...(body.has_more ? { next: encodeCursor(offset + refs.length) } : {}) };
     },
 
-    async fetchImage(url: string, _size: ImageSize): Promise<FetchedImage> {
+    async fetchImage(url: string, _size: ImageSize, readOpts: ReadOptions = {}): Promise<FetchedImage> {
       let parsed: URL;
       try {
         parsed = new URL(url);
@@ -233,7 +256,7 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
         throw new RefusedError(`${url} is not an https ${CDN_HOST} URL. Only this source's CDN is allowed.`);
       }
       // A real adapter maps `_size` onto the CDN's renditions and falls back to the nearest one.
-      const res = await send(parsed.href);
+      const res = await send(parsed.href, readOpts.signal);
       const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       if (!type.startsWith('image/')) {
         throw new RefusedError(`${url} answered with ${type || 'no content type'}, not an image`);
@@ -298,14 +321,14 @@ function fake(reply: (url: string) => Response | Promise<Response>) {
 
 describe('search', () => {
   it('returns Refs and an opaque next cursor, and the cursor fetches page 2', async () => {
-    const t = fake((url) => json({ items: [item(url.includes('page=2') ? 'b' : 'a')], has_more: !url.includes('page=2') }));
+    const t = fake((url) => json({ items: [item(url.includes('offset=1') ? 'b' : 'a')], has_more: !url.includes('offset=1') }));
     const first = await t.src.search('poster', { limit: 1 });
     expect(first.refs.map((r) => r.key)).toEqual(['a']);
     expect(first.next).toBeTypeOf('string');
     const second = await t.src.search('poster', { limit: 1, cursor: first.next });
     expect(second.refs.map((r) => r.key)).toEqual(['b']);
     expect(second.next).toBeUndefined();
-    expect(t.asked[1]).toContain('page=2');
+    expect(t.asked[1]).toContain('offset=1');
   });
 
   it('refuses a cursor that is not ours', async () => {
@@ -380,9 +403,11 @@ const server = createBotticelliServer({
 Nada mais em `src/server/` nomeia uma Source. Ele só enxerga `Source`s ([ADR 0001](../adr/0001-source-adapters.md)). A ordem do array importa em dois lugares:
 
 - `search` vai para toda Source cuja Capability `search` é `true`, a menos que a chamada liste `sources`.
-- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Com qualquer outra entrada (uma URL ou um id), vão para a **primeira** Source do array que tem a Capability. `collection` sempre vai para a primeira Source que a tem, e `look`, `save` e `palette` resolvem uma URL ou um id pela primeira Source que tem `get`.
+- `related` e `get` que recebem um Handle vão para a Source daquela Ref. Em todas as ferramentas, uma URL vai para a Source cujo `owns(url)` diz que ela está em um dos seus hosts. Qualquer outra coisa (um id solto, uma URL sem dona) vai para a **primeira** Source do array que tem a Capability.
 
-Se a nova Source precisar aceitar entradas que a primeira também aceita, discuta o roteamento na issue antes de programar.
+Então implemente `owns`: verdadeiro para uma URL nos seus próprios hosts (páginas, links curtos, CDN), sem rede, comparando o nome do host inteiro. Ele só é opcional para que uma instalação com uma Source funcione sem ele.
+
+Com mais de uma Source, o `search` ranqueia cada uma sozinha e elas se revezam, porque as notas não se comparam entre Sources (só algumas contam saves). Uma Source que falha aparece em `failed`, e as outras ainda respondem.
 
 ## Documentação para atualizar
 
@@ -409,6 +434,7 @@ Uma funcionalidade pronta diz `built (Mx)`. O trabalho planejado diz `planned`. 
 - [ ] Um teste falhou primeiro. `npm run typecheck`, `npm run lint` e `npm test` passam.
 - [ ] `capabilities()` bate com os métodos que existem.
 - [ ] `fetchImage` recusa todo host que não é da própria Source, antes de uma requisição.
+- [ ] `owns` só é verdadeiro para os seus próprios hosts, comparando o nome inteiro.
 - [ ] Os cursores são opacos e validados.
 - [ ] As suas próprias páginas que não são Refs são recusadas com `{ final: true }`.
 - [ ] Nenhum segredo em uma mensagem, um log, uma fixture ou no diff.

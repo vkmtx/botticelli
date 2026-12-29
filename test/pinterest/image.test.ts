@@ -50,7 +50,7 @@ describe('fetchImage', () => {
     expect(img.bytes.byteLength).toBe(7);
     expect(t.asked).toEqual([thumb]);
 
-    for (const [size, rendition] of [['medium', '474x'], ['large', '736x']] as const) {
+    for (const [size, rendition] of [['medium', '474x'], ['large', '1200x']] as const) {
       const u = `https://i.pinimg.com/${rendition}/aa/bb/cc/hash.jpg`;
       expect((await cdn({ [u]: {} }).src.fetchImage(ORIGINAL, size)).url).toBe(u);
     }
@@ -65,7 +65,11 @@ describe('fetchImage', () => {
 
     const b = cdn({ [ORIGINAL]: { type: 'image/png' } });
     expect((await b.src.fetchImage(ORIGINAL, 'large')).url).toBe(ORIGINAL);
-    expect(b.asked).toEqual([r('736x'), ORIGINAL]);
+    expect(b.asked).toEqual([r('1200x'), r('736x'), ORIGINAL]);
+
+    // a small image has no 1200x: large is then what it was before
+    const c = cdn({ [r('736x')]: {} });
+    expect((await c.src.fetchImage(ORIGINAL, 'large')).url).toBe(r('736x'));
   });
 
   it('a url that is not on a size path is fetched as given', async () => {

@@ -1,5 +1,6 @@
 import type {
   Capabilities,
+  Capability,
   CollectionPage,
   FetchedImage,
   FetchedVideo,
@@ -7,6 +8,7 @@ import type {
   ImageSize,
   Page,
   PageOptions,
+  ReadOptions,
   Ref,
   SourceId,
   VisualSearchOptions,
@@ -29,13 +31,26 @@ export interface Source {
   capabilities(): Capabilities;
 
   /**
+   * Why a Capability is off right now and what turns it on (for example a login), for the error an
+   * agent reads. Undefined when it is on, or when there is nothing to add. Never a secret.
+   */
+  whyNot?(capability: Capability): string | undefined;
+
+  /**
+   * Whether this URL is on one of this Source's own hosts (its pages, its short links, its CDN), so the
+   * server sends it here. No network. False for a bare id. Absent: URLs of this Source are only
+   * understood when it is the first Source with the Capability.
+   */
+  owns?(input: string): boolean;
+
+  /**
    * Settle whatever `capabilities()` depends on (for example read a login file) before the server
    * trusts them, for instance to key a cache. Throws when the Source cannot work as configured.
    */
   prepare?(): Promise<void>;
 
   /** Check every Capability with one small real request each. Absent when the Source has no check. */
-  health?(): Promise<HealthReport>;
+  health?(opts?: ReadOptions): Promise<HealthReport>;
 
   /** A message every tool result should carry now (an expired login). Never a secret. */
   notice?(): string | undefined;
@@ -62,7 +77,7 @@ export interface Source {
    * one of this Source's own pages that is not a ref, so the server reports it instead of trying the
    * input as an image URL.
    */
-  get?(ref: string): Promise<Ref>;
+  get?(ref: string, opts?: ReadOptions): Promise<Ref>;
 
   /**
    * Refs that look like this one, or like a region of it (`opts.crop`). `ref` is a page URL, short
@@ -74,7 +89,7 @@ export interface Source {
    * Download an image of a ref at a given size. Only this source's CDN hosts are allowed;
    * anything else throws RefusedError. Falls back to the nearest available rendition.
    */
-  fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
+  fetchImage(url: string, size: ImageSize, opts?: ReadOptions): Promise<FetchedImage>;
 
   /**
    * Download a ref's single-file video (`ref.video.url`: MP4 or fragmented MP4, never HLS). Only this
@@ -82,5 +97,5 @@ export interface Source {
    * when the source has no video to download. The network stays here: the server hands the bytes to
    * a local tool and never gives that tool a URL.
    */
-  fetchVideo?(url: string): Promise<FetchedVideo>;
+  fetchVideo?(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
 }

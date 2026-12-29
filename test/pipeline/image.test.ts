@@ -124,6 +124,157 @@ describe('image', () => {
     });
   });
 
+  describe('JPEG scans', () => {
+    // A 24x16 gradient made for this test, saved progressive by libjpeg: 10 scans.
+    const progressive = new Uint8Array(
+      Buffer.from(
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wgARCAAQABgDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAIE/8QAFgEBAQEAAAAAAAAAAAAAAAAAAAME/9oADAMBAAIQAxAAAAHAlfRSR//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEAAQUCX//EABURAQEAAAAAAAAAAAAAAAAAAAAU/9oACAEDAQE/AalT/8QAFREBAQAAAAAAAAAAAAAAAAAAABT/2gAIAQIBAT8BmTP/xAAUEAEAAAAAAAAAAAAAAAAAAAAg/9oACAEBAAY/Al//xAAWEAEBAQAAAAAAAAAAAAAAAAARACD/2gAIAQEAAT8hZnH/2gAMAwEAAgADAAAAEPff/8QAFREBAQAAAAAAAAAAAAAAAAAAAHH/2gAIAQMBAT8QpT//xAAVEQEBAAAAAAAAAAAAAAAAAAAAcf/aAAgBAgEBPxCUv//EABYQAQEBAAAAAAAAAAAAAAAAAAAREP/aAAgBAQABPxDRVV//2Q==',
+        'base64'
+      )
+    );
+    const segment = (marker: number, body: number[]) => [0xff, marker, (body.length + 2) >> 8, (body.length + 2) & 255, ...body];
+    /** A grey progressive JPEG with this many scans of a few bytes, each of which walks every block. `extra` goes before the first scan. */
+    const manyScans = (scans: number, side = 64, extra: number[] = []): Uint8Array => {
+      const scan = [...segment(0xda, [1, 1, 0, 1, 63, 0]), ...new Array(Math.ceil((Math.ceil((side / 8) ** 2 / 16384) * 15) / 8)).fill(0)];
+      return Uint8Array.from([
+        ...[0xff, 0xd8],
+        ...segment(0xdb, [0, ...new Array(64).fill(1)]),
+        ...segment(0xc2, [8, side >> 8, side & 255, side >> 8, side & 255, 1, 1, 0x11, 0]),
+        ...segment(0xc4, [0x10, 1, ...new Array(15).fill(0), 0xe0]), // one code, '0', and 14 bits: skip 16384 blocks or more
+        ...extra,
+        ...new Array(scans).fill(scan).flat(),
+        ...[0xff, 0xd9],
+      ]);
+    };
+    const spliced = (bytes: Uint8Array, at: number, more: number[]) => Uint8Array.from([...bytes.slice(0, at), ...more, ...bytes.slice(at)]);
+
+    it('decodes an ordinary progressive JPEG, and one with 64 scans', () => {
+      const image = decode(progressive, 'image/jpeg');
+      expect([image.width, image.height]).toEqual([24, 16]);
+      expect(decode(manyScans(64), 'image/jpeg').width).toBe(64);
+    });
+
+    it('refuses more than 64 scans, before the decoder spends time on each', () => {
+      expect(() => decode(manyScans(65), 'image/jpeg')).toThrow(/64 times/);
+      const started = performance.now();
+      expect(() => decode(manyScans(3000, 2048), 'image/jpeg')).toThrow(/64 times/);
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('refuses scans that name the same component again and again', () => {
+      const naming = (perScan: number, scans: number, side = 64): Uint8Array => {
+        const bytes = manyScans(scans, side);
+        const header = Buffer.from(segment(0xda, [1, 1, 0, 1, 63, 0]));
+        const wide = segment(0xda, [perScan, ...new Array(perScan).fill([1, 0]).flat(), 1, 63, 0]);
+        const parts: number[] = [];
+        for (let at = 0; at < bytes.length; ) {
+          const scan = header.equals(bytes.subarray(at, at + header.length));
+          parts.push(...(scan ? wide : [bytes[at]!]));
+          at += scan ? header.length : 1;
+        }
+        return Uint8Array.from(parts);
+      };
+      const started = performance.now();
+      expect(() => decode(naming(255, 1, 2048), 'image/jpeg')).toThrow(/64 times/);
+      expect(() => decode(naming(4, 17), 'image/jpeg')).toThrow(/64 times/);
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    /** A grey JPEG with one scan and no data after it: 16-bit codes, each with 15 more bits, for every coefficient. */
+    const starved = (side: number, lastCoefficient: number, end: number[] = []): Uint8Array =>
+      Uint8Array.from([
+        ...[0xff, 0xd8],
+        ...segment(0xdb, [0, ...new Array(64).fill(1)]),
+        ...segment(0xc2, [8, side >> 8, side & 255, side >> 8, side & 255, 1, 1, 0x11, 0]),
+        ...segment(0xc4, [0x10, ...new Array(15).fill(0), 1, 0x0f]),
+        ...segment(0xda, [1, 1, 0, 1, lastCoefficient, 0]),
+        ...end,
+      ]);
+
+    it('stops at the end of the data, instead of reading on for every block', () => {
+      const started = performance.now();
+      expect(() => decode(starved(2048, 63), 'image/jpeg')).toThrow();
+      expect(() => decode(starved(2048, 63, [0, 0, 0, 0]), 'image/jpeg')).toThrow();
+      // cut inside the scan header, at every byte of it
+      for (let cut = 1; cut <= 8; cut++) expect(() => decode(starved(2048, 63).slice(0, -cut), 'image/jpeg')).toThrow();
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('refuses frame headers that add up to more rows than any image has, before the decoder builds them', () => {
+      const frame = (height: number, width: number, ids: number[], sampling = 0x1f) =>
+        segment(0xc0, [8, height >> 8, height & 255, width >> 8, width & 255, ids.length, ...ids.flatMap((id) => [id, sampling, 0])]);
+      const every = Array.from({ length: 255 }, (_, i) => i);
+      const small = frame(8, 8, [1], 0x11);
+      const file = (...parts: number[][]) => Uint8Array.from([0xff, 0xd8, ...small, ...parts.flat(), 0xff, 0xd9]);
+      const started = performance.now();
+      expect(() => decode(file(...new Array(6).fill(frame(65535, 0, every))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(() => decode(file(...new Array(300).fill(frame(4096, 0, every))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(() => decode(file(frame(65535, 8, new Array(255).fill(1))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('stays quick on headers that overlap all over a large file', () => {
+      const started = performance.now();
+      for (const marker of [0xc0, 0xda]) {
+        const bytes = new Uint8Array(8_000_000).fill(0x11);
+        bytes.set([0xff, 0xd8, ...segment(0xc0, [8, 0, 8, 0, 8, 1, 0x11, 0x11, 0])]);
+        for (let i = 40; i < bytes.length - 12; i += 12) bytes.set([0xff, marker, 0, 0, 8, 0, 1, 0, 1, 255], i);
+        expect(() => decode(bytes, 'image/jpeg')).toThrow();
+      }
+      expect(performance.now() - started).toBeLessThan(1500);
+    });
+
+    it('refuses a scan that goes past the 64 coefficients of a block', () => {
+      expect(() => decode(starved(64, 64, [0, 0xff, 0xd9]), 'image/jpeg')).toThrow(/coefficients/);
+    });
+
+    it('reads a JPEG with other data after its end, as a phone puts a video there', () => {
+      const rand = (() => {
+        let s = 7;
+        return () => {
+          s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+          return s >>> 24;
+        };
+      })();
+      const video = Array.from({ length: 1_000_000 }, rand);
+      for (let i = 0; i < 100; i++) video.splice(i * 1000, 3, 0xff, 0xda, 0);
+      for (let i = 0; i < 20; i++) video.splice(i * 1000 + 500, 8, 0xff, 0xda, 0, 9, 0, 0, 200, 0); // names no component
+      const both = new Uint8Array(progressive.length + video.length);
+      both.set(progressive);
+      both.set(video, progressive.length);
+      expect(decode(both, 'image/jpeg').width).toBe(24);
+    });
+
+    it('counts scans that a wrong segment length hides', () => {
+      // The decoder reads a restart interval as 4 bytes, whatever its length says.
+      const hiding = manyScans(65, 64, [0xff, 0xdd, 0xff, 0xf0, 0, 0]);
+      expect(() => decode(hiding, 'image/jpeg')).toThrow(/64 times/);
+      expect(() => decode(spliced(manyScans(65), 2, [0xff, 0xe0, 0, 0]), 'image/jpeg')).toThrow(/64 times/);
+    });
+
+    it('does not count what a thumbnail or a colour profile holds', () => {
+      const metadata = segment(0xe1, new Array(200).fill([0xff, 0xda]).flat());
+      expect(decode(spliced(progressive, 2, [...metadata, ...metadata]), 'image/jpeg').width).toBe(24);
+    });
+
+    it.each([[[]], [[0xff]], [[0xff, 0xd8]], [[0xff, 0xd8, 0xff]], [[0xff, 0xd8, 0xff, 0xe0]], [[0xff, 0xd8, 0xff, 0xe0, 0xff, 0xff, 1]]])(
+      'ends at once on a file cut short: %j',
+      (bytes) => {
+        expect(() => decode(Uint8Array.from(bytes), 'image/jpeg')).toThrow();
+      }
+    );
+
+    it('reads a large file of markers and nothing else in linear time', () => {
+      const started = performance.now();
+      for (const fill of [[0xff], [0xff, 0xe0, 0, 2], [0xff, 0xe0, 0, 0]]) {
+        const bytes = new Uint8Array(4_000_000).map((_, i) => fill[i % fill.length]!);
+        bytes.set([0xff, 0xd8]);
+        expect(() => decode(bytes, 'image/jpeg')).toThrow();
+      }
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
+  });
+
   it('refuses a file too short to be a PNG', () => {
     expect(() => decode(new Uint8Array(10), 'image/png')).toThrow(/PNG/);
   });
