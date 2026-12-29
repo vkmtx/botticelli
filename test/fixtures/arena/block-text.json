@@ -1,0 +1,28 @@
+{
+ "id": 4929062,
+ "type": "Text",
+ "created_at": "2019-08-31T07:19:21Z",
+ "updated_at": "2026-12-09T16:26:47Z",
+ "base_type": "Block",
+ "title": null,
+ "state": "available",
+ "visibility": "public",
+ "comment_count": 0,
+ "metadata": null,
+ "source": null,
+ "description": null,
+ "user": {
+  "id": 1,
+  "type": "User",
+  "name": "Ada Example",
+  "slug": "ada-example",
+  "username": "ada-example",
+  "avatar": null,
+  "initials": "AE"
+ },
+ "content": {
+  "markdown": "Some *words* about it.",
+  "html": "<p>Some <em>words</em> about it.</p>",
+  "plain": "Some words about it."
+ }
+}
