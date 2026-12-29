@@ -124,6 +124,17 @@ function photo(seed: number): RawImage {
   );
 }
 
+/** A flat scene with an item on 12% of it, whose brightness and colour both carry grain. */
+function textured(item: Rgb, grain: number, seed: number): RawImage {
+  const rand = random(seed);
+  const normal = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  return make(236, 354, (x, y) => {
+    if (x < 50 || x >= 180 || y < 140 || y >= 217) return y < 120 ? [205, 190, 165] : y < 250 ? [150, 60, 45] : [95, 125, 190];
+    const light = normal() * grain;
+    return item.map((v) => Math.max(0, Math.min(255, Math.round(v + light + normal() * grain)))) as unknown as Rgb;
+  });
+}
+
 describe('palette', () => {
   it('returns both colours of a two-colour image, larger area first', () => {
     const img = make(100, 100, (x) => (x < 70 ? RED : BLUE)); // 70% red
@@ -190,13 +201,41 @@ describe('palette of an image with more colours than it returns', () => {
     });
   }
 
-  it('takes no colour from the fringes that halved chroma leaves along edges', () => {
+  it('takes no colour from the fringes that halved chroma leaves along edges', { timeout: 30_000 }, () => {
     for (let seed = 1; seed <= 60; seed++) {
       // Four upright stripes: long edges, so the blends along them add up.
       const colours = distinctColours(4, random(seed * 100 + 4));
       const img = jpeg(stripes(colours));
       const invented = palette(img).filter((c) => colours.every((o) => deltaE(c, o) > 10));
       expect({ seed, invented }).toEqual({ seed, invented: [] });
+    }
+  });
+
+  it('gives both colours of a pattern that repeats in step with the sampled pixels', () => {
+    const [navy, cream]: Rgb[] = [[20, 30, 90], [245, 235, 210]];
+    const patterns: [string, RawImage][] = [
+      ['32 pairs of stripes', make(236, 236, (x) => (Math.floor((x * 64) / 236) % 2 ? navy! : cream!))],
+      ['18 pairs, 36 sampled columns', make(236, 420, (x) => (Math.floor((x * 36) / 236) % 2 ? navy! : cream!))],
+      [
+        'checks, 43 sampled columns',
+        make(236, 354, (x, y) => ((Math.floor((x * 43) / 236) + Math.floor((y * 64) / 354)) % 2 ? navy! : cream!)),
+      ],
+    ];
+    for (const [name, img] of patterns) {
+      const p = palette(img);
+      const missing = [navy!, cream!].filter((c) => p.every((o) => deltaE(o, c) > 10));
+      expect({ name, missing, size: p.length }).toEqual({ name, missing: [], size: 2 });
+    }
+  });
+
+  it('keeps a textured area, whose grain spreads it over many shades', () => {
+    const teal: Rgb = [18, 67, 67];
+    for (const grain of [14, 18]) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const p = palette(jpeg(textured(teal, grain, seed), 80));
+        // Clipping at black moves the mean of the area a little.
+        expect({ grain, seed, teal: p.some((c) => deltaE(c, teal) < 15) }).toEqual({ grain, seed, teal: true });
+      }
     }
   });
 

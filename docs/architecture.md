@@ -154,7 +154,7 @@ The Pipeline is source-agnostic. Every step is a pure function of its input. It 
 | Image code | `decode`, `resize`, `encodeJpeg` | JPEG and PNG in pure JS. Refuses images over 4096 px a side |
 | Filters | `applyFilters` | Drops refs and says why. See below |
 | Dedupe | `dhash`, `hamming`, `dedupe` | 64-bit difference hash of the thumbnail. A Repost is a ref within 6 bits of one already kept whose pixels also match |
-| Palette | `palette`, `mergePalettes` | Up to 5 colours of the image. K-means in L\*a\*b\* over at most 64×64 pixels finds 16 clusters. Near ones merge, tiny ones and blends along edges are dropped, and the rest are chosen by size and difference. `mergePalettes` builds one palette for a set |
+| Palette | `palette`, `mergePalettes` | Up to 5 colours of the image. K-means in L\*a\*b\* over at most 64×64 pixels finds 16 clusters. Near ones merge, and so do the small pieces of one grainy area. Tiny ones and blends along edges are dropped, and the rest are chosen by size and difference. `mergePalettes` builds one palette for a set |
 | Rank | `rank` | Stable sort over the Source's order: low-res refs go last, and a known save count raises a ref. With no saves the order is the Source's own. Origin and size do not count |
 | Sheet | `renderSheet` | One JPEG grid with a number in each cell's corner. At most 36 tiles, never over 1568×1568 px by default: it picks the columns that give the largest tiles. With `shapeToContent` the cells take the images' own shape and nothing is enlarged |
 

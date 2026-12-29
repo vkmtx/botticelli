@@ -79,6 +79,14 @@ describe('findProgram on Windows', () => {
     }
     expect(m.asked).toEqual([]);
   });
+
+  it('refuses a path with a root but no drive, which means another file on each drive', () => {
+    const m = windows(['C:\\tools\\ffmpeg.exe'], { PATH: 'C:\\b' });
+    for (const p of ['\\tools\\ffmpeg.exe', '/tools/ffmpeg.exe']) {
+      expect(() => m.find(p), p).toThrow(/BOTTICELLI_FFMPEG.*no drive.*absolute path/s);
+    }
+    expect(m.asked).toEqual([]);
+  });
 });
 
 describe('findProgram elsewhere', () => {

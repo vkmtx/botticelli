@@ -17,21 +17,27 @@ const TINY_SHARE = 0.01;
 const SMALL_SHARE = 0.04;
 /** How far outside that range, in luma or chroma (0-255), a blend may fall after JPEG. */
 const MIX_TOLERANCE = 12;
+/** Grain spreads one area over many shades: clusters this close to its colour can be part of it. */
+const SHADE_DELTA_E = 25;
 /** An unchosen colour this close to a chosen one counts towards that one's dominance. */
 const ABSORB_DELTA_E = 25;
 const MERGE_DELTA_E = 8;
 const SEED = 0x5eed;
 const MAX_ITERATIONS = 10;
-/** Over this many pixels, k-means fits its centres on every other one, to stay fast. */
+/** Over this many pixels, k-means fits its centres on half of them, to stay fast. */
 const FIT_ALL = 1024;
 const MAX_DISTINCT = 128;
 const COMPRESS_TO = 64;
 const COMPRESS_ITERATIONS = 8;
 
-function srgbToLinear(v: number): number {
+function toLinear(v: number): number {
   const s = v / 255;
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
+
+/** Pixels are whole numbers, so the power is worked out once for each. */
+const LINEAR = Array.from({ length: 256 }, (_, v) => toLinear(v));
+const srgbToLinear = (v: number) => (Number.isInteger(v) ? LINEAR[v]! : toLinear(v));
 
 /** sRGB (0-255) to CIE L*a*b* under D65. */
 function rgbToLab(r: number, g: number, b: number): Vec {
@@ -119,9 +125,15 @@ function mergeClose(buckets: Bucket[]): Bucket[] {
  * large sample are fitted on half of it, and then every pixel joins its nearest one.
  */
 function cluster(labs: Vec[], k: number): Int32Array {
-  const fit = labs.length > FIT_ALL ? labs.filter((_, i) => i % 2 === 0) : labs;
-  // k-means++ initialisation.
   const rand = prng(SEED);
+  let fit = labs;
+  if (labs.length > FIT_ALL) {
+    // One of each two neighbours, at random: a fixed step would see only one colour of a pattern
+    // that repeats in step with the sample.
+    fit = [];
+    for (let i = 0; i < labs.length; i += 2) fit.push(labs[Math.min(labs.length - 1, i + (rand() < 0.5 ? 0 : 1))]!);
+  }
+  // k-means++ initialisation.
   const centres: Vec[] = [fit[Math.floor(rand() * fit.length)]!];
   const nearest = fit.map((p) => dist2(p, centres[0]!));
   while (centres.length < Math.min(k, fit.length)) {
@@ -163,8 +175,11 @@ function cluster(labs: Vec[], k: number): Int32Array {
     sums.fill(0);
     counts.fill(0);
     for (let i = 0; i < fit.length; i++) {
-      const c = closest(fit[i]!);
-      for (let d = 0; d < 3; d++) sums[c * 3 + d]! += fit[i]![d]!;
+      const p = fit[i]!;
+      const c = closest(p);
+      sums[c * 3]! += p[0];
+      sums[c * 3 + 1]! += p[1];
+      sums[c * 3 + 2]! += p[2];
       counts[c]!++;
       if (assign[i] !== c) {
         assign[i] = c;
@@ -187,6 +202,41 @@ function coversArea(members: number[], label: Int32Array, cell: number[], grid: 
     // Outside the image, or transparent, says nothing against it.
     return around.every((q) => (grid[q] ?? -1) < 0 || label[grid[q]!] === label[i]);
   });
+}
+
+/**
+ * A grainy area may be in clusters that are each small and full of holes, and that look like
+ * blends of each other. So the clusters that are no colour `alone` are joined around one shade
+ * and judged together: when they hold `large` pixels and cover an area, they are one colour.
+ */
+function joinShades(
+  clusters: Bucket[],
+  alone: Bucket[],
+  label: Int32Array,
+  large: number,
+  covers: (members: number[], label: Int32Array) => boolean
+): { areas: Bucket[]; rest: Bucket[] } {
+  const areas = [...alone];
+  let rest = clusters.filter((b) => !areas.includes(b));
+  for (const seed of [...rest]) {
+    if (!rest.includes(seed)) continue;
+    const centre = labOf(seed);
+    const shades = rest.filter((b) => deltaE76(labOf(b), centre) <= SHADE_DELTA_E);
+    if (shades.length < 2 || shades.reduce((sum, b) => sum + b.weight, 0) < large) continue;
+    const joined: Bucket = { weight: 0, r: 0, g: 0, b: 0, members: shades.flatMap((b) => b.members!) };
+    for (const b of shades) {
+      joined.weight += b.weight;
+      joined.r += b.r;
+      joined.g += b.g;
+      joined.b += b.b;
+    }
+    const merged = label.slice();
+    for (const i of joined.members!) merged[i] = clusters.length; // a label no cluster has
+    if (!covers(joined.members!, merged)) continue;
+    areas.push(joined);
+    rest = rest.filter((b) => !shades.includes(b));
+  }
+  return { areas, rest };
 }
 
 /**
@@ -329,15 +379,22 @@ export function palette(img: RawImage, k = 5): string[] {
     return near >= min;
   };
   const coloured = (b: Bucket) => ({ bucket: b, colour: coreColour(b.members!, rgb, labs, labOf(b)) });
-  const sized = clusters.filter((b) => b.weight >= min).map(coloured);
-  const candidates = sized
-    .filter(({ bucket, colour }) => {
-      if (bucket.weight >= rgb.length * SMALL_SHARE || coversArea(bucket.members!, label, cell, grid, w)) return true;
-      const others = sized.filter((o) => o.bucket !== bucket).map((o) => o.colour);
-      return !isMix(colour, others);
-    })
+  const covers = (members: number[], of: Int32Array) => coversArea(members, of, cell, grid, w);
+  const large = rgb.length * SMALL_SHARE;
+  const alone = clusters.filter((b) => b.weight >= large || (b.weight >= min && covers(b.members!, label)));
+  const { areas, rest } = joinShades(clusters, alone, label, large, covers);
+  const sure = areas.map(coloured);
+  const small = rest.filter((b) => b.weight >= min).map(coloured);
+  // Two small shades of one colour are no edge, so neither makes the other a blend.
+  const ends = ({ bucket, colour }: (typeof small)[number]) => {
+    const lab = rgbToLab(...colour);
+    const unlike = small.filter((o) => o.bucket !== bucket && deltaE76(rgbToLab(...o.colour), lab) > SHADE_DELTA_E);
+    return [...sure, ...unlike].map((o) => o.colour);
+  };
+  const candidates = [...sure, ...small.filter((s) => !isMix(s.colour, ends(s)))]
     .map(({ bucket, colour }) => candidate(colour, bucket.weight))
-    .filter(supported);
+    .filter(supported)
+    .sort((a, b) => b.weight - a.weight || (a.hex < b.hex ? -1 : 1));
   // Noise can leave no cluster that qualifies; an image with opaque pixels still has a colour.
   if (candidates.length > 0) return choose(candidates, k);
   const { colour, bucket } = coloured(clusters[0]!);

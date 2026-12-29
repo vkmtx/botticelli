@@ -36,10 +36,11 @@ export function findProgram(name: string, { platform, env, cwd, isFile }: Lookup
     // The program starts in another folder, so a relative path is fixed to the server's one first.
     return name.includes('/') && !path.posix.isAbsolute(name) ? path.posix.resolve(cwd, name) : name;
   }
-  if (path.win32.isAbsolute(name)) return name;
+  if (FULL_PATH.test(name)) return name;
   if (/[\\/:]/.test(name)) {
+    const problem = path.win32.isAbsolute(name) ? 'has no drive' : 'is a relative path';
     throw new Error(
-      `BOTTICELLI_FFMPEG is a relative path (${JSON.stringify(name)}), which is not accepted on Windows. ` +
+      `BOTTICELLI_FFMPEG ${problem} (${JSON.stringify(name)}), which is not accepted on Windows. ` +
         'Set it to the absolute path of ffmpeg.exe, or unset it to use the one on PATH'
     );
   }
