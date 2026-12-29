@@ -92,7 +92,7 @@ function guardScans(bytes: Uint8Array): void {
     if (named < count) continue;
     // Cut short, it would take the end marker of `endMarked` for its own bytes.
     if (found + 8 + 2 * count > buffer.length) throw new Error('Refusing JPEG that ends inside a scan header');
-    if (buffer[found + 6 + 2 * count]! > 63) throw new Error('Refusing JPEG with a scan past the 64 coefficients of a block');
+    if (count > 0 && buffer[found + 6 + 2 * count]! > 63) throw new Error('Refusing JPEG with a scan past the 64 coefficients of a block');
     walks += Math.max(1, count);
     if (walks > MAX_WALKS) throw new Error(`Refusing JPEG whose scans go over the image more than ${MAX_WALKS} times`);
   }
