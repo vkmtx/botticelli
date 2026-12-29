@@ -53,7 +53,7 @@ function peekJpegSize(bytes: Uint8Array): { width: number; height: number } | un
 /**
  * The ids of the components in every frame header jpeg-js could take, wherever something looks like one. It
  * stops at a frame that is too large or has a sampling factor of 0, so those have none. Refuses a file whose frames
- * together are too much work: one odd frame is allowed, because data after the end of the image can look like it.
+ * together are too much work. Data after the end of the image can look like a frame: most of it fits the limit.
  */
 function componentIds(jpegBytes: Buffer): Set<number> {
   const ids = new Set<number>();
