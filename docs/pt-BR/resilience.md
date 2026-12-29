@@ -64,6 +64,7 @@ Os placeholders são `{name}` dentro de qualquer string, inclusive em valores an
 - Arquivo: `BOTTICELLI_ENDPOINTS_FILE`, senão `~/.config/botticelli/endpoints.json`. A pasta é criada se não existir. No macOS e no Linux o arquivo é gravado só para o dono (`0600`, também por cima de um arquivo antigo).
 - O arquivo é um objeto JSON do nome da Capability para uma lista de Candidates. Entradas com formato ruim são ignoradas. Um arquivo ilegível conta como vazio.
 - O arquivo é lido uma vez, quando a Source Pinterest é criada. Um processo em execução não o lê de novo para escolher um Candidate. Antes de gravar uma promoção, ele lê o arquivo de novo e muda só aquela Capability, então vários servidores no mesmo arquivo guardam o que cada um aprendeu. O arquivo novo substitui o antigo de uma vez, então nenhum processo lê metade dele.
+- O arquivo pode ser um link simbólico, por exemplo para os seus dotfiles. O link fica, e o arquivo para o qual ele aponta é gravado, ou criado quando ainda não existe.
 - `promote` nunca lança erro. Se não conseguir escrever, imprime `[botticelli] could not save endpoint registry to <file>: <reason>` no stderr e segue em frente.
 
 Para consertar um endpoint quebrado por conta própria, adicione um Candidate. Veja [CONTRIBUTING.md](../../CONTRIBUTING.md#fixing-a-broken-endpoint).
@@ -103,7 +104,7 @@ Antes do failover, o transporte tenta de novo respostas `429` e `5xx` duas vezes
 - Uma página é nova quando traz um pin que a chamada ainda não leu, mesmo um que o filtro de mídia descarta.
 - Depois de duas páginas seguidas sem nada de novo, cada uma já relida, a chamada termina com o que tem. O `next` continua dali.
 - Uma chamada lê no máximo 12 páginas.
-- Quando uma releitura falha, vale a página já lida. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
+- Quando uma releitura falha, vale a página já lida, se ela trouxe algum pin novo. Uma página que não trouxe nenhum conta como uma página que falhou. Quando uma página seguinte falha (um limite de taxa, um erro do servidor, uma conexão que caiu), a chamada devolve as Refs que tem, e o `next` retoma na página que falhou. Uma chamada só falha quando não tem nada para devolver.
 
 ## Timeouts
 
@@ -151,7 +152,7 @@ O que o Hunter se recusa a guardar, porque uma requisição capturada é dado de
 
 - Uma vez por Capability por processo. Todos os chamadores dividem essa caçada: uma chamada que falha enquanto ela roda espera por ela e depois repete o resultado com a própria busca. Uma caçada que falhou não se repete até o servidor reiniciar.
 - Nenhuma caçada num erro de rede, numa entrada recusada, numa Capability sem suporte, ou numa chamada com `cursor` (essa chamada tem que ficar no endpoint que emitiu o cursor).
-- Nenhuma caçada quando o endpoint está bem e a resposta é sobre outra coisa: um limite de requisições (`429`), um erro do servidor (`5xx`) como última resposta, ou um `404` com o `Pin not found` ou `Board not found` do próprio Pinterest. Uma chamada assim não gasta a caçada da sua Capability. Um nome de recurso que o Pinterest não conhece mais também responde `404`, mas sem `resource_response` (medido em 2026-12-28), então ele ainda aciona uma caçada.
+- Nenhuma caçada quando o endpoint está bem e a resposta é sobre outra coisa: um limite de requisições (`429`), um erro do servidor (`5xx`) como última resposta, ou um `404` com o `Pin not found` ou `Board not found` do próprio Pinterest. Uma recusa por falta de login (`401` ou `412`) não conta como última resposta: sem login, o reserva do `related` sempre dá uma, e ela não esconde um `5xx` do endpoint anterior. Uma chamada assim não gasta a caçada da sua Capability. Um nome de recurso que o Pinterest não conhece mais também responde `404`, mas sem `resource_response` (medido em 2026-12-28), então ele ainda aciona uma caçada.
 - `BOTTICELLI_HUNTER=off` o desliga, no caminho automático e no `health` ([Configuração](./configuration.md#variáveis-de-ambiente-prontas)).
 - Com login, o navegador recebe os cookies do login, só para `.pinterest.com`. Nenhum valor de cookie aparece num motivo, num log ou no resultado de uma ferramenta ([ADR 0004](../adr/0004-optional-login.md)).
 - O navegador passa pelo mesmo proxy de toda outra requisição (`BOTTICELLI_PROXY`, depois as variáveis padrão). Um `usuário:senha` na URL do proxy vai para o navegador separado do servidor e nunca aparece num motivo ou num log.

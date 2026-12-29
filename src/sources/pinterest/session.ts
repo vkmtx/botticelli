@@ -4,6 +4,8 @@
 export interface Session {
   /** Cookie and CSRF headers to add to the next request. Empty before the first answer. */
   headers(): Record<string, string>;
+  /** A copy of the cookies it holds now. Secrets: only for another session, never for a message. */
+  cookies(): Map<string, string>;
   /** Remember the cookies an answer sets. */
   absorb(res: Response): void;
   /** Forget what the answers set. A degraded session keeps serving the same short feed. A seeded session goes back to its seed. */
@@ -43,6 +45,10 @@ export function createSession(seed?: Map<string, string>): Session {
       const csrf = jar.get('csrftoken');
       if (csrf) out['X-CSRFToken'] = csrf;
       return out;
+    },
+
+    cookies() {
+      return new Map(jar);
     },
 
     absorb(res) {

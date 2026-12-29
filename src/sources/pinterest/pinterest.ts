@@ -702,11 +702,22 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
    * answers only to a login, is asked: only its refusal counts, never a failure to answer. Calls at the same
    * time share the question, so it takes no cancel, and its answer stands for a while: a session that works
    * is not asked about on every request. True too when `sent` is no longer the login in use.
+   * It asks with the cookies `sent` holds now, which Pinterest may have renewed since the file was read.
+   * When those are refused, the ones in the file are asked about: if they still work, `sent` goes back to them.
    */
   function loginRefused(sent: Session): Promise<boolean> {
     if (sent !== session || !login) return Promise.resolve(true);
     if (loginCheck?.of !== sent || Date.now() - loginCheck.at >= LOGIN_CHECK_MS) {
-      loginCheck = { of: sent, at: Date.now(), refused: probeLogin(login.jar).then((answer) => answer === false) };
+      const fromFile = login.jar;
+      const check = async (): Promise<boolean> => {
+        const held = sent.cookies();
+        if ((await probeLogin(held)) !== false) return false;
+        if (held.size === fromFile.size && [...held].every(([name, value]) => fromFile.get(name) === value)) return true;
+        const answer = await probeLogin(fromFile);
+        if (answer === true) sent.reset();
+        return answer === false;
+      };
+      loginCheck = { of: sent, at: Date.now(), refused: check() };
     }
     return loginCheck.refused;
   }
@@ -737,7 +748,10 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
 
     const failures: string[] = [];
     let status: number | undefined;
-    /** The last answer; a 5xx here is Pinterest being down, not a moved endpoint. */
+    /**
+     * The last answer that says something about an endpoint; a 5xx here is Pinterest being down, not a moved
+     * endpoint. A login refusal does not count: logged out, the login-only fallback always gives one.
+     */
     let last: SourceError | undefined;
     /** A rate limit or a missing item settles it, whatever a later endpoint adds. */
     let settled = false;
@@ -753,7 +767,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
         if (!(err instanceof SourceError)) throw err;
         failures.push(err.message);
         status = err.status ?? status;
-        last = err;
+        if (err.status !== 401 && err.status !== 412) last = err;
         settled ||= err.status === 429 || isMissingItem(err);
       }
     }
@@ -950,8 +964,9 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
           }
         } catch (err) {
           signal?.throwIfAborted();
-          // a re-read is a precaution: when it fails, the page already read stands
-          if (best && isFailedRead(err)) return { ...best, stale };
+          // a re-read is a precaution: when it fails, a page that brought pins stands. One that brought none
+          // is a page still to be read: its `-end-` is not the end of the feed.
+          if (best && distinct.size > known && isFailedRead(err)) return { ...best, stale };
           throw err;
         }
         const { refs: all, raw } = extractRefs(reply.body);

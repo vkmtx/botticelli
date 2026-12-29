@@ -97,6 +97,44 @@ describe('a page that fails late in a call', () => {
     expect(refIds(value)).toEqual(ids(1, 20));
     expect(value?.next).toBeUndefined();
   });
+
+  it.each(failures)('%s on the re-read of a later page that only repeated: next resumes at that page', async (_n, fail) => {
+    let broken = true;
+    const f = feed((_name, bm, n) => {
+      if (bm === '') return json(rr(range(1, 25), 'b1'));
+      if (!broken) return json(rr(range(26, 50), '-end-'));
+      return n === 1 ? json(rr(range(1, 25), '-end-')) : fail();
+    });
+    const first = await settle(() => f.src.search('cats', { limit: 50 }));
+    expect(refIds(first.value)).toEqual(ids(1, 25));
+    expect(first.value?.partial).toBe(true);
+    expect(decodeCursor(first.value?.next)).toEqual({ r: 'BaseSearchResource', bm: 'b1', skip: 0 });
+
+    broken = false;
+    const second = await settle(() => f.src.search('cats', { limit: 25, cursor: first.value?.next }));
+    expect(refIds(second.value)).toEqual(ids(26, 50));
+  });
+
+  it('a board says the same when the re-read of an empty later page fails', async () => {
+    const f = feed((name, bm, n) => {
+      if (name === 'BoardResource') return json(rr({ id: '555', name: 'B', pin_count: 500 }));
+      if (bm === '') return json(rr(range(1, 25), 'b1'));
+      return n === 1 ? json(rr([], '-end-')) : json({}, 429);
+    });
+    const { value } = await settle(() => f.src.collection!('u/b', { limit: 50 }));
+    expect(refIds(value)).toEqual(ids(1, 25));
+    expect(value?.partial).toBe(true);
+    expect(decodeCursor(value?.next)).toEqual({ r: 'BoardFeedResource', bm: 'b1', skip: 0 });
+  });
+
+  it('a first page whose pins the media filter drops still stands when its re-read fails', async () => {
+    const f = feed((name, _bm, n) => {
+      if (name === 'BoardResource') return json(rr({ id: '555', name: 'B', pin_count: 30 }));
+      return n === 1 ? json(rr(range(1, 20), '-end-')) : json({}, 429);
+    });
+    const { value } = await settle(() => f.src.collection!('u/b', { limit: 30, media: 'video' }));
+    expect(value?.refs).toEqual([]);
+  });
 });
 
 describe('a feed that repeats itself', () => {

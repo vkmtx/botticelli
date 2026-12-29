@@ -125,6 +125,54 @@ describe('a session Pinterest quietly serves as logged out', () => {
     expect(t.probes()).toHaveLength(2);
   });
 
+  /** The first answer renews the session cookie to SESS2; the second one comes back as logged out. */
+  const renewing = (visualSearch: (c: Call) => Response) => {
+    const t = make((c) => {
+      if (c.name === VS) return visualSearch(c);
+      const nth = t.calls.filter((x) => x.name !== VS).length;
+      const res = ok(c.name);
+      if (nth === 1) res.headers.append('set-cookie', `_pinterest_sess=${SESS2}; Path=/`);
+      return nth === 2 ? asLoggedOut(res) : res;
+    }, write(tmpFile('pinterest.cookie'), SESS));
+    return t;
+  };
+  const threeSearches = async (t: ReturnType<typeof make>) => {
+    for (const q of ['a', 'b', 'c']) await t.src.search(q, { limit: 1 });
+  };
+
+  it('the session asked about is the one in use: a renewed cookie that works is kept, though the one in the file no longer does', async () => {
+    const t = renewing(siteFor(SESS2));
+    await threeSearches(t);
+    expect(t.probes()).toEqual([{ name: VS, cookie: `_pinterest_sess=${SESS2}` }]);
+    expect(t.calls.at(-1)).toEqual({ name: 'BaseSearchResource', cookie: `_pinterest_sess=${SESS2}` });
+    expect(t.src.notice!()).toBeUndefined();
+  });
+
+  it('when only the cookies of the file still work, the session goes back to them', async () => {
+    const t = renewing(siteFor(SESS));
+    await threeSearches(t);
+    expect(t.probes().map((c) => c.cookie)).toEqual([`_pinterest_sess=${SESS2}`, `_pinterest_sess=${SESS}`]);
+    expect(t.calls.at(-1)).toEqual({ name: 'BaseSearchResource', cookie: `_pinterest_sess=${SESS}` });
+    expect(t.src.notice!()).toBeUndefined();
+    expect(t.src.capabilities().visualSearch).toBe(true);
+  });
+
+  it('when Pinterest refuses both, the login is dropped with the notice', async () => {
+    const t = renewing(() => refused());
+    await threeSearches(t);
+    expect(t.probes()).toHaveLength(2);
+    expect(t.calls.at(-1)!.cookie).toBeNull();
+    expect(t.src.notice!()).toContain('The Pinterest session expired');
+    noSecrets(t.src.notice!());
+  });
+
+  it('a refusal of the renewed cookies with no answer about the ones in the file proves nothing: the login stays', async () => {
+    const t = renewing((c) => (c.cookie?.includes(SESS2) ? refused() : new Response('gone', { status: 404 })));
+    await threeSearches(t);
+    expect(t.src.notice!()).toBeUndefined();
+    expect(t.calls.at(-1)!.cookie).toBe(`_pinterest_sess=${SESS2}`);
+  });
+
   it('logged out, the same cookie means nothing', async () => {
     const t = make((c) => asLoggedOut(ok(c.name)), tmpFile('pinterest.cookie'));
     await t.src.search('cats', { limit: 1 });

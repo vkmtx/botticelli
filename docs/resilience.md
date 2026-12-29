@@ -64,6 +64,7 @@ Placeholders are `{name}` inside any string, including nested values. They are f
 - File: `BOTTICELLI_ENDPOINTS_FILE`, else `~/.config/botticelli/endpoints.json`. The folder is created if missing. The file is written owner-only (`0600`, also over an older file) on macOS and Linux.
 - The file is a JSON object from Capability name to an array of Candidates. Entries with a bad shape are ignored. An unreadable file counts as empty.
 - The file is read once when the Pinterest source is created. A running process does not re-read it to choose a Candidate. Before it saves a promotion, it reads the file again and changes only that Capability, so several servers on one file keep what each other learned. The new file replaces the old one in one step, so no process reads half of it.
+- The file can be a symlink, for example into your dotfiles. The link stays, and the file it points at is written, or created when it is not there yet.
 - `promote` never throws. If it cannot write, it prints `[botticelli] could not save endpoint registry to <file>: <reason>` to stderr and carries on.
 
 To fix a broken endpoint yourself, add a Candidate. See [CONTRIBUTING.md](../CONTRIBUTING.md#fixing-a-broken-endpoint).
@@ -103,7 +104,7 @@ Pinterest sometimes ignores the bookmark and replays page one marked `-end-`. Th
 - A page is new when it brings a pin the call has not read yet, also one that the media filter drops.
 - After two pages in a row with nothing new, each already re-read, the call ends with what it has. `next` goes on from there.
 - One call reads at most 12 pages.
-- When a re-read fails, the page already read stands. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
+- When a re-read fails, the page already read stands if it brought a new pin. A page that brought none counts as a page that failed. When a later page fails (a rate limit, a server error, a dropped connection), the call returns the Refs it has, and `next` resumes at the page that failed. A call fails only when it has nothing to return.
 
 ## Timeouts
 
@@ -151,7 +152,7 @@ What the Hunter refuses to persist, because a sniffed request is third-party inp
 
 - Once per Capability per process. Every caller shares that one hunt: a call that fails while it runs waits for it, then replays the result with its own query. A failed hunt is not retried until the server restarts.
 - No hunt on a network error, a refused input, an unsupported Capability, or a call with a `cursor` (that call must stay on the endpoint that issued the cursor).
-- No hunt when the endpoint is fine and the answer is about something else: a rate limit (`429`), a server error (`5xx`) as the last answer, or a `404` with Pinterest's own `Pin not found` or `Board not found`. Such a call does not use up the hunt of its Capability. A resource name Pinterest no longer knows also answers `404`, but with no `resource_response` (measured 2026-12-28), so it still starts a hunt.
+- No hunt when the endpoint is fine and the answer is about something else: a rate limit (`429`), a server error (`5xx`) as the last answer, or a `404` with Pinterest's own `Pin not found` or `Board not found`. A login refusal (`401` or `412`) does not count as the last answer: logged out, the fallback of `related` always gives one, and it does not hide a `5xx` from the endpoint before it. Such a call does not use up the hunt of its Capability. A resource name Pinterest no longer knows also answers `404`, but with no `resource_response` (measured 2026-12-28), so it still starts a hunt.
 - `BOTTICELLI_HUNTER=off` turns it off, for the automatic path and for `health` ([Configuration](./configuration.md#environment-variables-built)).
 - With a login, the browser gets the login cookies, scoped to `.pinterest.com` only. No cookie value appears in a reason, a log or a tool result ([ADR 0004](./adr/0004-optional-login.md)).
 - The browser goes through the same proxy as every other request (`BOTTICELLI_PROXY`, then the standard variables). A `user:pass` in the proxy URL is handed to the browser apart from the server and never appears in a reason or a log.

@@ -341,6 +341,22 @@ describe('auto-hunt runs only when the endpoint itself failed', () => {
     expect(t.launchBrowser).not.toHaveBeenCalled();
   });
 
+  it.each([401, 412])('a server error opens no browser when the login-only fallback refuses with %i after it, and the hunt is not used up', async (refusal) => {
+    const table: Record<string, Reply[]> = {
+      RelatedPinFeedResource: [json({}, 503)],
+      RelatedModulesResource: [json(fixture('related-modules-login-required.json'), refusal)],
+    };
+    const t = site(table);
+    const err = await failure(() => t.src.related!('777'));
+    expect(err.message).toMatch(/RelatedPinFeedResource: HTTP 503; RelatedModulesResource: Login required\.$/);
+    expect(t.launchBrowser).not.toHaveBeenCalled();
+
+    // the endpoint really moves later: the hunt is still there
+    table.RelatedPinFeedResource = [unknownResource()];
+    await failure(() => t.src.related!('777'));
+    expect(t.launchBrowser).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['the shape Pinterest answers for an unknown resource', unknownResource],
     ['a 404 with no body to read', () => new Response('gone', { status: 404 })],
