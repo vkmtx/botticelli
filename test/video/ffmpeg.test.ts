@@ -12,7 +12,7 @@ const hasFfmpeg = spawnSync(process.env.BOTTICELLI_FFMPEG || 'ffmpeg', ['-versio
 
 describe('ffmpeg adapter without ffmpeg', () => {
   it('a missing binary says ffmpeg is needed, how to get it and BOTTICELLI_FFMPEG', async () => {
-    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: '/nonexistent/ffmpeg' } });
+    const frames = createFfmpegFrames({ env: { BOTTICELLI_FFMPEG: path.resolve('/nonexistent/ffmpeg') } });
     for (const run of [() => frames.extract('/tmp/x.mp4', [0], 320), () => frames.duration('/tmp/x.mp4')]) {
       const err = await run().then(
         () => undefined,
