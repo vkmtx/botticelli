@@ -214,6 +214,7 @@ describe('image', () => {
       })();
       const video = Array.from({ length: 1_000_000 }, rand);
       for (let i = 0; i < 100; i++) video.splice(i * 1000, 3, 0xff, 0xda, 0);
+      for (let i = 0; i < 20; i++) video.splice(i * 1000 + 500, 8, 0xff, 0xda, 0, 9, 0, 0, 200, 0); // names no component
       const both = new Uint8Array(progressive.length + video.length);
       both.set(progressive);
       both.set(video, progressive.length);
