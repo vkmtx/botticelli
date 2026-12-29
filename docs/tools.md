@@ -78,8 +78,10 @@ Every Ref in a result carries both: `handle` (`#3`) and `stable` (`p:3f9a`). Han
 | A pin URL | `https://www.pinterest.com/pin/1128714725389331478/` | all | Any regional Pinterest domain. A slug before the id is fine |
 | A `pin.it` short link | `https://pin.it/…` | all | Followed by hand, https only, five requests at most |
 | A raw image URL on the Pinterest CDN | `https://i.pinimg.com/originals/…jpg` | `look`, `save`, `palette` | Becomes an image Ref. Not accepted by `related` or `get` |
+| An Are.na block URL | `https://www.are.na/block/9613792` | `look`, `save`, `palette`, `get` | Only blocks with an image. A bare block id is read as a pin id |
+| A raw image URL of Are.na | `https://images.are.na/…` | `look`, `save`, `palette` | Becomes an image Ref |
 
-How a string that is not a Handle is read: the server asks Pinterest's `get` first. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
+How a string that is not a Handle is read: a URL goes to the Source that owns it, and anything else to Pinterest. The server asks that Source's `get` first, here Pinterest's. If `get` says "this is not a pin" and the string is an http(s) URL, the string becomes an image Ref instead. Then the download step decides: only `https` URLs on `*.pinimg.com` are fetched. Any other host is refused with `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` A board URL is never turned into an image: it is refused as `… is not a pin`.
 
 Refs from logged-out Pinterest search, boards and related have no pin id. Their Handle works in `look`, `save`, `palette` and `get`. `related` and `visual_search` refuse it before asking Pinterest anything, because there is no pin to look up. Paste a pin URL for those, or set up a [login](./login.md): then search results carry real pin ids. See [Troubleshooting](./troubleshooting.md#a-ref-from-search-does-not-work-in-related).
 
@@ -174,7 +176,8 @@ A search whose filters remove every Ref returns `"refs": []` and the reasons in 
 
 | Message | Cause |
 |---|---|
-| `Unknown source "arena"` | `sources` names a Source that is not installed |
+| `arena cannot search: searching Are.na needs a token of a Premium account, …` | `sources` names Are.na, which has no search yet |
+| `Unknown source "cosmos"` | `sources` names a Source that is not installed |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | `cursor` was edited, or came from somewhere else |
 | `MCP error -32602: Input validation error: Invalid arguments for tool search: Too big: expected number to be <=100 at limit` | A param is out of range (here `limit: 500`) |
 | `Pinterest search failed on every known endpoint: …` | Pinterest refused or changed. See [Resilience](./resilience.md) |
@@ -244,11 +247,11 @@ The Refs are numbered from `#1`. Logged out they carry no pin id, so `related` i
 
 ### `collection`
 
-The Refs inside a Pinterest board, given its URL. **Read-only.**
+The Refs inside a Pinterest board or an Are.na channel, given its URL. **Read-only.**
 
 | Param | Type | Default | Notes |
 |---|---|---|---|
-| `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`. Public boards only |
+| `url` | string | required | `https://www.pinterest.com/<user>/<board>/` or `<user>/<board>`, public boards only. Or `https://www.are.na/<owner>/<channel>` ([Are.na](./sources.md#arena)) |
 | `limit` | integer 1 to 100 | `search.limit`, else 24 | |
 | `cursor` | string | none | The `next` of an earlier `collection` result for the same board |
 | `filters` | object | the config's filters | Same keys as in [`search`](#search). A key you pass wins over the config for this call |
@@ -314,6 +317,8 @@ Result, trimmed. It is the same shape as `related`, plus a `collection` object:
 |---|---|
 | `"hello" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | The input is not a board address |
 | `Pinterest board_info failed on every known endpoint: BoardResource: Board not found.` | The board does not exist, or is private |
+| `Are.na has no channel "<slug>", or it is not public (HTTP 404)` | The channel does not exist, or its owner keeps it private |
+| `Are.na allows 30 reads a minute without an account, and refused this one (HTTP 429) (Are.na asks to wait 45 s before the next request)` | Too many reads from your network. Wait as long as it says |
 
 ### `visual_search`
 
@@ -528,6 +533,7 @@ The result is the whole Ref plus its `stable` Handle. Text from third parties is
 | `https://www.pinterest.com/<user>/<board>/ is not a pin. Pass a numeric pin id, …` | A board or profile URL. Use `collection` for boards |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | An anonymous `e1_…` id or `/pin/e1_…/` URL |
 | `Pinterest pin failed on every known endpoint: PinResource: Pin not found.` | A pin id that does not exist |
+| `Are.na block <id> has no image to show: it is of type "text"` | A block with nothing to look at |
 | `The short link https://pin.it/… did not lead to a pin` | A dead `pin.it` link |
 
 ### `palette`

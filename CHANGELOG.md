@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- Are.na, a second Source, with no account and no token: `collection` opens a public channel and `get` a block, and `look`, `save` and `palette` take a block link. Links, embeds and attachments come with their preview image. `search` is reported off, because Are.na asks for a Premium account ([Sources](https://github.com/vkmtx/botticelli/blob/main/docs/sources.md#arena), #7).
+- `health` checks Are.na too.
+
+### Changed
+
+- The network rules (time limits, retries, capped reads) moved from the Pinterest adapter to `src/sources/transport.ts`, so every Source shares them. Pinterest behaves as before.
+
 ## [0.6.0] - 2026-12-29
 
 ### Fixed

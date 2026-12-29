@@ -70,7 +70,7 @@ Scopes:
 |---|---|
 | `core` | `src/core/`: `Ref` and the other shared types, errors |
 | `pinterest` | `src/sources/pinterest/` |
-| `arena` | `src/sources/arena/` (planned, M6) |
+| `arena` | `src/sources/arena/` |
 | `pipeline` | `src/pipeline/` |
 | `library` | `src/library/` |
 | `cache` | `src/cache/` |

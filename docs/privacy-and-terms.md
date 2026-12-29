@@ -2,11 +2,11 @@
 
 # Privacy and terms
 
-> **Status:** describes the built code (M0 to M5, including the MCP server, the login and the Hunter) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md). Are.na is planned.
+> **Status:** describes the built code (M0 to M5, including the MCP server, the login and the Hunter, and the Are.na channels and blocks of M6) and the decisions in [ADR 0002](./adr/0002-scraping-and-terms.md).
 
 ## In one minute
 
-botticelli is not affiliated with Pinterest. It reads the same public web resources the Pinterest website reads, because the official API has no keyword search for third-party apps. That is against the spirit of Pinterest's Terms of Service, and you should know it before you use the tool. The server sends requests only to Pinterest and its image CDN. It has no telemetry. Saved images are for reference, and every saved image keeps its origin so you can credit the creator.
+botticelli is not affiliated with Pinterest. It reads the same public web resources the Pinterest website reads, because the official API has no keyword search for third-party apps. That is against the spirit of Pinterest's Terms of Service, and you should know it before you use the tool. Are.na is read through its public API. The server sends requests only to Pinterest, Are.na and their image hosts. It has no telemetry. Saved images are for reference, and every saved image keeps its origin so you can credit the creator.
 
 ## Terms of Service
 
@@ -15,8 +15,9 @@ botticelli is not affiliated with Pinterest. It reads the same public web resour
 - Using them is against the spirit of Pinterest's Terms of Service. This project accepts that tradeoff and says so openly. You use it at your own risk. Read Pinterest's current terms and decide.
 - botticelli keeps the request rate modest and drops ads. It sends a desktop-browser `User-Agent` and the headers the website's own scripts send (`X-Requested-With`, `X-Pinterest-AppState`). It does not use a browser or try to look like a person.
 - If you log in, your Pinterest account can be restricted. Use a secondary account ([Login](./login.md)).
+- Are.na has a public API, and botticelli uses only that. Its terms forbid scraping and bulk collection, so the adapter reads a few pages when you ask and never walks a whole channel ([Sources](./sources.md#limits)).
 
-Not affiliated: botticelli is an independent open-source project. It has no Pinterest branding. "Pinterest" is a trademark of its owner.
+Not affiliated: botticelli is an independent open-source project. It has no Pinterest or Are.na branding. "Pinterest" is a trademark of its owner.
 
 ## Reference use and credit
 
@@ -38,10 +39,12 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 | `www.pinterest.com` | The search text, pin ids, board paths and a small JSON `options` object, as query parameters. Headers: a desktop-browser `User-Agent`, `Accept-Language` (`en-US` by default), `X-Pinterest-Source-Url` (the page path the call stands for, as the website's own scripts send it), and the session cookies and CSRF token that Pinterest itself issued during the run | Resource calls |
 | `pin.it` and Pinterest hosts | A GET with no body, only when you pass a short link | Resolve the link to a pin |
 | `*.pinimg.com` (HTTPS) | A GET with `Referer: https://www.pinterest.com/` | Download images and videos |
+| `api.are.na` | A channel slug or a block id, in the address, and a page number. Headers: a `User-Agent` that names a generic client (`visual-reference-mcp`). No cookie, no token | Read a channel or a block you asked for |
+| `images.are.na` and `d2w9rnfcy7mm78.cloudfront.net` (HTTPS) | A GET with the same `User-Agent` | Download Are.na images |
 | `www.pinterest.com` in a headless Chrome | Only when the [Hunter](./resilience.md#hunter-and-health) runs (every endpoint failed, or `health` found a broken one; at most once per Capability per process). It opens one page built from your query, pin or board, like a visitor would, and the page loads what it normally loads. With a login, the login cookies go along, scoped to `.pinterest.com`. `BOTTICELLI_HUNTER=off` stops it | Find the resource the site uses now |
 | Your proxy, if you set one | All of the above, the Hunter's browser included | Your network policy |
 
-Nothing else. The MCP server only fetches from Pinterest and its image CDN. The Hunter's page may load more than that, as the real site does in any browser. A search from your query goes to Pinterest. It does not go to any other service.
+Nothing else. The MCP server only fetches from Pinterest, Are.na and their image hosts. The Hunter's page may load more than that, as the real site does in any browser. A search from your query goes to Pinterest. It does not go to any other service.
 
 One request is not made by botticelli. A [Moodboard](./library-and-moodboards.md#moodboards) page asks Google Fonts for two fonts (Cinzel and EB Garamond). Your browser makes that request, when you open the page. The server does not, and the page falls back to Georgia if the request is blocked.
 
@@ -58,7 +61,7 @@ One request is not made by botticelli. A [Moodboard](./library-and-moodboards.md
 
 ## Telemetry
 
-None. The source code contains no analytics, no crash reporting and no call to any host other than Pinterest, `pin.it` and `*.pinimg.com`. You can check: search `src/` for URLs and for `fetch`. The MCP server talks to its client over stdio and opens no network port. The only third-party request in the whole project is the font request a Moodboard page makes in your browser (see above).
+None. The source code contains no analytics, no crash reporting and no call to any host other than the ones in the table above. You can check: search `src/` for URLs and for `fetch`. The MCP server talks to its client over stdio and opens no network port. The only third-party request in the whole project is the font request a Moodboard page makes in your browser (see above).
 
 ## Reporting a problem
 

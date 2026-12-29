@@ -2,7 +2,7 @@
 
 # Writing a Source
 
-> **Status:** built (M0). The `Source` interface and the rules below are in `src/`. Pinterest is the only adapter today. Are.na is planned (M6, #7).
+> **Status:** built (M0). The `Source` interface and the rules below are in `src/`. Two adapters follow them: Pinterest (M1) and Are.na (M6).
 
 ## In one minute
 
@@ -273,7 +273,7 @@ Notes on the skeleton:
 
 - `createExampleSource` takes a `transport`. That is the test seam. The default is `fetch`.
 - `send` turns a failed connection into `NetworkError` and an HTTP error into `SourceError`.
-- It uses the `Transport` directly. A real adapter also needs a time limit on every request and a size cap on every body. Pinterest does this in `createHttp` in `src/sources/pinterest/transport.ts`. That helper is not shared between adapters yet.
+- It uses the `Transport` directly. A real adapter also needs a time limit on every request and a size cap on every body. Use `createHttp` from `src/sources/transport.ts`, which every adapter shares.
 - `fetchImage` ignores `_size`. A real one maps it to renditions.
 - Export the factory and its option types from the adapter's `index.ts`.
 
@@ -450,6 +450,6 @@ A built feature says `built (Mx)`. Planned work says `planned`. Describe as work
 
 **The server says `visualSearch` is not available.** The `visual_search` tool calls `visualSearch` only when `capabilities().visualSearch` is `true`. Report `true` once the Source has a session that can do it, and `false` before. Throw `CapabilityError` with the reason if the method is called without one.
 
-**Where do I put code two adapters share?** There is no shared adapter helper yet. Open an issue before you import from another adapter's folder.
+**Where do I put code two adapters share?** In `src/sources/`: `transport.ts` has the network rules and `parse.ts` the small readers of untrusted input. Never import from another adapter's folder.
 
-**Where is a worked adapter?** `src/sources/pinterest/`. Start with `pinterest.ts` (the `Source`), `transport.ts` (timeouts and retries), `extract.ts` (turning JSON into `Ref`s) and the tests in `test/pinterest/`.
+**Where is a worked adapter?** `src/sources/arena/` is the small one, over a public API: `arena.ts` (the `Source`), `blocks.ts` (turning JSON into `Ref`s), `images.ts` (hosts and sizes) and the tests in `test/arena/`. `src/sources/pinterest/` is the large one, with a login and endpoints that change.

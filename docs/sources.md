@@ -2,11 +2,11 @@
 
 # Sources
 
-> **Status:** Pinterest logged out is built (M1). Pinterest logged in is built (M5, #6). Are.na is planned (M6, #7).
+> **Status:** Pinterest logged out is built (M1). Pinterest logged in is built (M5, #6). Are.na channels and blocks are built (M6, #7); its search is planned.
 
 ## In one minute
 
-Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na is planned: its public channels and blocks can be read without a token, and its search needs a token of a Premium account. Run `capabilities()` on a source to see what it can do right now.
+Pinterest works without a login: search, related (one hop), boards and pin details. Visual search and chained related need an optional [login](./login.md), which is built. Are.na opens public channels and blocks without a token. Its search needs a token of a Premium account and is not built yet. Run `capabilities()` on a source to see what it can do right now.
 
 A Source is a place Refs come from. Each Source reports what it can do through `capabilities()`. A Capability can depend on login. `whyNot(capability)` says what is missing: logged out, the Pinterest source explains there how to log in for `visualSearch`, and for `related` from a search result.
 
@@ -40,10 +40,10 @@ The MCP tools always pass a `limit` to the adapter, so the adapter's 20 and 25 n
 
 | Capability | Pinterest, logged out | Pinterest, logged in | Are.na |
 |---|---|---|---|
-| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | planned (M6). Needs a token of a Premium account |
+| `search` | yes (built, M1) | yes, with real pin ids (built, M5) | no. Planned (M6), with a token of a Premium account |
 | `related` | yes, one hop. Needs a real pin link or numeric id (built, M1) | chained from search results (built, M5) | not in the v1 plan |
-| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | channels, no token needed (planned, M6) |
-| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | blocks, no token needed (planned, M6) |
+| `collection` | yes, public boards (built, M1) | public boards. Private boards: not tested | yes, public channels (built, M6) |
+| `get` | yes, with a real pin link or numeric id (built, M1) | yes, also on search results (built, M5) | yes, blocks with an image (built, M6) |
 | `visualSearch` | no. Answers 401 | yes, a pin plus an optional crop (built, M5. Probed 2026-12-05) | no |
 
 What was measured on 2026-12-02, from the plan and the ADRs:
@@ -123,22 +123,56 @@ The file is read on the first Pinterest call and kept once it is accepted. If th
 
 ## Are.na
 
-> **Status:** planned (M6, #7). This describes the design. None of it is in `src/` yet.
+> **Status:** channels and blocks are built (M6, #7). `search` is planned.
 
-A client for the Are.na v3 API, built in two steps:
+A client for the public Are.na v3 API, with no account and no token. `collection` opens a channel and `get` opens a block. `search` reports `false` and says why: it needs a token of a Premium account, which this Source does not take yet. The `search` tool leaves out, by default, a Source that reports `search: false`.
 
-1. **Without a token:** channels (the `collection` Capability) and `get`. `capabilities()` reports `search: false`, and `search` throws a `CapabilityError` that says what it needs. The `search` tool already leaves out, by default, a Source that reports `search: false`.
-2. **With a token:** `search`, reported `true` only when the account can use it. Issue #7 proposes `BOTTICELLI_ARENA_TOKEN` as the environment variable.
+### What you can pass in to Are.na
 
-Downloads will be limited to HTTPS CDN hosts of Are.na and a size limit per file.
+| Input | Accepted forms |
+|---|---|
+| Channel (`collection`) | `https://www.are.na/<owner>/<channel>`, or `https://www.are.na/channel/<channel>`. From code also `<owner>/<channel>` or the slug alone. A block link or a profile link is refused before any request |
+| Block (`get`) | `https://www.are.na/block/<id>`. From code also the id alone. Any other page of the site is refused |
 
-What the API allows, checked on 2026-12-28 with requests without a token and against the published [OpenAPI document](https://api.are.na/v3/openapi.json):
+In a tool call, pass the link. A bare slug or id goes to the first Source, which is Pinterest.
 
-- The contents of a public channel and a single block answer without a token. `/v3/search` answers 401.
-- The OpenAPI document marks `/v3/search` as Premium only. A token of a free account was not tried.
-- Reads per minute, across the whole API: 30 without a token (counted per IP address), 120 on a free account, 300 on Premium. Past the limit the API answers 429.
-- Channels and blocks follow their visibility. One that is not public needs a token of an account that can see it.
-- The API is not for scraping or bulk data collection, and systematic downloading is prohibited. The adapter reads a page when you ask for it and never walks a whole channel on its own.
+### What becomes a Ref
+
+Every block with an image: images, and also links, embeds and attachments, which Are.na gives a preview image. A link's preview is a screenshot of the page. Text blocks, blocks still being processed and channels inside the channel are left out. An embedded video is its still image, so it counts as an image.
+
+Fields an Are.na ref can have: `key`, `id`, `pageUrl`, `title`, `description`, `altText`, `imageUrl`, `width`, `height`, `lowRes`, `sourceLink`, `sourceDomain`, `collection`, `author` (who added the block), `createdAt`.
+
+### Limits
+
+The API allows 30 reads a minute without a token, counted per IP address, and its terms forbid bulk collection. So the adapter:
+
+- reads a channel in pages of 50 blocks, newest position first, and at most 3 pages per request to the Source. A channel with few images can come back short, with a `next` to go on from;
+- uses an answer again for 5 minutes, as the API allows. `health` always asks again;
+- waits once, up to 10 seconds, when a `429` says how long. A longer wait fails at once and the error says how long;
+- never walks a whole channel on its own.
+
+Images do not count towards those 30 reads. They come from another host.
+
+### Are.na image sizes
+
+| `size` | Tries, in order |
+|---|---|
+| `thumb` | fits 400 px, 800 px, the original |
+| `medium` | fits 800 px, 1200 px, the original |
+| `large` | fits 1800 px, 1200 px, the original |
+| `original` | the original |
+
+The adapter asks for JPEG or PNG, so a WebP original can be seen on a Sheet too. Are.na does not resize GIFs, and botticelli does not decode them: a GIF is dropped from a list with the reason, and `save` still keeps the file. Images are capped at 30 MB and redirects are an error.
+
+### Hosts the Are.na code talks to
+
+| Host | Why |
+|---|---|
+| `api.are.na` | Channels and blocks |
+| `images.are.na` over HTTPS | Resized images |
+| `d2w9rnfcy7mm78.cloudfront.net` over HTTPS | Original images. Only this exact host, because other sites use `cloudfront.net` too |
+
+What the API allows was checked on 2026-12-28 and 2026-12-29 with requests without a token and against the published [OpenAPI document](https://api.are.na/v3/openapi.json). It marks `/v3/search` as Premium only, and without a token it answers 401. A token of a free account was not tried. Issue #7 proposes `BOTTICELLI_ARENA_TOKEN` for it.
 
 ## Adding a Source
 

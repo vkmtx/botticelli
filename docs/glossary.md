@@ -16,9 +16,9 @@ One visual reference, an image or a video, in the same shape for every source (`
 
 Example: a Pinterest pin becomes `{ source: "pinterest", key: "1128714725389331478", imageUrl: "https://i.pinimg.com/originals/…jpg", width: 1200, height: 1600, sourceDomain: "example.com" }`. A Pinterest "pin" is one kind of Ref. Do not confuse a Ref's `sourceLink` (where the image came from) with the Source.
 
-### Source (built for Pinterest)
+### Source (built for Pinterest and Are.na)
 
-A place Refs come from: Pinterest, Are.na (planned). One adapter per Source in `src/sources/<id>/`.
+A place Refs come from: Pinterest, Are.na. One adapter per Source in `src/sources/<id>/`.
 
 Example: `createPinterestSource()` returns the Pinterest Source. To add one, see [Writing a Source](./writing-a-source.md).
 

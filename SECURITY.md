@@ -27,8 +27,8 @@ Never include a real cookie, token or personal data in a report. Use a placehold
 In scope:
 
 - **Path traversal and symlink escapes.** Anything that makes the Library (`src/library/`) or the cache (`src/cache/`) read or write outside its folder, overwrite a file, or follow a symlink.
-- **SSRF through image hosts.** Anything that makes `fetchImage`, `fetchVideo` or a `pin.it` short-link hop request a host other than the allowed ones (`*.pinimg.com` over HTTPS, `pin.it`, Pinterest hosts), follow a redirect off those hosts, or use a non-HTTPS URL.
-- **Cookie or token leakage.** Any place a cookie, token or session value reaches a log, an error message, a tool result, a file or a request to the wrong host. This covers the planned login (M5) and Are.na token (M6).
+- **SSRF through image hosts.** Anything that makes `fetchImage`, `fetchVideo` or a `pin.it` short-link hop request a host other than the allowed ones (`*.pinimg.com` over HTTPS, `pin.it`, Pinterest hosts, `images.are.na` and `d2w9rnfcy7mm78.cloudfront.net` over HTTPS), follow a redirect off those hosts, or use a non-HTTPS URL.
+- **Cookie or token leakage.** Any place a cookie, token or session value reaches a log, an error message, a tool result, a file or a request to the wrong host. This covers the Pinterest login (M5) and the planned Are.na token (M6).
 - **Unsafe decoding.** Crafted images that exhaust memory or crash the process despite the size guards in `src/pipeline/image.ts`.
 - **Command execution.** botticelli runs no shell. Any way to make it run one is a vulnerability.
 
