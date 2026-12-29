@@ -11,6 +11,8 @@ import { sourceFor, toolError, toolResult, type ServerContext } from '../context
 
 type Extra = RequestHandlerExtra<ServerRequest, ServerNotification>;
 
+const sourceId = z.string().min(1).describe('A Source id.');
+
 /** How often `login` reports progress while the window is open, so a client with a short tool timeout keeps waiting. */
 export const LOGIN_PROGRESS_MS = 10_000;
 
@@ -55,7 +57,7 @@ export function registerLoginTools(server: McpServer, ctx: ServerContext): void 
     {
       description:
         'Log in to a Source in a real browser window: botticelli opens the Source\'s own login page, the user logs in there, and botticelli saves the session itself (nothing secret passes through the chat). Blocks until the login is confirmed, the window is closed, or 5 minutes pass; cancelling the call closes the window and saves nothing. Sends progress notifications while it waits when the call carries a progress token. `source`: a Source id, e.g. "pinterest".',
-      inputSchema: { source: z.string().min(1) },
+      inputSchema: { source: sourceId },
       // It writes a login file (not read-only) but deletes nothing (not destructive); it opens the
       // Source's live site, so it reaches the open world.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -76,7 +78,7 @@ export function registerLoginTools(server: McpServer, ctx: ServerContext): void 
     {
       description:
         'Log out of a Source: delete the login botticelli keeps for it at its default path, so the next call is anonymous, with no restart. A login set through an env var is not touched; the answer says how to remove it. `source`: a Source id, e.g. "pinterest".',
-      inputSchema: { source: z.string().min(1) },
+      inputSchema: { source: sourceId },
       // Deleting the login is destructive: a client that honours the hint asks before a
       // prompt-injected call can log the user out (#52).
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

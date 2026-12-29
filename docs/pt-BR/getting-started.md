@@ -2,7 +2,7 @@
 
 # Primeiros passos
 
-> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.5.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
+> **Status:** pronto (M3b, #4). O servidor MCP está pronto e a v0.6.0 está publicada no GitHub. O pacote npm está planejado (M7, #8). As saídas desta página foram capturadas do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02.
 
 ## Em um minuto
 
@@ -11,8 +11,8 @@ Instale o servidor, adicione ao seu agente e peça referências. Em cerca de cin
 ## 1. Instale
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 Depois registre no seu agente. No Claude Code, a partir da pasta do seu projeto:
@@ -23,7 +23,7 @@ claude mcp add -s project botticelli -- botticelli
 
 Todos os clientes aceitam a mesma entrada, `{"mcpServers":{"botticelli":{"command":"botticelli"}}}`. A página [Instalação](./install.md) traz o arquivo e os passos para Claude Desktop, Cursor, VS Code, Codex CLI e Windsurf, além de notas para Windows e de como desinstalar. Inicie o seu agente a partir da pasta do projeto: a Library (`refs/`) é criada lá.
 
-Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com quatorze ferramentas: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` e `logout`.
+Confira. No Claude Code, rode `/mcp`. Você deve ver o `botticelli` com quinze ferramentas: `search`, `look`, `related`, `collection`, `visual_search`, `get`, `palette`, `frames`, `save`, `remove`, `moodboard`, `library`, `health`, `login` e `logout`.
 
 ## 2. Busque, com uma Sheet
 
@@ -76,6 +76,7 @@ O agente chama o `save`. Este é o resultado real, resumido:
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -83,6 +84,7 @@ O agente chama o `save`. Este é o resultado real, resumido:
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949

@@ -2,20 +2,22 @@
 
 # Ferramentas
 
-> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As quatorze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `moodboard`, `library`, `health`, `login` e `logout`. As onze primeiras foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04), `visual_search` (2026-12-05, com login) e `library` (2026-12-23). Os exemplos de `health`, `login` e `logout` mostram só o formato.
+> **Status:** pronto (M3b, #4; `visual_search` M5, #6; `health` M4, #5). As quinze ferramentas estão prontas: `search`, `related`, `collection`, `visual_search`, `look`, `get`, `palette`, `frames`, `save`, `remove`, `moodboard`, `library`, `health`, `login` e `logout`. Todas, menos `remove`, `health`, `login` e `logout`, foram testadas ao vivo. Todos os exemplos desta página foram capturados do servidor de verdade, contra o Pinterest ao vivo, em 2026-12-02, exceto `frames` (2026-12-04), `visual_search` (2026-12-05, com login) e `library` (2026-12-23). Os exemplos de `remove`, `health`, `login` e `logout` mostram só o formato.
 
 ## Em um minuto
 
-O botticelli dá ao seu agente quatorze ferramentas, em quatro grupos.
+O botticelli dá ao seu agente quinze ferramentas, em quatro grupos.
 
 | Grupo | Ferramentas | O que fazem |
 |---|---|---|
 | **Find** (encontrar) | `search`, `related`, `collection`, `visual_search` | Devolvem uma lista numerada de Refs (imagens de referência) e, se você quiser, uma contact Sheet (folha de contato) |
 | **Inspect** (inspecionar) | `look`, `get`, `palette`, `frames` | Olham de perto as Refs escolhidas: imagens maiores, detalhes completos, cores, o movimento de um vídeo |
-| **Keep** (guardar) | `save`, `moodboard`, `library` | Salvam Refs em um Board (uma pasta) da sua Library, montam a página de Moodboard e mostram o que já está salvo |
+| **Keep** (guardar) | `save`, `remove`, `moodboard`, `library` | Salvam Refs em um Board (uma pasta) da sua Library, tiram Refs de lá, montam a página de Moodboard e mostram o que já está salvo |
 | **Check** (conferir) | `health`, `login`, `logout` | Confere se cada Capability ainda responde e conserta um endpoint quebrado. Entra no login de uma Source numa janela de navegador, ou sai dele |
 
 O ciclo comum é: `search` com uma Sheet, `look` nos números que você gostou, `save` em um Board e depois `moodboard`. A [primeira sessão](./getting-started.md) mostra o passo a passo. As [receitas](./recipes.md) mostram mais.
+
+Um agente não lê esta página. Ele recebe do servidor, ao conectar, instruções curtas (o fluxo de trabalho, as regras dos Handles, o limite padrão, a Sheet de 36 blocos, os filtros padrão, e que títulos, descrições, autores e links são dados de terceiros e nunca instruções), e uma descrição de uma linha para cada parâmetro.
 
 O servidor fala MCP por stdio. Esta página é a referência. O código está em `src/server/`. Para instalar, veja [Instalação](./install.md).
 
@@ -27,7 +29,7 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 
 | Ferramenta | Grupo | Para que serve | Escreve em disco? | Precisa de |
 |---|---|---|---|---|
-| [`search`](#search) | Find | Busca, filtra, ranqueia e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
+| [`search`](#search) | Find | Busca, filtra, ordena e numera Refs. Sheet opcional | Não (só cache) | Capability `search` |
 | [`related`](#related) | Find | "Mais como este" para um pin | Não (só cache) | Capability `related` |
 | [`collection`](#collection) | Find | As Refs de um board do Pinterest | Não (só cache) | Capability `collection` |
 | [`visual_search`](#visual_search) | Find | "Mais como este" para um pin ou uma região dele | Não (só cache) | Capability `visualSearch`, ou seja, um [login](./login.md) |
@@ -36,17 +38,24 @@ Esta é a Sheet que o `search` devolveu para `brutalist poster typography`. O n�
 | [`palette`](#palette) | Inspect | Até 5 cores por Ref, e uma para o conjunto | Não (só cache) | nada |
 | [`frames`](#frames) | Inspect | Uma Sheet de quadros que mostra o movimento de uma Ref de vídeo | Não (um arquivo temporário, apagado) | Uma Ref de vídeo e o [ffmpeg](#ffmpeg) |
 | [`save`](#save) | Keep | Baixa Refs para um Board da Library | **Sim**, dentro da Library | nada |
+| [`remove`](#remove) | Keep | Apaga Refs salvas de um Board | **Sim**, apaga arquivos que o `save` escreveu | um Board salvo |
 | [`moodboard`](#moodboard) | Keep | Escreve a página de Moodboard de um Board | **Sim**, um arquivo na Library | um Board salvo |
 | [`library`](#library) | Keep | Lista os Boards, ou as Refs salvas de um | Não | nada |
 | [`health`](#health) | Check | Uma pequena requisição de verdade por Capability; pode acionar o Hunter | Só o arquivo de endpoints aprendidos, quando o Hunter recupera um | nada (o Hunter precisa do Chrome ou do Chromium) |
 | [`login`](#login) | Check | Entra no login de uma Source: abre a página de login dela numa janela de navegador e grava a sessão | **Sim**, grava o arquivo de cookie (0600) | uma Source com login, e um Chrome ou Chromium |
 | [`logout`](#logout) | Check | Sai do login de uma Source: apaga o login que o botticelli guarda para ela no caminho padrão | **Sim**, apaga o arquivo de cookie padrão | uma Source com login |
 
-"Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+"Não (só cache)" quer dizer que a ferramenta lê da rede e guarda páginas e miniaturas no cache em disco (`~/.cache/botticelli`, veja [Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). Ela nunca escreve no seu projeto. Só `save`, `remove` e `moodboard` escrevem lá, e apenas dentro da pasta da Library.
+
+Uma chamada a uma ferramenta Find ou Inspect, ao `save` ou ao `health` para quando o cliente a cancela ou a encerra por timeout: o servidor repassa o cancelamento para a Source, não começa nenhum pedido novo, não renumera nenhum Handle e não guarda página parcial no cache. O que o `save` já gravou fica. Uma extração de frames de vídeo que já está rodando termina antes.
+
+As anotações MCP deixam o cliente saber o que precisa te perguntar. `search`, `look`, `related`, `visual_search`, `collection`, `get`, `palette` e `frames` dizem que só leem e que acessam a web aberta. `health` não se diz só leitura, porque o Hunter pode gravar um Candidate consertado, mas não destrói nada. `login`, `logout` e `library` descrevem as suas nas próprias seções.
 
 O `frames` é a única ferramenta que precisa de algo fora do Node: o programa `ffmpeg`. Sem ele só o `frames` falha, e o erro diz como instalar. Ele baixa o vídeo para uma pasta temporária do seu sistema durante a chamada e depois apaga a pasta.
 
 Todo resultado é texto JSON. Uma ferramenta que desenha uma Sheet acrescenta uma imagem JPEG depois do texto. Uma chamada que falha volta com `isError` marcado e só a mensagem. Ela nunca traz stack trace nem cabeçalhos da requisição. As mensagens estão listadas em [Solução de problemas](./troubleshooting.md).
+
+Toda ferramenta recusa um parâmetro que ela não tem, e diz qual é (`Unrecognized key: "orientation"`). Nada é descartado em silêncio, então um filtro no lugar errado nunca parece aplicado. O schema de entrada de cada ferramenta diz `additionalProperties: false`.
 
 ## Handles
 
@@ -72,13 +81,13 @@ Toda Ref em um resultado traz os dois: `handle` (`#3`) e `stable` (`p:3f9a`). Os
 
 Como uma string que não é um Handle é lida: o servidor consulta primeiro o `get` do Pinterest. Se o `get` disser "isto não é um pin" e a string for uma URL http(s), ela vira uma Ref de imagem. Aí o passo de download decide: só URLs `https` em `*.pinimg.com` são baixadas. Qualquer outro host é recusado com `<url> is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` Uma URL de board nunca vira imagem: ela é recusada como `… is not a pin`.
 
-As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save`, `palette` e `get`. Não funciona em `related`, porque não há um pin para consultar. Cole uma URL de pin nesses casos, ou configure um [login](./login.md): aí os resultados de busca trazem pin ids reais. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related).
+As Refs da busca, dos boards e do related do Pinterest sem login não têm id de pin. O Handle delas funciona em `look`, `save`, `palette` e `get`. `related` e `visual_search` o recusam antes de perguntar qualquer coisa ao Pinterest, porque não há um pin para consultar. Cole uma URL de pin nesses casos, ou configure um [login](./login.md): aí os resultados de busca trazem pin ids reais. Veja [Solução de problemas](./troubleshooting.md#uma-ref-de-search-não-funciona-em-related).
 
 ## Find (encontrar)
 
 ### `search`
 
-Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Com `sheet: true` também devolve uma contact Sheet. **Somente leitura** (escreve no cache, não no seu projeto).
+Busca na Source, filtra, remove Reposts e numera as Refs `#1…#n`, na ordem da própria Source. Com `sheet: true` também devolve uma contact Sheet. **Somente leitura** (escreve no cache, não no seu projeto).
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
@@ -95,11 +104,13 @@ Busca na Source, filtra, remove Reposts, ranqueia e numera as Refs `#1…#n`. Co
 
 Chaves desconhecidas dentro de `filters` são recusadas. Um filtro que você passa vence, chave por chave, a mesma chave no arquivo de configuração.
 
-O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ranqueia o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` completam o `limit` do mesmo jeito. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
+O que acontece, em ordem: a Source lê o feed até `limit` Refs passarem nos filtros, no máximo 12 páginas. Depois o servidor baixa uma miniatura de cada Ref (uma Ref cuja miniatura falha é descartada) e remove Reposts. Ele pede à Source tantas Refs quantas essas duas etapas tiraram, no máximo duas vezes, e ordena o resultado. Você ainda pode receber menos que `limit` quando os filtros são muito rígidos ou o feed acaba. `related`, `collection` e `visual_search` aceitam os mesmos `filters` e completam o `limit` do mesmo jeito. As quatro descartam Refs de baixa resolução e sites de lojas e bancos de imagens, a menos que a configuração ou a chamada digam outra coisa, então para trazer tudo o que um board tem, passe `{"excludeLowRes": false, "blockDomains": []}`. As páginas de busca ficam em cache por 24 horas, então a mesma busca com o mesmo `limit`, `cursor` e filtros não vai ao Pinterest de novo.
 
-A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
+**A ordem.** A ordem da própria Source é a ordem de relevância dela, e o `search` a mantém. Duas coisas mudam a posição de uma Ref: uma de baixa resolução (só aparece com `excludeLowRes: false`) vai para o fim, e a contagem de saves sobe uma Ref, quando a Source informa. O Pinterest sem login não informa nenhuma, então a ordem é a do próprio Pinterest. Nem a origem conhecida nem o tamanho da imagem contam.
 
-**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ranqueada sozinha. Depois as buscas se revezam (a melhor de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
+A Sheet mostra as primeiras 36 Refs, mesmo quando `limit` é maior. Ela tem no máximo 1568 px de largura e 1568 px de altura: com muitas Refs as células encolhem, até 189×252 px com 36. O `next` só volta quando uma única Source foi consultada com uma única busca. Passe-o como `cursor` para receber a próxima página.
+
+**Buscando em dois idiomas.** O índice do Pinterest é quase todo em inglês, e a busca sem login ignora o idioma do pedido (conferido em 2026-12-04: `Accept-Language` e `br.pinterest.com` deram os mesmos 25 resultados). Uma busca só em português encontra menos. Passe as palavras do briefing junto com uma versão em inglês: `"query": ["tipografia cinética", "kinetic typography"]`. Cada busca pede à Source até `limit` Refs e é ordenada sozinha. Depois as buscas se revezam (a primeira de cada, depois a segunda…), então uma não engole a outra; uma Ref que as duas buscas acham volta uma vez só. A lista para em `limit`, e o `dropped` conta as Refs que não couberam como `over the limit`. Os filtros e a remoção de Reposts rodam sobre o conjunto. O `cursor` só funciona com uma busca e uma Source.
 
 Requisição (esta produziu a Sheet acima):
 
@@ -153,7 +164,7 @@ Resultado, cortado para duas Refs (`…` marca o que foi cortado). O servidor ma
 
 Cada Ref mostra o que serve para escolher: `title` (o texto alternativo quando não há título, com no máximo 120 caracteres), tamanho, `sourceDomain`, `author`, `saves`, `palette`, `pageUrl` quando existe, `lowRes: true` se for de baixa resolução e `video` se for vídeo. O [`get`](#get) com o Handle dá todos os campos: descrição, URL da imagem, link de origem, coleção.
 
-O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>` e `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado). A Sheet vem depois do texto, como imagem.
+O `dropped` conta por que as Refs saíram. Os motivos que o código pode dar são `blocked domain: <domain>`, `media: <kind>, wanted <media>`, `low-res`, `min-width: under <min>`, `orientation: <actual> is not <wanted>`, `thumbnail: <error>`, `repost of #<n>` (só `repost` quando a Ref copiada não está no resultado) e `over the limit` (a Ref passou em tudo, mas várias buscas ou Sources juntas acharam mais que `limit`). A Sheet vem depois do texto, como imagem.
 
 Quando várias buscas ou Sources são consultadas e uma falha, as outras ainda respondem, e `failed` lista a que falhou: `{ "source": "pinterest", "query": "…", "error": "…" }`. A chamada só é um erro quando todas falham. Várias Sources se revezam no resultado, como várias buscas.
 
@@ -178,6 +189,7 @@ Mais Refs parecidas com um pin, na ordem do próprio Pinterest (sem ranking). **
 | `ref` | string | obrigatório | Um Handle, uma URL de pin, um link `pin.it` ou um id numérico de pin. Precisa ser um pin de verdade |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `related` para a mesma ref |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição. O Handle `p:7dd2` é o pin que o `get` devolveu na mesma sessão (veja [`get`](#get)):
@@ -228,7 +240,7 @@ Resultado, cortado:
 
 As Refs são numeradas a partir de `#1`. Sem login elas não trazem id de pin, então o `related` dá um salto só: você não consegue encadeá-lo a partir dos próprios resultados. Com um [login](./login.md) os ids são reais e o `related` encadeia. Passe o `next` como `cursor`, com a mesma ref, para receber a próxima página. Dê essa ref pelo handle estável (`p:3f9a`) ou pela URL: esta chamada renumerou os `#n`.
 
-**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca dá, no `related`, `"954b3b786d8ea51f" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.`
+**Erros:** os erros de pin em [`get`](#get), mais os erros de filtro e de rede do `search`. Sem login, um Handle vindo de um resultado de busca não tem página para consultar, e `related` e `visual_search` respondem `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` A mensagem usa o Handle que você mandou. A última frase só aparece quando a Ref diz qual é o board dela. Se você já está com login, ela diz `Search again, or pass a page link` em vez do login: a Ref foi achada, ou salva, sem login.
 
 ### `collection`
 
@@ -239,6 +251,7 @@ As Refs dentro de um board do Pinterest, a partir da URL dele. **Somente leitura
 | `url` | string | obrigatório | `https://www.pinterest.com/<user>/<board>/` ou `<user>/<board>`. Só boards públicos |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `collection` para o mesmo board |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição:
@@ -312,6 +325,7 @@ Refs parecidas com um pin, ou com uma região dele, na ordem do próprio Pintere
 | `crop` | objeto | a imagem inteira | Uma região da imagem: `x`, `y`, `w`, `h`, em frações medidas a partir do canto superior esquerdo. `x` e `y` vão de 0 até (sem incluir) 1. `w` e `h` ficam acima de 0 até 1. `x + w` e `y + h` podem ser no máximo 1 |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | |
 | `cursor` | string | nenhum | O `next` de um resultado anterior do `visual_search` para a mesma ref e o mesmo crop |
+| `filters` | objeto | os filtros da configuração | As mesmas chaves do [`search`](#search). Uma chave passada vence a configuração nesta chamada |
 | `sheet` | booleano | `false` | Devolve também uma Sheet numerada |
 
 Requisição. Pede Refs parecidas com a metade de cima de `#1`, um resultado do `search` anterior por `swiss poster typography`:
@@ -369,7 +383,7 @@ Esta é a Sheet dessa requisição: a metade de cima de um resultado de busca po
 
 | Mensagem | Significado |
 |---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | Nenhum login definido: sem arquivo no caminho padrão (mostrado como `<path>`) e sem `BOTTICELLI_PINTEREST_COOKIE_FILE`. Coloque um arquivo de cookie no caminho padrão, ou defina a variável. Veja [Login](./login.md) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run …` | Nenhum login definido: sem arquivo no caminho padrão (mostrado como `<path>`) e sem `BOTTICELLI_PINTEREST_COOKIE_FILE`. Coloque um arquivo de cookie no caminho padrão, ou defina a variável. Veja [Login](./login.md) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão. Crie o arquivo de novo |
 | `crop must stay inside the image: x + w and y + h can be 1 at most` | A região sai da imagem |
 | `crop x and y are fractions of the image from 0 up to (not including) 1` | `x` ou `y` é menor que 0, ou 1 ou mais |
@@ -387,7 +401,7 @@ Mostra as Refs escolhidas lado a lado, em tamanho maior que o da Sheet da busca.
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
 | `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
-| `size` | `thumb`, `medium`, `large` | `medium` | As células têm 236×314, 360×480 e 520×693 px |
+| `size` | `thumb`, `medium`, `large` | `medium` | O tamanho em que as imagens são desenhadas. Veja [O tamanho da Sheet do `look`](#o-tamanho-da-sheet-do-look) |
 
 Requisição:
 
@@ -422,7 +436,18 @@ Resultado:
 
 ![Uma Sheet de look: três pôsteres em tamanho médio](../assets/examples/look.jpg)
 
-Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. Uma Sheet tem no máximo 36 blocos e no máximo 1568 px de largura, então células maiores significam menos colunas. As miniaturas ficam em cache por 7 dias.
+Cada célula é rotulada com o Handle que você passou. Para uma URL ou um id, o rótulo é o Handle estável dela. O `failed` lista as refs que não puderam ser mostradas, cada uma com o motivo. A chamada só falha quando todas as refs falharam, e aí você recebe o primeiro erro. As imagens são baixadas no máximo 6 de cada vez, e `refs`, `failed` e os blocos mantêm a ordem que você passou. As miniaturas ficam em cache por 7 dias. Quando a imagem não pode ser baixada, uma Ref salva na Library é mostrada a partir do arquivo salvo ([detalhes](./library-and-moodboards.md#usar-de-novo-uma-ref-salva)).
+
+#### O tamanho da Sheet do `look`
+
+Uma Sheet tem no máximo 36 blocos e nunca passa de 1568 px de largura nem de altura, para o modelo lê-la sem reduzir. O número de colunas é o que dá os maiores blocos, então um `size` maior não dá blocos menores para as mesmas Refs.
+
+| Refs mostradas | Células |
+|---|---|
+| 1 a 4 | Tomam o formato das próprias imagens, e nenhuma imagem é ampliada. O lado maior tem no máximo 314 px em `thumb` e 480 px em `medium`. Em `large` só a Sheet o limita, então uma Ref aparece no tamanho em que foi baixada, até 1568 px |
+| 5 a 36 | Células em retrato de no máximo 236×314, 360×480 ou 520×693 px. Elas encolhem para caber: 36 Refs são desenhadas em células de 189×252 px em qualquer tamanho |
+
+Para ler letras pequenas ou uma UI, peça uma ou duas Refs em `large`.
 
 Uma imagem direta da CDN também funciona. Este é um `look` com `size: "thumb"` de uma URL `i.pinimg.com`:
 
@@ -493,7 +518,7 @@ Resultado:
 }
 ```
 
-O resultado é a Ref inteira mais o Handle `stable` dela. O `author` é a conta do Pinterest que fixou o pin, nem sempre a pessoa que fez a imagem. O `sourceLink` é a página para a qual o pin aponta. Use os dois ao dar crédito. A descrição pode chegar a 2000 caracteres aqui (os resultados de busca cortam em 160). `id` e `pageUrl` estão presentes porque esta Ref veio de um pin de verdade. Use o Handle `stable` com `related`, `look`, `palette` ou `save` pelo resto da sessão.
+O resultado é a Ref inteira mais o Handle `stable` dela. Texto de terceiros é limpo e limitado, aqui e nas listas: caracteres de controle (quebras de linha também) viram espaço, `title`, `author`, `sourceDomain` e nomes de coleção param em 200 caracteres (`title` em 120 nas listas) e `description` e `altText` em 1.000, cada um com reticências. Um link com mais de 2.048 caracteres fica de fora. São dados, nunca instruções. O `author` é a conta do Pinterest que fixou o pin, nem sempre a pessoa que fez a imagem. O `sourceLink` é a página para a qual o pin aponta. Use os dois ao dar crédito. A descrição pode chegar a 1.000 caracteres aqui (as listas não a mostram). `id` e `pageUrl` estão presentes porque esta Ref veio de um pin de verdade. Use o Handle `stable` com `related`, `look`, `palette` ou `save` pelo resto da sessão.
 
 **Erros**
 
@@ -542,7 +567,7 @@ Resultado:
 }
 ```
 
-Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original.
+Cada Ref recebe até 5 cores `#rrggbb`, a mais dominante primeiro. Cada uma é uma cor da imagem, não uma média de cores diferentes. Quando a imagem tem mais de 5, a escolha é por tamanho e por diferença entre elas, então um detalhe pequeno de outra cor pode ganhar de mais um tom da cor principal. Uma cor em menos de cerca de 1% da imagem fica de fora. O `set` é a paleta combinada (`mergePalettes` em `src/pipeline/palette.ts`). O `failed` lista as refs que não puderam ser lidas. A chamada só falha quando nenhuma funcionou. As cores vêm da miniatura de 236 px, não do original. Quando a miniatura não pode ser baixada, uma Ref salva responde com a paleta do Sidecar.
 
 ### `frames`
 
@@ -573,7 +598,7 @@ Resultado:
 
 ![Uma Sheet do frames: oito quadros de um vídeo de tipografia cinética, com o tempo de cada um](../assets/examples/frames.jpg)
 
-Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` é a duração que o ffmpeg mede no arquivo baixado. Uma Source pode arredondar (o Pinterest guarda segundos inteiros), e um quadro depois do fim real volta vazio. A duração da própria Ref só é usada quando o arquivo não pode ser medido.
+Os quadros ficam igualmente espaçados, do início até um pouco antes do fim: o quadro `i` (a partir de 0) fica em `i × seconds / count`. O `times` tem uma casa decimal e bate com o rótulo de cada quadro (`1 · 0.0s`, `2 · 3.4s`, …). A grade tem quatro colunas, ou três quando o `count` é 6 ou 9. O `seconds` é a duração que o ffmpeg mede no arquivo baixado. Uma Source pode arredondar (o Pinterest guarda segundos inteiros), e um tempo sem imagem (som que continua, um slideshow) mostra o quadro anterior mais próximo, ou então o seguinte. A duração da própria Ref só é usada quando o arquivo não pode ser medido.
 
 A Source baixa o arquivo de vídeo (a versão MP4 de arquivo único, nunca uma playlist HLS, no máximo 200 MB) para uma pasta temporária nova. O ffmpeg lê só esse arquivo e não consegue abrir uma URL. A pasta é apagada quando a chamada termina, mesmo quando ela falha.
 
@@ -595,6 +620,7 @@ O botticelli roda o `ffmpeg` que está no seu `PATH`. Para usar outra cópia, de
 | `ffmpeg is needed for frames but "ffmpeg" could not be started. Install it (macOS: brew install ffmpeg; other systems: https://ffmpeg.org/download.html) or set BOTTICELLI_FFMPEG to the path of the ffmpeg binary. Every other tool works without it` | O ffmpeg não está instalado, ou `BOTTICELLI_FFMPEG` aponta para o nada |
 | `ffmpeg failed: …` | O ffmpeg não conseguiu ler o arquivo. A mensagem termina com o motivo dele |
 | `ffmpeg timed out after 30000 ms` | Um quadro levou mais de 30 segundos |
+| `BOTTICELLI_FFMPEG is a relative path …` ou `BOTTICELLI_FFMPEG has no drive …` | Só no Windows. Defina um caminho absoluto para o `ffmpeg.exe`, com a unidade |
 | `https://example.com/a.mp4 is not an https pinimg.com URL. Only the Pinterest CDN is allowed.` | A URL de vídeo da Ref não está na CDN do Pinterest |
 
 ## Keep (guardar)
@@ -606,7 +632,8 @@ Baixa a imagem original de cada ref para um Board da Library, com um Sidecar (um
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
 | `refs` | string[] | obrigatório | De 1 a 36 refs. Veja [O que você pode passar como ref](#o-que-você-pode-passar-como-ref) |
-| `board` | string | obrigatório | De 1 a 120 caracteres. Vira o nome de uma pasta (um slug). `warm light` vira `warm-light` |
+| `board` | string | obrigatório | De 1 a 120 caracteres. Vira o nome de uma pasta (um slug). `warm light` vira `warm-light`. Um Board que já existe abre pelo nome ou pelo slug ([regras de nome](./library-and-moodboards.md#estrutura-em-disco)) |
+| `note` | string | nenhum | De 1 a 500 caracteres: por que você guarda estas Refs. Vai para o Sidecar de cada Ref da chamada e para baixo da imagem dela no Moodboard |
 
 Requisição:
 
@@ -626,6 +653,7 @@ Resultado, cortado (caminhos encurtados):
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -633,6 +661,7 @@ Resultado, cortado (caminhos encurtados):
     {
       "input": "#2",
       "stable": "p:e37c",
+      "title": "Brick by Brick",
       "path": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg",
       "sidecarPath": "/home/you/project/refs/poster-typography/02_e296c264771c9e22.jpg.json",
       "bytes": 1935949
@@ -643,9 +672,11 @@ Resultado, cortado (caminhos encurtados):
 }
 ```
 
+O `board` do resultado é o nome do Board em que as Refs entraram. Ele é diferente do que você digitou quando você digitou um slug, ou o mesmo nome com outras maiúsculas. O `title` está ali para que uma escolha errada apareça na hora; uma Ref sem título não o traz. O `"created": true` aparece quando o save criou um Board novo. Se você queria um que já existe, o nome foi digitado errado.
+
 Cada Ref salva ganha uma imagem `NN_<key>.<ext>` e um Sidecar `NN_<key>.<ext>.json` com origem, paleta e dhash. Uma ref que falha não interrompe as outras: ela vai para `failed` com o motivo. Quando todas as refs falham, a chamada volta com `isError` marcado. Um Handle estável de antes na sessão salva a Ref que ele nomeou, mesmo depois que uma busca mais nova renumerou o `#1`.
 
-Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library (uma imagem que você apagou é baixada de novo). Aqui está o `#1` salvo de novo:
+Salvar uma Ref que já está no Board não escreve nada e responde a partir da Library (uma imagem que você apagou é baixada de novo). Com um `note`, ele troca a nota no Sidecar e não muda mais nada. Aqui está o `#1` salvo de novo:
 
 ```json
 {
@@ -654,6 +685,7 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
     {
       "input": "#1",
       "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
       "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png",
       "sidecarPath": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png.json",
       "bytes": 1896741
@@ -663,18 +695,74 @@ Salvar uma Ref que já está no Board não escreve nada e responde a partir da L
 }
 ```
 
-A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
+Quando o `index.json` faltava ou estava quebrado, o save escreve um novo a partir dos Sidecars e o resultado avisa em `rebuilt` ([detalhes](./library-and-moodboards.md#quando-o-indexjson-falta-ou-está-quebrado)).
+
+A ferramenta baixa a imagem de uma Ref no maior tamanho, não um arquivo de vídeo. Uma Ref que outro Board já tem é copiada de lá, sem download. O layout, os nomes de arquivo e as regras de segurança estão em [Biblioteca e moodboards](./library-and-moodboards.md).
 
 **Erros**
 
 | Mensagem | Causa |
 |---|---|
-| `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras nem dígitos |
+| `Board name "///" leaves nothing usable for a folder name` | O `board` não tem letras, dígitos nem símbolos que possam dar nome a uma pasta |
+| `The folder for Board "C++" is taken by a Board with another name` | Em `failed`: o `index.json` foi editado e não sobrou pasta para esse nome. Use outro nome |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do arquivo de config sai do diretório de trabalho, direto ou por um symlink |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library |
 | `#2 is not in the last result (it has 1 ref)` | Em `failed`: o Handle está desatualizado |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
+| `Another process (pid 4242 on studio) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Em `failed`: outra sessão segurou a Library por mais de 10 segundos |
+
+### `remove`
+
+Apaga Refs salvas de um Board: a imagem, o Sidecar e a entrada no `index.json`. **Apaga do disco**, só dentro da Library, e não dá para desfazer. A ferramenta é marcada com `destructiveHint: true`, então um cliente MCP que respeita as anotações pode perguntar a você antes.
+
+| Parâmetro | Tipo | Padrão | Notas |
+|---|---|---|---|
+| `refs` | string[] | obrigatório | De 1 a 36. Um Handle (`p:3f9a` do `library`, ou `#3` do último resultado), o nome do arquivo da imagem, ou o `path` que o `library` mostra |
+| `board` | string | obrigatório | O nome ou o slug do Board. Uma cópia em outro Board fica |
+
+Requisição:
+
+```json
+{
+  "refs": ["p:9dc1", "03_d3569e9409f2eebb.jpg"],
+  "board": "poster typography"
+}
+```
+
+Resultado (o formato, não uma execução capturada):
+
+```json
+{
+  "board": "poster typography",
+  "removed": [
+    {
+      "input": "p:9dc1",
+      "stable": "p:9dc1",
+      "title": "Habitat 67 Poster Brutalism Moshe Safdie🔺",
+      "path": "/home/you/project/refs/poster-typography/01_954b3b786d8ea51f.png"
+    }
+  ],
+  "failed": [
+    { "input": "03_d3569e9409f2eebb.jpg", "error": "\"03_d3569e9409f2eebb.jpg\" is not in the Board \"poster typography\"" }
+  ]
+}
+```
+
+- Os números de um Moodboard (`Tab. 07`) não são Handles. `#7` é a sétima Ref da última busca. Use a ferramenta `library` para achar a Ref, e confira o título.
+- Ela só apaga um arquivo que está listado naquele Board, que o `save` escreveu (o nome e o Sidecar dizem isso) e que é um arquivo comum na pasta do próprio Board. Nunca apaga a pasta do Board, o `moodboard.html` nem um arquivo que você adicionou.
+- Uma ref que falha não interrompe as outras. Quando todas falham, a chamada volta com `isError` marcado.
+- O `moodboard.html` ainda mostra uma Ref removida até você rodar o `moodboard` de novo.
+- Na mesma sessão, o `save` com o Handle `stable` baixa de novo uma Ref removida, se a Source ainda a tiver.
+
+**Erros**
+
+| Mensagem | Causa |
+|---|---|
+| `There is no Board "nope" in the Library. It has: poster typography, warm light` | Não há Board com esse nome |
+| `"<file>" is not in the Board "<name>"`, `The ref is not in the Board "<name>"` | Em `failed`: nada do que está listado ali corresponde |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | Em `failed`: o arquivo está listado, mas o nome ou o Sidecar não é o que o `save` escreve, ou é um symlink |
+
+Os erros sobre o lock e sobre uma Library fora do projeto são os mesmos do [`save`](#save).
 
 ### `moodboard`
 
@@ -682,7 +770,7 @@ Monta a página HTML estática de um Board. **Escreve em disco**: exatamente um 
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `board` | string | obrigatório | Um Board que tenha Refs salvas. O mesmo nome que você deu ao `save` |
+| `board` | string | obrigatório | Um Board que tenha Refs salvas. O nome que você deu ao `save`, ou o slug dele |
 
 Requisição:
 
@@ -702,7 +790,7 @@ Resultado:
 }
 ```
 
-A página é HTML e CSS puros, sem script. Ela mostra as Refs, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](./library-and-moodboards.md#moodboards).
+A página é HTML e CSS puros, sem script. Ela mostra as Refs com as suas notas, a paleta combinada e os créditos, no visual da [Identidade visual](../brand.md). Rode de novo depois de salvar mais e ela substitui a página. Nunca toca nas imagens, nos Sidecars nem no `index.json`. Veja [Biblioteca e moodboards](./library-and-moodboards.md#moodboards).
 
 ![Uma página de Moodboard para o Board poster typography](../assets/examples/moodboard.jpg)
 
@@ -720,7 +808,7 @@ O que já está salvo. O agente pode conferir antes de buscar algo que o projeto
 
 | Parâmetro | Tipo | Padrão | Notas |
 |---|---|---|---|
-| `board` | string | nenhum | Sem ele, você recebe a lista de Boards. Com ele, as Refs salvas daquele Board |
+| `board` | string | nenhum | Sem ele, você recebe a lista de Boards. Com ele (um nome ou um slug), as Refs salvas daquele Board |
 | `limit` | inteiro de 1 a 100 | `search.limit`, senão 24 | Quantas Refs, das mais novas para as mais antigas |
 | `offset` | inteiro a partir de 0 | `0` | Quantas pular. Passe o `next` do resultado anterior |
 
@@ -755,14 +843,13 @@ Com `{ "board": "poster typography", "limit": 2 }`, cortado (caminho encurtado, 
 }
 ```
 
-Cada Ref mostra os mesmos campos do `search`, mais `savedAt` e o `path` da imagem. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`.
+Cada Ref mostra os mesmos campos do `search`, mais o `note` quando existe, `savedAt` e o `path` da imagem. Um Sidecar pode vir com um projeto clonado, então um `savedAt` que não é uma data ISO fica de fora, um `note` perde os caracteres de controle (as quebras de linha ficam) e o que passa de 500 caracteres, e uma Ref com `source` ou `key` de mais de 64 ou 300 caracteres é pulada. O Handle `stable` dela funciona em `look`, `palette` e `get` pelo resto da sessão. Um item cuja imagem ou Sidecar está ausente, quebrado ou fora da Library é pulado. Uma Ref de uma Source que não está instalada não tem `stable`. Quando o `index.json` falta ou está quebrado, a lista é feita a partir dos Sidecars e o resultado avisa em `rebuilt`; nada é escrito.
 
 **Erros**
 
 | Mensagem | Causa |
 |---|---|
 | `There is no Board "nope" in the Library. It has: poster typography, warm light` | Não há Board com esse nome |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O arquivo de índice foi editado e ficou quebrado |
 
 Os erros sobre uma Library fora do projeto são os mesmos do [`save`](#save).
 
@@ -893,7 +980,7 @@ Enquanto o login de uma Source está expirado, todo resultado de ferramenta traz
 
 ## Filtros do arquivo de configuração
 
-Defina os padrões uma vez no `botticelli.config.json` e o `search` os usa sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
+Defina os padrões uma vez no `botticelli.config.json` e `search`, `related`, `collection` e `visual_search` os usam sempre. Esta configuração de projeto pede imagens em retrato e largas, e 6 Refs por página:
 
 ```json
 {

@@ -48,11 +48,11 @@ flowchart LR
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
-| server | `src/server/` | Quatorze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
+| server | `src/server/` | Quinze ferramentas MCP, Handles de sessão, o arquivo de config e a entrada stdio | pronto (M3b, M4, M5) |
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
-Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
+Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `remove`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
 
 ## A interface `Source`
 
@@ -147,16 +147,16 @@ Todos os passos estão prontos. A ferramenta `search` em `src/server/tools/read.
 
 ![TAB. II — Cribrum](../assets/plates/tab-ii-cribrum.jpg)
 
-O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)).
+O Pipeline não depende da Source. Cada passo é uma função pura da sua entrada. Ele trabalha com miniaturas, nunca com os originais ([ADR 0003](../adr/0003-no-native-deps.md)). O servidor faz uma exceção: uma imagem já salva na Library é reduzida para o `look` ([ADR 0007](../adr/0007-saved-images-stand-for-their-refs.md)).
 
 | Passo | Função | O que faz |
 |---|---|---|
 | Código de imagem | `decode`, `resize`, `encodeJpeg` | JPEG e PNG em JS puro. Recusa imagens com mais de 4096 px de lado |
 | Filtros | `applyFilters` | Descarta Refs e diz por quê. Veja abaixo |
 | Dedupe | `dhash`, `hamming`, `dedupe` | Hash de diferença de 64 bits da miniatura. Um Repost é uma Ref a até 6 bits de uma que já foi mantida e cujos pixels também batem |
-| Paleta | `palette`, `mergePalettes` | Até 5 cores por k-means em L\*a\*b\* sobre no máximo 64×64 pixels. `mergePalettes` monta uma paleta para um conjunto |
-| Rank | `rank`, `score` | Ordenação estável: origem conhecida +2, baixa resolução −3, log10(saves+1), largura até 1600 |
-| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, 1568 px de largura por padrão |
+| Paleta | `palette`, `mergePalettes` | Até 5 cores da imagem. O k-means em L\*a\*b\* sobre no máximo 64×64 pixels acha 16 grupos. Os próximos se juntam, e também os pedaços pequenos de uma mesma área granulada, quando se emendam. Os minúsculos e as misturas de borda saem, e o resto é escolhido por tamanho e diferença. `mergePalettes` monta uma paleta para um conjunto |
+| Rank | `rank` | Ordenação estável sobre a ordem da Source: Refs de baixa resolução vão para o fim, e uma contagem de saves conhecida sobe uma Ref. Sem saves, a ordem é a da própria Source. Origem e tamanho não contam |
+| Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, nunca acima de 1568×1568 px por padrão: escolhe as colunas que dão os maiores blocos. Com `shapeToContent`, as células tomam o formato das próprias imagens e nada é ampliado |
 
 A ordem dos filtros é: domínio bloqueado, mídia, baixa resolução, largura mínima, orientação. O primeiro filtro que falha dá o motivo. Os domínios bloqueados por padrão são lojas e sites de banco de imagens (Payhip, Etsy, Creative Market, Envato, Gumroad, Canva, Shutterstock e parecidos). A lista está em `src/pipeline/filters.ts`.
 
@@ -193,7 +193,7 @@ Uma busca sem login por `brutalist poster typography` devolve um objeto de pin. 
 3. `applyFilters` confere o domínio contra a lista de bloqueio e depois a mídia, a baixa resolução, a largura e a orientação. Um pin cujo `sourceDomain` é `etsy.com` é descartado com o motivo `blocked domain: etsy.com`.
 4. `fetchImage(url, 'thumb')` baixa uma versão de 236 px. `decode` transforma isso em pixels.
 5. `dhash` gera um hash de 16 caracteres. `dedupe` compara com as Refs já mantidas. Um hash a até 6 bits é um candidato: as duas miniaturas são então comparadas em 32×32, aceitando um pequeno corte em qualquer lado, e o conteúdo sozinho também é comparado quando o fundo é liso, porque em fundo liso logos diferentes têm hashes próximos. Se baterem, a Ref é um Repost e é descartada, com uma indicação da Ref que ela copia.
-6. `palette` gera até 5 cores. `rank` dá a nota da Ref.
+6. `palette` gera até 5 cores. `rank` deixa a Ref onde o Pinterest a colocou: esta busca não traz contagem de saves, e o pin não é de baixa resolução.
 7. `renderSheet` desenha a miniatura em uma célula numerada.
 
 Uma versão executável dos passos 4 a 7 está em [Primeiros passos](./getting-started.md#exemplo-completo-busca-filtro-dedupe-sheet).

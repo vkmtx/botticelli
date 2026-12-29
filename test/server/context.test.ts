@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CapabilityError, RefusedError } from '../../src/core/errors.js';
 import { refId } from '../../src/core/types.js';
+import { encodeJpeg } from '../../src/pipeline/image.js';
 import {
   cachedSearch,
   prepare,
@@ -14,7 +15,7 @@ import {
   toolError,
   toolResult,
 } from '../../src/server/context.js';
-import { cleanup, connect, fakeSource, makeCtx, makeRef } from './helpers.js';
+import { cleanup, connect, fakeSource, makeCtx, makeRef, seededImage } from './helpers.js';
 
 afterEach(cleanup);
 
@@ -106,6 +107,20 @@ describe('cache', () => {
     expect(source.calls.search).toHaveLength(3);
   });
 
+  it('cachedSearch does not keep a page the Source could not finish', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const inner = source.search.bind(source);
+    let cut = true;
+    source.search = async (q, o) => ({ ...(await inner(q, o)), next: 'page2', ...(cut ? { partial: true } : {}) });
+    const ctx = await makeCtx({ sources: [source] });
+    expect((await cachedSearch(ctx, source, 'poster', { limit: 5 })).refs).toHaveLength(1);
+    cut = false;
+    await cachedSearch(ctx, source, 'poster', { limit: 5 });
+    expect(source.calls.search).toHaveLength(2);
+    await cachedSearch(ctx, source, 'poster', { limit: 5 });
+    expect(source.calls.search).toHaveLength(2);
+  });
+
   it('cachedSearch does not serve a result cached before the Capabilities changed (a login)', async () => {
     const source = fakeSource([makeRef('a')]);
     const ctx = await makeCtx({ sources: [source] });
@@ -138,6 +153,21 @@ describe('cache', () => {
     expect(b.bytes).toEqual(a.bytes);
     await thumbnail(ctx, ref, 'medium');
     expect(source.calls.fetchImage).toHaveLength(2);
+  });
+
+  it('thumbnail judges the bytes, not the declared type, on the first fetch too', async () => {
+    const ref = makeRef('a');
+    const source = fakeSource([ref]);
+    const jpeg = encodeJpeg(seededImage('a'));
+    source.fetchImage = async (url) => ({ bytes: jpeg, mimeType: 'image/png', url });
+    const ctx = await makeCtx({ sources: [source] });
+
+    const first = await prepare(ctx, [ref]);
+    expect(first.failed).toEqual([]);
+    expect(first.refs.map((r) => r.key)).toEqual(['a']);
+
+    const other = makeRef('b');
+    expect((await thumbnail(ctx, other, 'thumb')).mimeType).toBe('image/jpeg');
   });
 
   it('uses the planned TTLs', () => {
@@ -218,12 +248,55 @@ describe('results and server', () => {
     expect(toolResult({ ok: true }).content).toHaveLength(1);
   });
 
-  it('a connected client sees the fourteen tools', async () => {
+  it('a connected client sees the fifteen tools', async () => {
     const client = await connect(await makeCtx());
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'collection', 'frames', 'get', 'health', 'library', 'login', 'logout', 'look', 'moodboard', 'palette', 'related', 'save', 'search', 'visual_search',
+      'collection', 'frames', 'get', 'health', 'library', 'login', 'logout', 'look', 'moodboard', 'palette', 'related', 'remove', 'save', 'search', 'visual_search',
     ]);
     await client.close();
+  });
+});
+
+describe('a cancelled read', () => {
+  const aborted = () => AbortSignal.abort(new Error('cancelled'));
+
+  it('cachedSearch starts no search', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await expect(cachedSearch(ctx, source, 'poster', { limit: 1, signal: aborted() })).rejects.toThrow('cancelled');
+    expect(source.calls.search).toEqual([]);
+  });
+
+  it('cachedSearch does not key the cache on the signal', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await cachedSearch(ctx, source, 'poster', { limit: 1, signal: new AbortController().signal });
+    await cachedSearch(ctx, source, 'poster', { limit: 1 });
+    expect(source.calls.search).toHaveLength(1);
+  });
+
+  it('cachedSearch keeps no page a Source returned after the cancel', async () => {
+    const source = fakeSource([makeRef('a'), makeRef('b')]);
+    const ctx = await makeCtx({ sources: [source] });
+    const cancel = new AbortController();
+    const search = source.search.bind(source);
+    source.search = async (query, opts) => {
+      const page = await search(query, opts);
+      cancel.abort(new Error('cancelled'));
+      return { refs: page.refs.slice(0, 1) }; // cut short
+    };
+    await expect(cachedSearch(ctx, source, 'poster', { limit: 2, signal: cancel.signal })).rejects.toThrow('cancelled');
+    source.search = search;
+    expect((await cachedSearch(ctx, source, 'poster', { limit: 2 })).refs).toHaveLength(2);
+  });
+
+  it('thumbnail, prepare and resolveRef start nothing', async () => {
+    const source = fakeSource([makeRef('a')]);
+    const ctx = await makeCtx({ sources: [source] });
+    await expect(thumbnail(ctx, makeRef('a'), 'thumb', { signal: aborted() })).rejects.toThrow('cancelled');
+    await expect(prepare(ctx, [makeRef('a')], { signal: aborted() })).rejects.toThrow('cancelled');
+    await expect(resolveRef(ctx, 'a', { signal: aborted() })).rejects.toThrow('cancelled');
+    expect([source.calls.fetchImage, source.calls.get]).toEqual([[], []]);
   });
 });

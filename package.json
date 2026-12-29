@@ -1,6 +1,6 @@
 {
   "name": "botticelli",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Visual reference engine for AI agents: search Pinterest (and more sources), filter out the noise, look at numbered contact sheets, save picks with their source and palette, build moodboards. MCP server.",
   "keywords": [
     "mcp",
@@ -18,7 +18,8 @@
     "botticelli": "dist/server/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.map"
   ],
   "engines": {
     "node": ">=22.19.0"

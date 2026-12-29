@@ -12,14 +12,14 @@ O botticelli lê algumas variáveis de ambiente (um proxy, um timeout, uma pasta
 
 | Variável | Padrão | O que faz | Definida em |
 |---|---|---|---|
-| `BOTTICELLI_PROXY` | nenhum | URL de proxy HTTP(S) para toda requisição ao Pinterest. Vence as variáveis padrão. O navegador sem interface do Hunter também a usa | `src/sources/pinterest/transport.ts:14` |
-| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | nenhum | Usadas quando `BOTTICELLI_PROXY` está vazia, nesta ordem | `src/sources/pinterest/transport.ts:14` |
-| `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Zero ou algo que não é número volta ao padrão. Um valor negativo não é recusado hoje, então defina um positivo | `src/sources/pinterest/transport.ts:18` (padrão na linha 10) |
-| `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts:30` |
+| `BOTTICELLI_PROXY` | nenhum | URL de proxy HTTP(S) para toda requisição ao Pinterest. Vence as variáveis padrão. O navegador sem interface do Hunter também a usa | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy` | nenhum | Usadas quando `BOTTICELLI_PROXY` está vazia, nesta ordem | `src/sources/pinterest/transport.ts` (`proxyFromEnv`) |
+| `BOTTICELLI_TIMEOUT_MS` | `20000` | Maior espera pelos headers da resposta e maior silêncio entre pedaços do corpo. Um número de 1 a 2147483647; qualquer outro valor volta ao padrão | `src/sources/pinterest/transport.ts` (`timeoutMs`) |
+| `BOTTICELLI_ENDPOINTS_FILE` | `~/.config/botticelli/endpoints.json` | Onde os Candidates aprendidos são salvos e lidos | `src/sources/pinterest/registry.ts` (`defaultRegistryFile`) |
 | `BOTTICELLI_CACHE_DIR` | `~/.cache/botticelli` | Raiz do cache em disco | `src/cache/disk.ts:45` |
 | `BOTTICELLI_LIBRARY` | nenhum | Pasta da Library. Vence o `library` do `botticelli.config.json`. Um caminho relativo é resolvido a partir do diretório de trabalho. É a única configuração que pode apontar para fora do projeto: quem inicia o servidor é quem a define, então uma pasta em outro lugar ou um symlink ali é aceito. Use quando o servidor pode iniciar em pastas diferentes (um worktree, uma subpasta) e as refs devem cair num lugar só | `src/server/config.ts` |
-| `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. Lida a cada chamada | `src/video/ffmpeg.ts:50` |
-| `BOTTICELLI_PINTEREST_COOKIE_FILE` | nenhum (o arquivo de cookie padrão) | Caminho de um arquivo de cookie (um `cookies.txt` Netscape ou uma linha de cabeçalho `Cookie`), `chmod 600`. Substitui o arquivo de cookie padrão (`~/.config/botticelli/pinterest.cookie`, ou `%APPDATA%\botticelli\pinterest.cookie` no Windows), cuja presença já liga sozinha o [login](./login.md) opcional do Pinterest. Lida na primeira chamada ao Pinterest, e de novo depois que o login é descartado. Um arquivo recusado faz toda chamada ao Pinterest falhar. O `logout` nunca apaga este arquivo | `src/sources/pinterest/pinterest.ts:255` |
+| `BOTTICELLI_FFMPEG` | `ffmpeg` no `PATH` | Caminho do binário do ffmpeg que o `frames` executa. Só o `frames` precisa do ffmpeg; todas as outras ferramentas funcionam sem ele. No Windows, é um caminho absoluto para o `ffmpeg.exe`, com a unidade ou o compartilhamento de rede, ou um nome simples a procurar no `PATH`; um caminho relativo, ou sem a unidade (`\tools\ffmpeg.exe`), é recusado. Lá a busca aceita só arquivos `.exe`, nas pastas que o `PATH` traz com o caminho completo, e nunca na pasta em que o servidor roda. Lida a cada chamada | `src/video/ffmpeg.ts`, `src/video/lookup.ts` |
+| `BOTTICELLI_PINTEREST_COOKIE_FILE` | nenhum (o arquivo de cookie padrão) | Caminho de um arquivo de cookie (um `cookies.txt` Netscape ou uma linha de cabeçalho `Cookie`), `chmod 600`. Substitui o arquivo de cookie padrão (`~/.config/botticelli/pinterest.cookie`, ou `%APPDATA%\botticelli\pinterest.cookie` no Windows), cuja presença já liga sozinha o [login](./login.md) opcional do Pinterest. Lida na primeira chamada ao Pinterest, e de novo quando o arquivo muda. Um arquivo recusado faz toda chamada ao Pinterest falhar, a menos que um login anterior ainda funcione. O `logout` nunca apaga este arquivo | `src/sources/pinterest/pinterest.ts` (`createPinterestSource`) |
 | `BOTTICELLI_HUNTER` | ligado | `off` desliga o [Hunter](./resilience.md#hunter-e-health): nenhum navegador abre, nem quando todos os Candidates falham nem durante o `health`, e o erro original volta. Qualquer outro valor o deixa ligado. Lida a cada caçada | `src/sources/pinterest/pinterest.ts` (`huntOnce`) |
 | `BOTTICELLI_CHROME` | nenhum | Caminho de um executável do Chrome ou do Chromium para o Hunter e para a janela de login. Tentado primeiro, antes do resto da [ordem de abertura do navegador](./resilience.md#ordem-de-abertura-do-navegador). Lido a cada abertura | `src/sources/pinterest/hunter.ts` (`browserLaunchOrder`) |
 
@@ -71,7 +71,7 @@ O arquivo é estrito. Uma chave desconhecida, em qualquer nível, é um erro. É
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-Este arquivo fica na pasta do projeto, então um repositório clonado pode trazê-lo. Por isso o `library` precisa ficar dentro do diretório de trabalho: um caminho absoluto em outro lugar, um caminho com `../`, ou uma pasta que é um symlink para fora dele (ou que fica sob um) faz o `save`, o `moodboard` e o `library` do servidor MCP se recusarem a rodar. Tudo o que as ferramentas escrevem continua dentro da pasta da Library de qualquer forma. Para manter a Library fora do projeto (por exemplo, `../shared-refs`), defina `BOTTICELLI_LIBRARY` no ambiente do servidor: ele vence o `library` e pode apontar para qualquer lugar, symlink incluído, porque só quem inicia o servidor o define. Se você não definir nenhum dos dois, `save`, `moodboard` e `library` também se recusam quando a pasta padrão `refs/` é, ela mesma, um symlink.
+Este arquivo fica na pasta do projeto, então um repositório clonado pode trazê-lo. Por isso o `library` precisa ficar dentro do diretório de trabalho: um caminho absoluto em outro lugar, um caminho com `../`, ou uma pasta que é um symlink para fora dele (ou que fica sob um) faz o `save`, o `remove`, o `moodboard` e o `library` do servidor MCP se recusarem a rodar. Tudo o que as ferramentas escrevem continua dentro da pasta da Library de qualquer forma. Para manter a Library fora do projeto (por exemplo, `../shared-refs`), defina `BOTTICELLI_LIBRARY` no ambiente do servidor: ele vence o `library` e pode apontar para qualquer lugar, symlink incluído, porque só quem inicia o servidor o define. Se você não definir nenhum dos dois, `save`, `remove`, `moodboard` e `library` também se recusam quando a pasta padrão `refs/` é, ela mesma, um symlink.
 
 ## Opções no código (prontas)
 
@@ -94,11 +94,11 @@ Elas não são variáveis de ambiente. São argumentos das funções, para scrip
 
 | Configuração | De onde vem | Notas |
 |---|---|---|
-| Variável do token do Are.na | ambiente | Nome ainda não decidido. M6 |
+| Variável do token do Are.na | ambiente | `BOTTICELLI_ARENA_TOKEN` é a proposta da issue #7. M6 |
 
 ## Solução de problemas / FAQ
 
-**Defini `BOTTICELLI_TIMEOUT_MS=0` e nada mudou.** Zero e valores que não são número voltam para 20000.
+**Defini `BOTTICELLI_TIMEOUT_MS=0` e nada mudou.** Zero, números negativos e valores que não são número voltam para 20000.
 
 **Qual proxy vence?** `BOTTICELLI_PROXY`, depois `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`.
 

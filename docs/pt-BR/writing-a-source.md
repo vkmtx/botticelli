@@ -30,14 +30,16 @@ export interface Source {
   capabilities(): Capabilities;
   owns?(input: string): boolean; // is this URL on one of the Source's own hosts?
   prepare?(): Promise<void>; // settle what capabilities() depends on, e.g. a login file
+  whyNot?(capability: Capability): string | undefined; // por que está desligada e o que liga
 
   search(query: string, opts?: PageOptions): Promise<Page>;
   related?(ref: string, opts?: PageOptions): Promise<Page>;
   collection?(url: string, opts?: PageOptions): Promise<CollectionPage>;
-  get?(ref: string): Promise<Ref>;
+  get?(ref: string, opts?: ReadOptions): Promise<Ref>;
   visualSearch?(ref: string, opts?: VisualSearchOptions): Promise<Page>;
-  fetchImage(url: string, size: ImageSize): Promise<FetchedImage>;
-  fetchVideo?(url: string): Promise<FetchedVideo>;
+  fetchImage(url: string, size: ImageSize, opts?: ReadOptions): Promise<FetchedImage>;
+  fetchVideo?(url: string, opts?: ReadOptions): Promise<FetchedVideo>;
+  health?(opts?: ReadOptions): Promise<HealthReport>; // one small real request per Capability
 }
 ```
 
@@ -65,7 +67,7 @@ interface Capabilities {
 | `get` | `get(ref)` | A URL de uma página ou um id | Uma `Ref` |
 | `visualSearch` | `visualSearch(ref, opts)` | Um pin desta Source (a URL de uma página, um link curto ou o id da própria Source), mais um crop opcional | `Page` |
 
-`PageOptions` tem `limit`, `cursor`, `media` (`any`, `image` ou `video`) e `accepts`, um teste que o servidor passa com os filtros dele: só as Refs que passam contam para o `limit`, e você devolve também as outras que leu no caminho, no lugar delas, para o servidor poder dizer por que cada uma saiu. Um adaptador pode ignorar o `accepts`, como o esqueleto abaixo: os resultados dele só ficam menores quando os filtros descartam Refs. `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next? }`. O `next` fica ausente no fim de um feed.
+`PageOptions` tem `limit`, `cursor`, `signal` ([regra 9](#9-pare-quando-a-chamada-for-cancelada)), `media` (`any`, `image` ou `video`) e `accepts`, um teste que o servidor passa com os filtros dele: só as Refs que passam contam para o `limit`, e você devolve também as outras que leu no caminho, no lugar delas, para o servidor poder dizer por que cada uma saiu. Um adaptador pode ignorar o `accepts`, como o esqueleto abaixo: os resultados dele só ficam menores quando os filtros descartam Refs. `VisualSearchOptions` é `PageOptions` mais `crop`, uma região da imagem em frações `{ x, y, w, h }` a partir do canto superior esquerdo. O servidor confere o crop antes de chamar você. Uma `Page` é `{ refs, next?, partial? }`. O `next` fica ausente no fim de um feed. Use `partial: true` quando uma página seguinte falhou e você devolve o que já tinha lido: o `next` então retoma na página que falhou, e o servidor não guarda o resultado em cache.
 
 O `owns(url)` diz ao servidor quais URLs são suas ([Registre a Source](#registre-a-source)).
 
@@ -78,6 +80,8 @@ Uma `Ref` precisa de `source` (o seu id), `key` e `imageUrl`. Todo o resto é op
 ### 1. Informe só o que funciona agora
 
 `capabilities()` diz o que a Source consegue fazer neste momento. O servidor confere isso antes de chamar um método. `requireCapability`, em `src/server/context.ts`, lança um `CapabilityError` quando a Capability é `false` ou quando o método não existe. Mantenha os dois de acordo.
+
+O servidor não chama um método que foi informado como desligado, então diga o porquê em `whyNot(capability)`: o texto termina o erro que o agente lê (`<id> cannot <capability>: <reason>`). Diga o que liga, como a ferramenta `login`. Devolva `undefined` quando não houver o que acrescentar, e nunca um segredo.
 
 ### 2. Deixe o método de fora, ou lance `CapabilityError`
 
@@ -132,13 +136,17 @@ Nunca ponha um cookie, token ou outro segredo em uma mensagem. O servidor devolv
 
 Não filtre, não remova Reposts, não ranqueie nem monte paletas no adaptador. Devolva o que a Source deu. Se o adaptador precisar descartar algo (o Pinterest descarta anúncios), diga isso em [Fontes](./sources.md).
 
+### 9. Pare quando a chamada for cancelada
+
+Toda leitura recebe `opts.signal`: em `PageOptions` para `search`, `related`, `collection` e `visualSearch`, em `ReadOptions` para `get`, `fetchImage`, `fetchVideo` e `health`. Ele é abortado quando o cliente MCP cancela a chamada, quando o timeout dele a encerra ou quando a conexão fecha. Depois de abortado, não comece mais nenhum pedido e rejeite com `signal.reason` (`signal.throwIfAborted()` faz as duas coisas). Passe o sinal para o `Transport` como `{ signal }` para que um pedido em andamento também termine. O servidor nunca o coloca numa chave de cache e não guarda no cache a página de uma chamada cancelada.
+
 ## Um adaptador mínimo
 
 Este adaptador tem `search` com cursor e `fetchImage` com a checagem de CDN. Ele deixa de fora `related`, `collection`, `get` e `visualSearch`. Salve como `src/sources/example/index.ts`. A API por trás dele é inventada.
 
 ```ts
 import { NetworkError, RefusedError, SourceError } from '../../core/errors.js';
-import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, Ref, Transport } from '../../core/types.js';
+import type { Capabilities, FetchedImage, ImageSize, Page, PageOptions, ReadOptions, Ref, Transport } from '../../core/types.js';
 import type { Source } from '../types.js';
 
 const ID = 'example';
@@ -193,11 +201,13 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
   const transport: Transport = opts.transport ?? ((url, init) => fetch(url, init));
 
   /** One request. A refused connection becomes a NetworkError; an HTTP error becomes a SourceError. */
-  async function send(url: string): Promise<Response> {
+  async function send(url: string, signal?: AbortSignal): Promise<Response> {
+    signal?.throwIfAborted(); // a cancelled call starts no request
     let res: Response;
     try {
-      res = await transport(url);
+      res = await transport(url, signal ? { signal } : {});
     } catch (err) {
+      signal?.throwIfAborted(); // a cancel is not a network error
       const host = new URL(url).hostname;
       throw new NetworkError(host, `Network error reaching ${host}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -227,13 +237,14 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
       if (!q) throw new RefusedError('A search needs a query');
       const offset = pageOpts.cursor ? decodeCursor(pageOpts.cursor) : 0;
       const limit = pageOpts.limit ?? DEFAULT_LIMIT;
-      const res = await send(`${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`);
+      const url = `${API}/search?q=${encodeURIComponent(q)}&offset=${offset}&limit=${limit}`;
+      const res = await send(url, pageOpts.signal);
       const body = (await res.json()) as { items?: ApiItem[]; has_more?: boolean };
       const refs = (body.items ?? []).map(toRef);
       return { refs, ...(body.has_more ? { next: encodeCursor(offset + refs.length) } : {}) };
     },
 
-    async fetchImage(url: string, _size: ImageSize): Promise<FetchedImage> {
+    async fetchImage(url: string, _size: ImageSize, readOpts: ReadOptions = {}): Promise<FetchedImage> {
       let parsed: URL;
       try {
         parsed = new URL(url);
@@ -245,7 +256,7 @@ export function createExampleSource(opts: ExampleOptions = {}): Source {
         throw new RefusedError(`${url} is not an https ${CDN_HOST} URL. Only this source's CDN is allowed.`);
       }
       // A real adapter maps `_size` onto the CDN's renditions and falls back to the nearest one.
-      const res = await send(parsed.href);
+      const res = await send(parsed.href, readOpts.signal);
       const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       if (!type.startsWith('image/')) {
         throw new RefusedError(`${url} answered with ${type || 'no content type'}, not an image`);

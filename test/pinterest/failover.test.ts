@@ -120,6 +120,14 @@ describe('failover', () => {
     expect(createRegistry({ file }).candidates('pin')[0]!.resource).toBe('PinResource');
   });
 
+  it('get moves on when an endpoint answers with no pin', async () => {
+    const hollow: Candidate = { resource: 'HollowPinResource', handler: 'www/pin/[id].js', sourceUrl: '/pin/{pin}/', options: { id: '{pin}' } };
+    const f = fake({ HollowPinResource: [json(rr(null))], PinResource: [json(rr(pinData))] });
+    const { src } = source(f.transport, learned({ pin: [hollow] }));
+    expect((await src.get!(PIN_ID)).id).toBe(PIN_ID);
+    expect(f.calls).toEqual(['HollowPinResource', 'PinResource']);
+  });
+
   it('board metadata fails over too before the board feed is read', async () => {
     const moved: Candidate = { resource: 'MovedBoardResource', handler: 'www/[username]/[slug].js', sourceUrl: '{board_path}', options: { username: '{username}', slug: '{slug}' } };
     const f = fake({ BoardResource: [json(rr(boardData))], BoardFeedResource: [json(rr([pinData], '-end-'))] });
@@ -130,6 +138,91 @@ describe('failover', () => {
     expect(page.collection.name).toBe('App design');
     expect(page.refs).toHaveLength(1);
     expect(f.calls.slice(0, 2)).toEqual(['MovedBoardResource', 'BoardResource']);
+  });
+});
+
+describe('promotion needs a usable answer', () => {
+  /** Runs a call with the waits between retries skipped. */
+  async function skipWaits<T>(run: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers();
+    const p = run();
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    return p;
+  }
+
+  it.each([429, 503])('an empty fallback is not promoted over an endpoint that answered %i for a moment', async (status) => {
+    const busy = json({}, status);
+    const f = fake({ RelatedPinFeedResource: [busy, busy, busy, relatedFeed()], RelatedModulesResource: [json(rr([]))] });
+    const { src, file } = source(f.transport);
+
+    expect((await skipWaits(() => src.related!(PIN_ID, { limit: 5 }))).refs).toEqual([]);
+    expect(fs.existsSync(file)).toBe(false);
+
+    // the first endpoint is back, for this source and for one started later on the same file
+    expect((await src.related!(PIN_ID, { limit: 5 })).refs).toHaveLength(5);
+    const later = createPinterestSource({ transport: f.transport, registryFile: file });
+    expect((await later.related!(PIN_ID, { limit: 5 })).refs).toHaveLength(5);
+  });
+
+  it('a fallback that brings refs is still promoted', async () => {
+    const busy = json({}, 503);
+    const f = fake({ RelatedPinFeedResource: [busy], RelatedModulesResource: [relatedFeed()] });
+    const { src, file } = source(f.transport);
+    expect((await skipWaits(() => src.related!(PIN_ID, { limit: 5 }))).refs).toHaveLength(5);
+    expect(createRegistry({ file }).candidates('related')[0]!.resource).toBe('RelatedModulesResource');
+  });
+
+  it('a search that finds nothing is an empty page, not an error', async () => {
+    const f = fake({ BaseSearchResource: [json(rr([], '-end-'))] });
+    const { src, file } = source(f.transport);
+    expect(await src.search('zzqx')).toEqual({ refs: [] });
+    expect(f.calls).toEqual(['BaseSearchResource']);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
+describe('a cursor stays with the endpoint that issued it', () => {
+  /** Two related endpoints with a page 2 of their own; the first one refuses the pin `2`. */
+  function twoFeeds() {
+    const gone = () => json({ resource_response: { error: { message: 'gone' } } }, 404);
+    const first = (url: string) => {
+      const o = sentOptions(url);
+      if (o.pin === '2') return gone();
+      return json(o.bookmarks?.[0] === 'A2' ? rr([pin('100'), pin('101')], '-end-') : rr([pin('10'), pin('11')], 'A2'));
+    };
+    const second = (url: string) => json(sentOptions(url).bookmarks ? rr([pin('500'), pin('501')], '-end-') : rr([pin('50'), pin('51')], 'B2'));
+    return fake({ RelatedPinFeedResource: [first], RelatedModulesResource: [second] });
+  }
+
+  it('page 2 goes to the endpoint of page 1 after another call promoted a different one', async () => {
+    const f = twoFeeds();
+    const { src, file } = source(f.transport);
+    const one = await src.related!('1', { limit: 2 });
+    await src.related!('2', { limit: 2 });
+    expect(createRegistry({ file }).candidates('related')[0]!.resource).toBe('RelatedModulesResource');
+
+    f.calls.length = 0;
+    const two = await src.related!('1', { limit: 2, cursor: one.next });
+    expect(two.refs.map((r) => r.id)).toEqual(['100', '101']);
+    expect(f.calls).toEqual(['RelatedPinFeedResource']);
+  });
+
+  it('a cursor from before cursors named their endpoint still goes to the first one', async () => {
+    const f = twoFeeds();
+    const { src } = source(f.transport);
+    const page = await src.related!('1', { limit: 2, cursor: encodeCursor({ bm: 'A2', skip: 0 }) });
+    expect(page.refs.map((r) => r.id)).toEqual(['100', '101']);
+    expect(f.calls).toEqual(['RelatedPinFeedResource']);
+  });
+
+  it('a cursor of an endpoint that is not registered is refused before any request, with what to do', async () => {
+    const f = twoFeeds();
+    const { src } = source(f.transport);
+    const err = await src.related!('1', { cursor: encodeCursor({ r: 'RetiredResource', bm: 'x', skip: 0 }) }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RefusedError);
+    expect((err as Error).message).toBe('This cursor comes from an endpoint that Pinterest related does not use now. Run the call again without the cursor.');
+    expect(f.calls).toEqual([]);
   });
 });
 
@@ -186,8 +279,7 @@ describe('review minors', () => {
     const src = createPinterestSource({ transport: f.transport, registryFile: file });
 
     const first = await src.search('cats', { limit: 10 });
-    expect(decodeCursor(first.next)).toEqual({ bm: undefined, skip: 10 });
-    expect(JSON.parse(Buffer.from(first.next!, 'base64url').toString())).toEqual({ skip: 10 });
+    expect(decodeCursor(first.next)).toStrictEqual({ r: 'AltSearchResource', skip: 10 });
 
     const err = await src.search('cats', { limit: 10, cursor: first.next }).catch((e: unknown) => e);
 
@@ -234,7 +326,7 @@ describe('paging', () => {
 
     const first = await src.search('cats', { limit: 2 });
     expect(first.refs.map((r) => r.id)).toEqual(['1', '2']);
-    expect(decodeCursor(first.next)).toEqual({ bm: 'bm2', skip: 0 });
+    expect(decodeCursor(first.next)).toEqual({ r: 'BaseSearchResource', bm: 'bm2', skip: 0 });
     expect(sentOptions(f.urls[0]!).bookmarks).toBeUndefined();
 
     const second = await src.search('cats', { limit: 2, cursor: first.next });
@@ -249,7 +341,7 @@ describe('paging', () => {
     const page = await src.search('cats', { limit: 3 });
     expect(page.refs.map((r) => r.id)).toEqual(['1', '2', '3']);
     // the limit landed inside page 2: resume there, after the one ref already returned
-    expect(decodeCursor(page.next)).toEqual({ bm: 'b2', skip: 1 });
+    expect(decodeCursor(page.next)).toEqual({ r: 'BaseSearchResource', bm: 'b2', skip: 1 });
   });
 
   it('resuming mid-page refetches that page and skips what was returned', async () => {
@@ -265,6 +357,7 @@ describe('paging', () => {
   it.each(['not a cursor', '!!!', Buffer.from('{oops').toString('base64url'), Buffer.from('[]').toString('base64url'),
     encodeCursor({ bm: 'x', skip: -1 }), encodeCursor({ bm: 'x', skip: 1.5 }), encodeCursor({ bm: '', skip: 0 }),
     Buffer.from(JSON.stringify({ bm: 5, skip: 0 })).toString('base64url'), Buffer.from(JSON.stringify({ bm: 'x' })).toString('base64url'),
+    encodeCursor({ r: '', bm: 'x', skip: 0 }), Buffer.from(JSON.stringify({ r: 5, bm: 'x', skip: 0 })).toString('base64url'),
   ])('a malformed cursor (%s) is refused before any request', async (cursor) => {
     const f = fake({ BaseSearchResource: [json(rr([pin('1')], '-end-'))] });
     const { src } = source(f.transport);
@@ -302,7 +395,7 @@ describe('paging', () => {
     const { src } = source(feed230().transport);
     const page = await src.search('cats', { limit: 100 });
     expect(page.refs).toHaveLength(100);
-    expect(decodeCursor(page.next)).toEqual({ bm: 'p1', skip: 0 });
+    expect(decodeCursor(page.next)).toEqual({ r: 'BaseSearchResource', bm: 'p1', skip: 0 });
   });
 
   it('a board with 230 pins walked in pieces returns every pin once, without early-end retries', async () => {
@@ -586,11 +679,55 @@ describe('collection', () => {
         owner: 'awsmd_com',
       });
       expect(page.refs.map((r) => r.id)).toEqual(['1', '2']);
-      expect(decodeCursor(page.next)).toEqual({ bm: 'b2', skip: 0 });
+      expect(decodeCursor(page.next)).toEqual({ r: 'BoardFeedResource', bm: 'b2', skip: 0 });
       expect(sentOptions(f.urls[0]!)).toMatchObject({ username: 'awsmd_com', slug: 'app-design' });
       expect(sentOptions(f.urls[1]!).board_id).toBe('555');
     }
   );
+
+  it.each([
+    ['a regional host', 'https://br.pinterest.com/awsmd_com/app-design/'],
+    ['a regional tld', 'https://www.pinterest.com.mx/awsmd_com/app-design'],
+    ['extra slashes and a query', 'https://www.pinterest.com/awsmd_com/app-design//?invite_code=x#top'],
+  ])('accepts a board link with %s', async (_n, input) => {
+    const f = make();
+    await source(f.transport).src.collection!(input, { limit: 2 });
+    expect(sentOptions(f.urls[0]!)).toMatchObject({ username: 'awsmd_com', slug: 'app-design' });
+  });
+
+  it.each(['https://www.pinterest.com/awsmd_com/app-design/dark-mode/', 'br.pinterest.com/awsmd_com/app-design/dark-mode?x=1'])(
+    'refuses a board section (%s) before any request and names the board link',
+    async (input) => {
+      const f = make();
+      const err = await source(f.transport).src.collection!(input, { limit: 2 }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RefusedError);
+      expect((err as Error).message).toBe(
+        `"${input}" goes past a board. Board sections are not supported: pass the board link https://www.pinterest.com/awsmd_com/app-design/ for the whole board.`
+      );
+      expect(f.calls).toEqual([]);
+    }
+  );
+
+  it.each([
+    'https://www.pinterest.com/pin/123456/',
+    'https://www.pinterest.com/pin/123456/sent/',
+    'https://www.pinterest.com/Pin/123456/',
+    'https://www.pinterest.com/%70in/123456/',
+    'pin/123456',
+    'https://www.pinterest.com/search/pins/?q=cats',
+    'https://www.pinterest.com/ideas/art/961238559656/',
+    'https://www.pinterest.com/today/article/x/',
+    'https://www.pinterest.com/settings/profile/',
+    'https://www.pinterest.com/awsmd_com/_saved/',
+    'https://www.pinterest.com/awsmd_com/_created/',
+    'https://www.pinterest.com/awsmd_com/%5Fsaved/',
+  ])('refuses a Pinterest page that is not a board (%s) before any request', async (input) => {
+    const f = make();
+    const err = await source(f.transport).src.collection!(input, { limit: 2 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RefusedError);
+    expect((err as Error).message).toMatch(/is not a board\. Pass https:/);
+    expect(f.calls).toEqual([]);
+  });
 
   it('rejects input that is not a board', async () => {
     const { src } = source(make().transport);

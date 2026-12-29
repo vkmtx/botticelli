@@ -7,10 +7,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { RefusedError } from '../../core/errors.js';
+import type { ReadOptions } from '../../core/types.js';
 import { decode, renderSheet } from '../../pipeline/index.js';
 import { createFfmpegFrames } from '../../video/ffmpeg.js';
 import type { FrameExtractor } from '../../video/types.js';
-import { resolveRef, sourceFor, toolError, toolResult, type ServerContext } from '../context.js';
+import { READ_ONLY, resolveRef, sourceFor, toolError, toolResult, type ServerContext } from '../context.js';
 
 const DEFAULT_COUNT = 8;
 /** Width of each extracted still. The Sheet stays under the sheet's 1568 px at four per row. */
@@ -26,7 +27,7 @@ const tenth = (n: number) => Math.round(n * 10) / 10;
 
 /**
  * The file's own length. A Source may round (Pinterest stores whole seconds), and a last frame
- * past the real end comes back empty, so the Ref's seconds are only the fallback when the file
+ * past the real end has no picture of its own, so the Ref's seconds are only the fallback when the file
  * cannot be measured; with no fallback the measuring error is the one to show.
  */
 async function lengthOf(extractor: FrameExtractor, file: string, hint: number | undefined): Promise<number> {
@@ -40,11 +41,11 @@ async function lengthOf(extractor: FrameExtractor, file: string, hint: number | 
   return fallback ?? 0;
 }
 
-/** Runs a tool body and turns any throw into an `isError` result with the message only. */
-function guard<A>(fn: (args: A) => Promise<CallToolResult>): (args: A) => Promise<CallToolResult> {
-  return async (args) => {
+/** Runs a tool body, with the call's cancel, and turns any throw into an `isError` result with the message only. */
+function guard<A>(fn: (args: A, read: ReadOptions) => Promise<CallToolResult>): (args: A, extra: ReadOptions) => Promise<CallToolResult> {
+  return async (args, { signal }) => {
     try {
-      return await fn(args);
+      return await fn(args, { signal });
     } catch (err) {
       return toolError(err);
     }
@@ -64,20 +65,23 @@ export function registerVideoTools(server: McpServer, ctx: ServerContext): void 
         'Needs ffmpeg installed (brew install ffmpeg, or set BOTTICELLI_FFMPEG to its path); every other tool works without it. ' +
         '`ref` is a handle (#3, p:3f9a) or a page URL / id of a ref that has a video.',
       inputSchema: {
-        ref: z.string().trim().min(1),
-        count: z.number().int().min(4).max(12).optional(),
+        ref: z.string().trim().min(1).describe('A handle, page URL or id of a video ref.'),
+        count: z.number().int().min(4).max(12).optional().describe(`Stills wanted. Default ${DEFAULT_COUNT}.`),
       },
+      annotations: READ_ONLY,
     },
-    guard(async ({ ref: input, count }) => {
+    guard(async ({ ref: input, count }, { signal }) => {
       const n = count ?? DEFAULT_COUNT;
-      const ref = await resolveRef(ctx, input);
+      const ref = await resolveRef(ctx, input, { signal });
       const stable = ctx.handles.stableFor(ref);
       if (!ref.video) throw new RefusedError(`${input} is not a video: it has no video to show frames of`);
       const source = sourceFor(ctx, ref.source);
       if (typeof source.fetchVideo !== 'function') {
         throw new RefusedError(`${source.id} cannot fetch videos, so frames is not available for its refs`);
       }
-      const video = await source.fetchVideo(ref.video.url);
+      signal?.throwIfAborted();
+      const video = await source.fetchVideo(ref.video.url, { signal });
+      signal?.throwIfAborted();
 
       const dir = await mkdtemp(path.join(tmpdir(), 'botticelli-frames-'));
       try {
@@ -85,8 +89,10 @@ export function registerVideoTools(server: McpServer, ctx: ServerContext): void 
         await writeFile(file, video.bytes);
         const seconds = await lengthOf(extractor, file, ref.video.seconds);
         if (!(seconds > 0)) throw new RefusedError('The video has no length, so there are no frames to show');
+        signal?.throwIfAborted();
         const times = Array.from({ length: n }, (_, i) => (i * seconds) / n);
         const jpegs = await extractor.extract(file, times, FRAME_WIDTH);
+        signal?.throwIfAborted();
 
         const shown = times.map((t) => tenth(t));
         const tiles = jpegs.map((bytes, i) => ({

@@ -24,8 +24,8 @@ Uma chamada de ferramenta que falha volta com `isError` definido e uma única me
 O npm 12 se recusa a instalar um tarball direto de uma URL. Baixe o arquivo primeiro e depois instale o arquivo local:
 
 ```sh
-curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+curl -fLO https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 A flag `--allow-remote=all` também funciona, mas um arquivo local é mais seguro e funciona no npm 10, 11 e 12.
@@ -35,8 +35,8 @@ A flag `--allow-remote=all` também funciona, mas um arquivo local é mais segur
 Use o downloader do próprio PowerShell, ou salve o arquivo pela página da release no navegador:
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.5.0/botticelli-0.5.0.tgz -OutFile botticelli-0.5.0.tgz
-npm install -g ./botticelli-0.5.0.tgz
+Invoke-WebRequest -UseBasicParsing -Uri https://github.com/vkmtx/botticelli/releases/download/v0.6.0/botticelli-0.6.0.tgz -OutFile botticelli-0.6.0.tgz
+npm install -g ./botticelli-0.6.0.tgz
 ```
 
 ### Nenhum resultado ou tudo filtrado
@@ -53,11 +53,11 @@ Uma busca que não traz nenhuma Ref não é um erro. Leia `dropped` no resultado
 | `thumbnail: <error>` | Não foi possível baixar ou decodificar a imagem. Veja a tabela Imagens |
 | `repost of #<n>` | A mesma imagem já aparece no resultado |
 
-A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
+A Source lê até 12 páginas para completar o `limit`, mas um filtro muito apertado ainda pode deixar poucas Refs. Passe `next` como `cursor` ou afrouxe os filtros. `search`, `related`, `collection` e `visual_search` aceitam `filters`, que vencem a configuração nesta chamada. Os filtros também podem vir do `botticelli.config.json` ([Configuration](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)).
 
 ### Uma Ref de search não funciona em related
 
-Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). Em `related` eles falham com `"<key>" is not a pin. …`. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
+Só sem login. O Pinterest sem login não dá pin id aos resultados de busca, de board e de related. Os Handles deles funcionam em `look`, `save`, `palette` e `get` (que responde com o que a busca achou). `related` e `visual_search` os recusam antes de qualquer requisição: `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` (a última frase só quando a Ref diz qual é o board; abra esse board com `collection`). Se você já está com login, por exemplo com uma Ref salva sem login, a mensagem diz `Search again, or pass a page link` no lugar. Com um [login](./login.md), os resultados de busca trazem pin ids reais e esse erro some. Sem login, cole um link de pin de verdade (`https://www.pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Depois de um `get` em um pin, o Handle `stable` dele funciona em `related` durante a sessão ([Tools](./tools.md#o-que-você-pode-passar-como-ref)).
 
 ### Erros de rede
 
@@ -90,6 +90,7 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 | `Unknown source "<id>"` | `sources` nomeia uma Source desconhecida | Use `pinterest`, ou deixe `sources` de fora |
 | `No source supports search` / `No source is configured` | O servidor não tem Source para a chamada | Reinstale |
 | `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: <reason> at <param>` | Um param está faltando, fora do intervalo ou com o tipo errado | Corrija o param ([Tools](./tools.md)) |
+| `MCP error -32602: Input validation error: Invalid arguments for tool <tool>: Unrecognized key: "<name>"` | A ferramenta não tem parâmetro com esse nome, por exemplo `orientation` no nível de cima do `search` em vez de dentro de `filters` | Remova, ou leve para onde o [Tools](./tools.md) o lista |
 | `` Not a cursor from this source. Pass `next` back unchanged. `` | O `cursor` foi editado, ou é de outra chamada | Passe o `next` da mesma query, sem alterar |
 | `A search needs a query` | A query está vazia (o schema normalmente impede isso antes) | Informe uma query |
 
@@ -97,7 +98,8 @@ Link: [Configuration](./configuration.md#arquivo-de-configuração-do-projeto-bo
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin. Também aparece para um Handle de resultado de busca sem pin id (só sem login) | Passe a URL ou o id de um pin |
+| `"<input>" is not a pin. Pass a numeric pin id, a pinterest.com/pin/<id>/ link or a pin.it short link.` | A entrada não é um endereço de pin | Passe a URL ou o id de um pin |
+| `<handle> has no page of its own to look up. Log in with the login tool (source "pinterest") and search again: refs found logged in can be looked up. The collection it is in opens with the collection tool: <url>` | `related` ou `visual_search` recebeu um Handle sem pin id (um resultado sem login) | Chame `login` e busque de novo, abra o board com `collection`, ou passe um link de pin |
 | `<url> is not a pin. …` | A URL é de um board ou de um perfil | Use `collection` para boards |
 | `"<input>" is not a board. Pass https://www.pinterest.com/<user>/<board>/ or <user>/<board>.` | A entrada de `collection` não é um board | Passe a URL do board |
 | `pinterest cannot get: this id (e1_…) comes from a logged-out search and is anonymous, so Pinterest cannot look it up again. Use a pin link or the numeric pin id` | Um id `e1_…` ou uma URL `/pin/e1_…/` (`related` diz `cannot related`) | Use um link de pin de verdade |
@@ -130,7 +132,7 @@ Estas vêm do [login](./login.md) opcional. Um arquivo de cookie que está defin
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one` | `visual_search` sem login configurado | Coloque um arquivo de cookie no caminho padrão, ou defina `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md)) |
+| `pinterest cannot visualSearch: it needs a Pinterest login. Put a cookie file of a logged-in pinterest.com session at <path>, or set BOTTICELLI_PINTEREST_COOKIE_FILE to one. Or run …` | `visual_search` sem login configurado | Coloque um arquivo de cookie no caminho padrão, ou defina `BOTTICELLI_PINTEREST_COOKIE_FILE` ([Login](./login.md)) |
 | `pinterest cannot visualSearch: the Pinterest login in BOTTICELLI_PINTEREST_COOKIE_FILE was refused (expired or logged out). Create the file again` | O Pinterest respondeu 401 ou 403 à sessão | Crie o arquivo de novo e reinicie o agente. Não clique em Sair naquela janela |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which does not exist` | O caminho está errado | Use um caminho absoluto até o arquivo. O `~` não é expandido no JSON |
 | `BOTTICELLI_PINTEREST_COOKIE_FILE points to <path>, which cannot be opened (<code>)` | O arquivo existe mas a abertura falhou, por exemplo `EACCES` | Corrija as permissões |
@@ -153,6 +155,8 @@ Aparecem nos resultados de `look`, `palette` e `save`, e em `dropped` como `thum
 | `<url> is over the <n> MB limit` | Um arquivo acima de 30 MB (imagens) | Escolha outra Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | A thumbnail estava em outro formato | Reporte com a URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | Um PNG danificado ou inseguro | Pule a Ref |
+| `Refusing JPEG whose scans go over the image more than 64 times` | Cada scan percorre a imagem uma vez por componente de cor que cita. Um JPEG progressivo comum soma cerca de 15. Tantas vezes deixariam o servidor ocupado por muito tempo | Pule a Ref |
+| `Refusing JPEG with a scan past the 64 coefficients of a block`, `Refusing JPEG that ends inside a scan header`, `Refusing JPEG with too many scan headers`, `Refusing JPEG whose frame headers ask for more than any image needs` ou `unexpected marker: ffd9` | O arquivo está danificado, foi cortado ou foi feito para deixar o servidor ocupado | Pule a Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | Uma imagem grande demais para decodificar com segurança | Pule a Ref |
 
 ### Vídeo
@@ -171,16 +175,19 @@ Aparecem quando o `frames` falha. Todas as outras ferramentas funcionam sem o ff
 
 | Mensagem | Causa | Como resolver |
 |---|---|---|
-| `Board name "<name>" leaves nothing usable for a folder name` | O nome não tem letras nem dígitos | Escolha outro nome |
+| `Board name "<name>" leaves nothing usable for a folder name` | O nome não tem letras, dígitos nem símbolos que possam dar nome a uma pasta | Escolha outro nome |
 | `Path <path> is outside the library (<root>)` | A pasta do Board resolve para fora da Library, por exemplo por um symlink | Use uma pasta dentro da Library |
 | `Path <root> is outside the library: the default Library folder is a symlink. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | `refs/` é um symlink e nem `library` nem `BOTTICELLI_LIBRARY` estão definidos | Defina `BOTTICELLI_LIBRARY`, ou remova o symlink |
 | `Path <root> is outside the project folder (<cwd>): a "library" in botticelli.config.json must stay inside the folder the server runs in, symlinks included. Set BOTTICELLI_LIBRARY to use a folder outside the project on purpose` | O `library` do `botticelli.config.json` sai do diretório de trabalho, direto ou por um symlink | Aponte o `library` para dentro do projeto, ou defina `BOTTICELLI_LIBRARY` com essa pasta |
 | `Path <path> goes through a broken symlink` | Um symlink quebrado no caminho | Remova-o |
 | `Cannot save "<mime>": not a supported image or video type` | O download não era uma imagem (`jpg`, `png`, `gif`, `webp`, `mp4`) | Confira a URL |
 | `Image is <n> bytes, over the <max> byte limit` | Um arquivo acima de 30 MB | Escolha outra Ref |
-| `<root>/index.json is not valid JSON; fix or delete it before saving more refs` | O índice foi editado e ficou quebrado | Corrija, ou apague. Apagar faz esquecer a lista de Boards, não os arquivos |
-| `<root>/index.json has an unexpected shape; fix or delete it before saving more refs` | O índice é JSON, mas não é um índice | O mesmo |
+| `index.json is broken, so this comes from the Sidecars on disk. …` (ou `is missing`), em `rebuilt` | Um conflito de merge ou uma edição à mão quebrou o índice, ou ele foi apagado | Nada se perdeu. O próximo `save` escreve um novo. Para manter os nomes e a ordem dos Boards, corrija o arquivo antes ([detalhes](./library-and-moodboards.md#quando-o-indexjson-falta-ou-está-quebrado)) |
+| `index.json was broken and was rebuilt from the Sidecars on disk. The broken file is kept as …`, em `rebuilt` | Um `save` escreveu um índice novo | Apague a cópia quando não precisar dela |
+| `Another process (pid <n> on <host>) is saving to this Library. Try again; if no other botticelli is running, delete <root>/index.lock` | Outra sessão segurou a Library por mais de 10 segundos, ou foi interrompida no meio | Tente de novo. Um lock deixado para trás é assumido em até um minuto |
 | `There is no Board "<name>" in the Library. It has: …` | `library` em um Board desconhecido | Use um dos nomes que ele lista |
+| `"<file>" was not written by save, so it is not removed. Delete it by hand if you do not want it` | `remove` em um arquivo cujo nome ou Sidecar não é o que o `save` escreve, ou em um symlink | Apague você mesmo |
+| `… is not in the Board "<name>"` | `remove` em uma Ref que aquele Board não tem | Liste o Board com `library` e use um Handle ou nome de arquivo de lá |
 | `Board "<name>" has no saved refs` | `moodboard` em um Board desconhecido ou vazio | Use o nome que você deu ao `save` |
 | `<path> is a directory` | Uma pasta está onde `moodboard.html` deveria ficar | Renomeie a pasta |
 

@@ -13,7 +13,7 @@ botticelli works logged out and always will. Login is optional and opt-in. To tu
 | Capability | Logged out | Logged in (probed 2026-12-05) |
 |---|---|---|
 | Real pin ids in `search` results | No. Ids are anonymous `e1_…` | Yes |
-| `related` on a search result | No. "… is not a pin" | Yes, so `related` can hop again and again |
+| `related` on a search result | No. "… has no page of its own to look up" | Yes, so `related` can hop again and again |
 | `visual_search` (a pin, or a crop of it) | No. Pinterest answers 401 | Yes |
 | `RelatedModulesResource` (a second related endpoint) | No. Answers 412 | Yes |
 
@@ -92,11 +92,13 @@ Use an absolute path; `~` is not expanded inside JSON. Restart the agent after y
 - The file is read on the first Pinterest call. A refused file is read again on the next call, so a fix takes effect without a restart.
 - A file at the default path is checked on every call while botticelli is logged out, so a file you add later is picked up at once.
 - botticelli keeps only `pinterest.com` cookies, skips expired ones and requires `_pinterest_sess`.
-- Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it.
-- If Pinterest refuses the session (401 or 403), botticelli drops it and carries on anonymously. `visual_search` then fails with a message that says it needs a login. Every tool result then carries a `Notice:` line that says the session expired, says to run `login pinterest` (in a terminal: `botticelli login pinterest`) or to replace the file, and names the file, until the login comes back.
+- Every Pinterest resource call then carries the session. Image and video downloads from the CDN never carry it. The session goes only to `pinterest.com`, `www.pinterest.com` and the regional `xx.pinterest.com` hosts: a redirect anywhere else is not followed.
+- Pinterest can also answer a session it does not accept with a normal `200`, as if logged out, and mark the answer with the cookie `_auth=0` (seen on 2026-12-28 with an invalid session). botticelli then asks visual search, which answers only to a login, and treats the session as refused only when visual search refuses it too. It asks with the cookies in use, which Pinterest may have renewed since the file was read. If those are refused, it asks with the ones in the file, and goes back to them when they still work. If visual search does not refuse the session, the login stays, and it is not asked about again for 5 minutes.
+- If Pinterest refuses the session (401 or 403, or the answer above), botticelli drops it and carries on anonymously. `visual_search` then fails with a message that says it needs a login. Every tool result then carries a `Notice:` line that says the session expired, says to run `login pinterest` (in a terminal: `botticelli login pinterest`) or to replace the file, and names the file, until the login comes back.
+- While the login works, botticelli also notices a changed file and uses the new login from the next call, with no restart. If the new file is refused, the login read before it stays in use, and every tool result and `health` say why, until the file is fixed. If you delete the file of `BOTTICELLI_PINTEREST_COOKIE_FILE`, the login stays until the server restarts.
 - The login comes back when the file changes: botticelli reads the file again on the next call and uses it when its content or modification time differs from the one that expired. The same expired file keeps botticelli anonymous.
 - `health` shows the login: whether it is on, where it comes from (`default` or `env`), the file path, the expiry date of the session cookie when the file carries one, and a warning when the session expires in less than 7 days. It never shows the cookie ([`health`](./tools.md#health)).
-- If the file is set but refused, every Pinterest call fails and the message gives the reason. botticelli does not fall back to anonymous silently.
+- If the file is set but refused and no earlier login is in use, every Pinterest call fails and the message gives the reason. botticelli does not fall back to anonymous silently.
 
 ## Log out
 

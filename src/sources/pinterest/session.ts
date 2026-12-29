@@ -4,6 +4,8 @@
 export interface Session {
   /** Cookie and CSRF headers to add to the next request. Empty before the first answer. */
   headers(): Record<string, string>;
+  /** A copy of the cookies it holds now. Secrets: only for another session, never for a message. */
+  cookies(): Map<string, string>;
   /** Remember the cookies an answer sets. */
   absorb(res: Response): void;
   /** Forget what the answers set. A degraded session keeps serving the same short feed. A seeded session goes back to its seed. */
@@ -13,6 +15,9 @@ export interface Session {
   /** Forget the login for the rest of the process: the jar is empty and stays anonymous. */
   drop(): void;
 }
+
+/** Pinterest answered as if logged out: it says so by setting `_auth=0`, on a 200 too (seen 2026-12-28). */
+export const answeredLoggedOut = (res: Response): boolean => res.headers.getSetCookie().some((line) => /^\s*_auth\s*=\s*0\s*(?:;|$)/.test(line));
 
 /** `seed` is the cookies of a logged-in browser; without it the session starts anonymous. */
 export function createSession(seed?: Map<string, string>): Session {
@@ -40,6 +45,10 @@ export function createSession(seed?: Map<string, string>): Session {
       const csrf = jar.get('csrftoken');
       if (csrf) out['X-CSRFToken'] = csrf;
       return out;
+    },
+
+    cookies() {
+      return new Map(jar);
     },
 
     absorb(res) {

@@ -13,7 +13,7 @@ O botticelli funciona sem login e sempre vai funcionar. O login é opcional e s�
 | Capability | Sem login | Com login (testado em 2026-12-05) |
 |---|---|---|
 | Ids reais de pin nos resultados de `search` | Não. Os ids são anônimos (`e1_…`) | Sim |
-| `related` sobre um resultado de busca | Não. "… is not a pin" | Sim, então o `related` pode dar um salto atrás do outro |
+| `related` sobre um resultado de busca | Não. "… has no page of its own to look up" | Sim, então o `related` pode dar um salto atrás do outro |
 | `visual_search` (um pin, ou um recorte dele) | Não. O Pinterest responde 401 | Sim |
 | `RelatedModulesResource` (um segundo endpoint de related) | Não. Responde 412 | Sim |
 
@@ -92,11 +92,13 @@ Use um caminho absoluto; o `~` não é expandido dentro do JSON. Reinicie o agen
 - O arquivo é lido na primeira chamada ao Pinterest. Um arquivo recusado é lido de novo na chamada seguinte, então uma correção vale sem reiniciar.
 - Um arquivo no caminho padrão é conferido a cada chamada enquanto o botticelli estiver sem login, então um arquivo que você adiciona depois é pego na hora.
 - O botticelli guarda só os cookies de `pinterest.com`, pula os vencidos e exige o `_pinterest_sess`.
-- A partir daí, toda chamada de resource do Pinterest leva a sessão. Downloads de imagem e vídeo do CDN nunca levam.
-- Se o Pinterest recusar a sessão (401 ou 403), o botticelli descarta a sessão e segue sem login. Nesse caso o `visual_search` falha com uma mensagem dizendo que precisa de login. Daí em diante, todo resultado de ferramenta traz uma linha `Notice:` dizendo que a sessão expirou, mandando rodar `login pinterest` (no terminal: `botticelli login pinterest`) ou trocar o arquivo, e nomeando o arquivo, até o login voltar.
+- A partir daí, toda chamada de resource do Pinterest leva a sessão. Downloads de imagem e vídeo do CDN nunca levam. A sessão vai só para `pinterest.com`, `www.pinterest.com` e os hosts regionais `xx.pinterest.com`: um redirecionamento para qualquer outro lugar não é seguido.
+- O Pinterest também pode responder a uma sessão que não aceita com um `200` normal, como se não houvesse login, e marcar a resposta com o cookie `_auth=0` (visto em 2026-12-28 com uma sessão inválida). O botticelli então pergunta à busca visual, que só responde com login, e só considera a sessão recusada quando a busca visual também a recusa. Ele pergunta com os cookies em uso, que o Pinterest pode ter renovado desde a leitura do arquivo. Se esses forem recusados, pergunta com os do arquivo, e volta a eles quando ainda funcionam. Se a busca visual não recusar a sessão, o login fica, e a pergunta não se repete por 5 minutos.
+- Se o Pinterest recusar a sessão (401 ou 403, ou a resposta acima), o botticelli descarta a sessão e segue sem login. Nesse caso o `visual_search` falha com uma mensagem dizendo que precisa de login. Daí em diante, todo resultado de ferramenta traz uma linha `Notice:` dizendo que a sessão expirou, mandando rodar `login pinterest` (no terminal: `botticelli login pinterest`) ou trocar o arquivo, e nomeando o arquivo, até o login voltar.
+- Enquanto o login funciona, o botticelli também percebe um arquivo trocado e usa o novo login a partir da próxima chamada, sem reiniciar. Se o novo arquivo for recusado, o login lido antes dele continua em uso, e todo resultado de ferramenta e o `health` dizem o motivo, até o arquivo ser corrigido. Se você apagar o arquivo de `BOTTICELLI_PINTEREST_COOKIE_FILE`, o login fica até o servidor reiniciar.
 - O login volta quando o arquivo muda: o botticelli lê o arquivo de novo na chamada seguinte e o usa quando o conteúdo ou a data de modificação difere do que expirou. O mesmo arquivo expirado mantém o botticelli anônimo.
 - O `health` mostra o login: se está ligado, de onde vem (`default` ou `env`), o caminho do arquivo, a data de expiração do cookie de sessão quando o arquivo a traz, e um aviso quando a sessão expira em menos de 7 dias. Ele nunca mostra o cookie ([`health`](./tools.md#health)).
-- Se o arquivo estiver configurado mas for recusado, toda chamada ao Pinterest falha e a mensagem diz o motivo. O botticelli não volta para o modo anônimo em silêncio.
+- Se o arquivo estiver configurado mas for recusado e nenhum login anterior estiver em uso, toda chamada ao Pinterest falha e a mensagem diz o motivo. O botticelli não volta para o modo anônimo em silêncio.
 
 ## Sair (logout)
 

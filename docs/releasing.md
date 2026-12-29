@@ -13,6 +13,7 @@ Move the changelog entries under a new version, bump `package.json`, merge to `d
 - You have write access to the repo and `gh` is logged in.
 - CI is green on `dev` (typecheck, lint, test, build and `npm pack --dry-run` on Node 22, 22.19 and 24).
 - Every change since the last release has an entry under `## [Unreleased]` in `CHANGELOG.md`.
+- Immutable releases are on. This is the owner's setting: repository **Settings**, section **Releases**, **Enable release immutability**. It only covers releases published after it is on, so turn it on before you push the tag. A published release then keeps its files and its tag: they cannot be replaced or moved. The title and the notes can still be edited ([GitHub docs](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), checked 2026-12-28).
 
 ## Pick the version
 
@@ -111,6 +112,8 @@ gh attestation verify botticelli-0.2.0.tgz -R vkmtx/botticelli
 
 The command checks the file against the attestation that the workflow signed for this repo. Run it once for each release.
 
+What a user installs is not exactly what CI tested. The tarball declares version ranges and carries no lockfile, so `npm install` resolves the dependencies on the day of the install and can pick newer compatible versions. The SBOM on the release (`botticelli.cdx.json`) lists the production dependencies that the release build installed from `package-lock.json`, the optional `playwright-core` included. It describes the tree the release was built and tested with, not the tree on a given machine. `npm ls -g --all` shows what one machine has.
+
 ### 7. Fix the release notes
 
 The notes come from the changelog only. The v0.1.0 release has an `## Install` block on top, so do the same for the new one. Copy that block from the previous release, change the version, and edit:
@@ -146,9 +149,19 @@ python3 scripts/roadmap/render.py --font /path/to/Cinzel.ttf
 
 This writes `docs/assets/plates/roadmap.jpg`. Update the status line and the table in [Roadmap](./roadmap.md) and the image description in the README. Commit all of it on a `docs/` branch.
 
-## What is not done
+## Publishing to npm (planned)
 
-Publishing to npm is not done. It is part of M7 ([#8](https://github.com/vkmtx/botticelli/issues/8)). The maintainer confirms it before it happens. Until then, every release page tells people to install from the tarball.
+Publishing to npm is not done. It is part of M7 ([#8](https://github.com/vkmtx/botticelli/issues/8)). Until then, every release page tells people to install from the tarball. The `release` workflow has no publish step.
+
+The first publish has a fixed order. npm can only set up a trusted publisher for a package that already exists, so the first version cannot come from CI. The npm facts here are from the npm docs on [trusted publishing](https://docs.npmjs.com/trusted-publishers/) and [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust/), checked 2026-12-28.
+
+1. **Get the owner's approval** for the package name and the version. Nothing is published without it.
+2. **Publish the first version by hand.** Download the tarball from the GitHub release, [verify it](#6-verify-the-tarball), then publish that file from your own machine with `npm publish botticelli-X.Y.Z.tgz`, signed in with two-factor authentication. This version has no npm provenance.
+3. **Have the publishing workflow ready.** It needs `id-token: write`, npm 11.5.1 or later and Node 22.14.0 or later. Writing it is part of M7.
+4. **Configure the trusted publisher** in the package settings on npmjs.com: the repository and the workflow file name. Under allowed actions, select `npm publish` if the workflow publishes directly. A new configuration only allows `npm stage publish` by default.
+5. **Complete the first publish from CI within 2 days.** A new configuration that has no successful publish in that time expires. Delete it and create it again. npm never accepts the same version twice ([unpublish policy](https://docs.npmjs.com/policies/unpublish/)), so this publish needs a new release.
+
+After that works, npm recommends restricting token access: in the package's publishing access settings, require two-factor authentication and disallow tokens.
 
 ## Troubleshooting / FAQ
 
