@@ -3,6 +3,7 @@
 // still parses. Pins become Refs; ads and non-pin objects are dropped.
 import { createHash } from 'node:crypto';
 import type { Ref, RefVideo } from '../../core/types.js';
+import { clip, dateOf, isObj, tidy } from '../parse.js';
 
 const MAX_DEPTH = 40;
 /** Renditions of a pin image, best first. */
@@ -12,15 +13,7 @@ const KEPT_TAGS = 5;
 const PINTEREST = 'https://www.pinterest.com';
 
 type Obj = Record<string, unknown>;
-const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-
-/** Collapse whitespace; undefined when nothing is left. */
-function tidy(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const s = v.replace(/\s+/g, ' ').trim();
-  return s || undefined;
-}
 
 const positive = (v: unknown): number | undefined => {
   const n = num(v);
@@ -31,14 +24,6 @@ const positive = (v: unknown): number | undefined => {
 export const CAPS = { title: 140, description: 160, altText: 200, name: 280, collectionDescription: 280 };
 /** A pin looked up by id keeps a longer description (docs/tools.md: up to 2000 characters). */
 const LOOKUP_DESCRIPTION_CAP = 2000;
-
-/** Cut to `cap` characters, ending in an ellipsis. Counts code points, so a surrogate pair is never split. */
-export function clip(text: string | undefined, cap: number): string | undefined {
-  if (text === undefined) return text;
-  const points = [...text];
-  if (points.length <= cap) return text;
-  return `${points.slice(0, cap - 1).join('').trimEnd()}…`;
-}
 
 /** The URL if it is https on a pinimg.com subdomain. */
 function cdnUrl(v: unknown): string | undefined {
@@ -91,12 +76,6 @@ function trimTagWall(text: string): string {
   if (tags.length <= KEPT_TAGS) return text;
   const prose = text.replace(tag, ' ').replace(/\s+/g, ' ').trim();
   return [prose, ...tags.slice(0, KEPT_TAGS)].filter(Boolean).join(' ');
-}
-
-function dateOf(v: unknown): string | undefined {
-  if (typeof v !== 'string') return undefined;
-  const ms = Date.parse(v);
-  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString().slice(0, 10);
 }
 
 interface Stream {

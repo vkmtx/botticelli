@@ -7,7 +7,7 @@
 import path from 'node:path';
 import { isPinterestHost } from './cookie-file.js';
 import { type Candidate, DEFAULT_ENDPOINTS } from './registry.js';
-import { proxyFromEnv } from './transport.js';
+import { proxyFromEnv } from '../transport.js';
 
 /** The only page the Hunter opens, and where every replay goes (pinterest.ts builds it from its own ORIGIN). */
 export const HUNT_ORIGIN = 'https://www.pinterest.com';
