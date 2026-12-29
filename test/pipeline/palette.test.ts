@@ -239,6 +239,18 @@ describe('palette of an image with more colours than it returns', () => {
     }
   });
 
+  it('keeps the tones of a small pattern apart, although they are as close as shades of grain', () => {
+    const [maroon, brown]: Rgb[] = [[149, 70, 79], [97, 63, 46]];
+    const bands: Rgb[] = [[110, 172, 39], [48, 87, 231], [247, 194, 216]];
+    const inside = (v: number) => v >= 84 && v < 152;
+    const img = make(256, 256, (x, y) =>
+      inside(x) && inside(y) ? ((x >> 3) + (y >> 3)) % 2 ? brown! : maroon! : bands[Math.floor(y / 86)]!
+    );
+    for (const p of [palette(img), palette(jpeg(img, 88))]) {
+      expect([maroon!, brown!, ...bands].filter((c) => p.every((o) => deltaE(o, c) > 8))).toEqual([]);
+    }
+  });
+
   it('puts the largest area first', () => {
     for (let seed = 1; seed <= 12; seed++) {
       const { img } = poster(8, seed);

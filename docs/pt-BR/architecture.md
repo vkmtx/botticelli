@@ -154,7 +154,7 @@ O Pipeline não depende da Source. Cada passo é uma função pura da sua entrad
 | Código de imagem | `decode`, `resize`, `encodeJpeg` | JPEG e PNG em JS puro. Recusa imagens com mais de 4096 px de lado |
 | Filtros | `applyFilters` | Descarta Refs e diz por quê. Veja abaixo |
 | Dedupe | `dhash`, `hamming`, `dedupe` | Hash de diferença de 64 bits da miniatura. Um Repost é uma Ref a até 6 bits de uma que já foi mantida e cujos pixels também batem |
-| Paleta | `palette`, `mergePalettes` | Até 5 cores da imagem. O k-means em L\*a\*b\* sobre no máximo 64×64 pixels acha 16 grupos. Os próximos se juntam, e também os pedaços pequenos de uma mesma área granulada. Os minúsculos e as misturas de borda saem, e o resto é escolhido por tamanho e diferença. `mergePalettes` monta uma paleta para um conjunto |
+| Paleta | `palette`, `mergePalettes` | Até 5 cores da imagem. O k-means em L\*a\*b\* sobre no máximo 64×64 pixels acha 16 grupos. Os próximos se juntam, e também os pedaços pequenos de uma mesma área granulada, quando se emendam. Os minúsculos e as misturas de borda saem, e o resto é escolhido por tamanho e diferença. `mergePalettes` monta uma paleta para um conjunto |
 | Rank | `rank` | Ordenação estável sobre a ordem da Source: Refs de baixa resolução vão para o fim, e uma contagem de saves conhecida sobe uma Ref. Sem saves, a ordem é a da própria Source. Origem e tamanho não contam |
 | Sheet | `renderSheet` | Uma grade em um único JPEG, com um número no canto de cada célula. No máximo 36 miniaturas, nunca acima de 1568×1568 px por padrão: escolhe as colunas que dão os maiores blocos. Com `shapeToContent`, as células tomam o formato das próprias imagens e nada é ampliado |
 
