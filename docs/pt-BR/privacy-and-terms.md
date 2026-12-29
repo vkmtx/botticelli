@@ -15,7 +15,7 @@ O botticelli não tem vínculo com o Pinterest. Ele lê os mesmos recursos públ
 - Usá-los vai contra o espírito dos Termos de Serviço do Pinterest. Este projeto aceita essa troca e diz isso abertamente. Você usa por sua conta e risco. Leia os termos atuais do Pinterest e decida.
 - O botticelli mantém uma taxa de requisições modesta e descarta anúncios. Ele envia um `User-Agent` de navegador desktop e os headers que os próprios scripts do site enviam (`X-Requested-With`, `X-Pinterest-AppState`). Ele não usa navegador nem tenta se passar por uma pessoa.
 - Se você fizer login, a sua conta do Pinterest pode ser restringida. Use uma conta secundária ([Login](./login.md)).
-- O Are.na tem uma API pública, e o botticelli usa só ela. Os termos dela proíbem scraping e coleta em massa, então o adapter lê poucas páginas quando você pede e nunca percorre um canal inteiro ([Fontes](./sources.md#limites)).
+- O Are.na tem uma API pública, e o botticelli usa só ela. Os termos dela proíbem scraping e coleta em massa, então o adapter lê no máximo 3 páginas de 50 blocos por pedido à Source, e só quando você pede ([Fontes](./sources.md#limites)).
 
 Sem vínculo: o botticelli é um projeto open source independente. Não tem a marca do Pinterest nem a do Are.na. "Pinterest" é marca registrada do seu titular.
 
@@ -28,8 +28,8 @@ Sem vínculo: o botticelli é um projeto open source independente. Não tem a ma
 ## Taxa de requisições
 
 - Não existe crawler em segundo plano. As requisições acontecem quando você ou o seu agente chama uma ferramenta ou uma função.
-- Um pedido a uma Source lê no máximo 12 páginas de resultado. Uma chamada de ferramenta faz um por busca, e até 2 a mais por busca para repor Reposts e miniaturas quebradas; ela para assim que um pedido volta com menos do que foi pedido. As ferramentas MCP pedem 24 Refs, a menos que a chamada ou o `search.limit` diga outra coisa ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O adapter do Pinterest, chamado pelo código, pede 20 (25 para um board).
-- Respostas 429 e 5xx são repetidas duas vezes, com espera de 1 s e de 2 s.
+- Um pedido a uma Source lê no máximo 12 páginas de resultado no Pinterest e 3 no Are.na. Uma chamada de ferramenta faz um por busca, e até 2 a mais por busca para repor Reposts e miniaturas quebradas; ela para assim que um pedido volta com menos do que foi pedido. As ferramentas MCP pedem 24 Refs, a menos que a chamada ou o `search.limit` diga outra coisa ([Configuração](./configuration.md#arquivo-de-configuração-do-projeto-botticelliconfigjson)). O adapter do Pinterest, chamado pelo código, pede 20 (25 para um board).
+- Respostas 429 e 5xx são repetidas: no Pinterest duas vezes, com espera de 1 s e de 2 s, e no Are.na uma vez, depois de 1 s. Um 429 que pede uma espera maior é atendido, até 10 s.
 - Hoje não há limitador global de taxa no código. Uma medição em 2026-12-02 fez 30 buscas seguidas sem login e 10 em paralelo, sem bloqueio. Isso não é garantia. Mantenha um ritmo modesto.
 
 ## O que é enviado para onde

@@ -15,7 +15,7 @@ botticelli is not affiliated with Pinterest. It reads the same public web resour
 - Using them is against the spirit of Pinterest's Terms of Service. This project accepts that tradeoff and says so openly. You use it at your own risk. Read Pinterest's current terms and decide.
 - botticelli keeps the request rate modest and drops ads. It sends a desktop-browser `User-Agent` and the headers the website's own scripts send (`X-Requested-With`, `X-Pinterest-AppState`). It does not use a browser or try to look like a person.
 - If you log in, your Pinterest account can be restricted. Use a secondary account ([Login](./login.md)).
-- Are.na has a public API, and botticelli uses only that. Its terms forbid scraping and bulk collection, so the adapter reads a few pages when you ask and never walks a whole channel ([Sources](./sources.md#limits)).
+- Are.na has a public API, and botticelli uses only that. Its terms forbid scraping and bulk collection, so the adapter reads at most 3 pages of 50 blocks per request to the Source, and only when you ask ([Sources](./sources.md#limits)).
 
 Not affiliated: botticelli is an independent open-source project. It has no Pinterest or Are.na branding. "Pinterest" is a trademark of its owner.
 
@@ -28,8 +28,8 @@ Not affiliated: botticelli is an independent open-source project. It has no Pint
 ## Request rate
 
 - There is no background crawler. Requests happen when you or your agent call a tool or a function.
-- One request to a Source reads at most 12 result pages. A tool call makes one per query, and up to 2 more per query to replace Reposts and broken thumbnails; it stops as soon as one comes back short. The MCP tools ask for 24 refs unless the call or `search.limit` says otherwise ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)). The Pinterest adapter, called from code, asks for 20 (25 for a board).
-- 429 and 5xx answers are retried twice with a 1 s and a 2 s wait.
+- One request to a Source reads at most 12 result pages on Pinterest and 3 on Are.na. A tool call makes one per query, and up to 2 more per query to replace Reposts and broken thumbnails; it stops as soon as one comes back short. The MCP tools ask for 24 refs unless the call or `search.limit` says otherwise ([Configuration](./configuration.md#project-config-file-botticelliconfigjson)). The Pinterest adapter, called from code, asks for 20 (25 for a board).
+- 429 and 5xx answers are retried: on Pinterest twice, with a 1 s and a 2 s wait, and on Are.na once, after 1 s. A 429 that asks for a longer wait gets it, up to 10 s.
 - There is no global rate limiter in the code today. A measurement on 2026-12-02 ran 30 logged-out searches in a row and 10 in parallel with no block. That is not a guarantee. Keep it modest.
 
 ## What is sent where

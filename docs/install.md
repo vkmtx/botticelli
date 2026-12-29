@@ -11,7 +11,7 @@ You need Node 22.19 or newer. Download the release file, install it with `npm in
 ## Requirements
 
 - Node.js `22.19.0` or newer. Check with `node --version`. CI runs Node 22 and 24.
-- Network access to `www.pinterest.com`, `pin.it` and `*.pinimg.com`. Nothing else is contacted ([Privacy and terms](./privacy-and-terms.md#what-is-sent-where)).
+- Network access to `www.pinterest.com`, `pin.it` and `*.pinimg.com` for Pinterest, and to `api.are.na`, `images.are.na` and `d2w9rnfcy7mm78.cloudfront.net` for Are.na. Nothing else is contacted ([Privacy and terms](./privacy-and-terms.md#what-is-sent-where)).
 
 ## Install the server
 

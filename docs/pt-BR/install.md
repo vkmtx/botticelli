@@ -11,7 +11,7 @@ Você precisa do Node 22.19 ou mais novo. Baixe o arquivo da release, instale co
 ## Requisitos
 
 - Node.js `22.19.0` ou mais novo. Confira com `node --version`. O CI roda Node 22 e 24.
-- Acesso de rede a `www.pinterest.com`, `pin.it` e `*.pinimg.com`. Nenhum outro endereço é contatado ([Privacidade e termos](./privacy-and-terms.md#o-que-é-enviado-para-onde)).
+- Acesso de rede a `www.pinterest.com`, `pin.it` e `*.pinimg.com` para o Pinterest, e a `api.are.na`, `images.are.na` e `d2w9rnfcy7mm78.cloudfront.net` para o Are.na. Nenhum outro endereço é contatado ([Privacidade e termos](./privacy-and-terms.md#o-que-é-enviado-para-onde)).
 
 ## Instale o servidor
 

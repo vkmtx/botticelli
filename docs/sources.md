@@ -131,7 +131,7 @@ A client for the public Are.na v3 API, with no account and no token. `collection
 
 | Input | Accepted forms |
 |---|---|
-| Channel (`collection`) | `https://www.are.na/<owner>/<channel>`, or `https://www.are.na/channel/<channel>`. From code also `<owner>/<channel>` or the slug alone. A block link or a profile link is refused before any request |
+| Channel (`collection`) | `https://www.are.na/<owner>/<channel>`, or `https://www.are.na/channel/<channel>`. From code also `<owner>/<channel>` or the slug alone. A block link, a profile or one of its tabs, a search page and a channel's number are refused before any request. Are.na's firewall answers 403 to a channel asked for by number |
 | Block (`get`) | `https://www.are.na/block/<id>`. From code also the id alone. Any other page of the site is refused |
 
 In a tool call, pass the link. A bare slug or id goes to the first Source, which is Pinterest.
@@ -149,9 +149,9 @@ The API allows 30 reads a minute without a token, counted per IP address, and it
 - reads a channel in pages of 50 blocks, newest position first, and at most 3 pages per request to the Source. A channel with few images can come back short, with a `next` to go on from;
 - uses an answer again for 5 minutes, as the API allows. `health` always asks again;
 - waits once, up to 10 seconds, when a `429` says how long. A longer wait fails at once and the error says how long;
-- never walks a whole channel on its own.
+- reads the next pages only when you pass `next` back.
 
-Images do not count towards those 30 reads. They come from another host.
+Images do not count towards those 30 reads (measured on 2026-12-29). They come from other hosts.
 
 ### Are.na image sizes
 

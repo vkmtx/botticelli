@@ -309,7 +309,7 @@ Result, trimmed. It is the same shape as `related`, plus a `collection` object:
 }
 ```
 
-`collection` holds `url` always, and `name`, `description`, `count` and `owner` when Pinterest gives them. The Refs come in the board's own order. `count` is what Pinterest says. The feed can serve fewer.
+`collection` holds `url` always, and `name`, `description`, `count` and `owner` when the Source gives them. The Refs come in the order of the board or channel. `count` is what the Source says. The feed can serve fewer.
 
 **Errors**
 
@@ -885,6 +885,14 @@ Result (the shape, logged out, with a search endpoint that had to be recovered; 
         { "capability": "related", "ok": true, "endpoint": "RelatedModulesResource", "ms": 655 },
         { "capability": "collection", "ok": true, "endpoint": "BoardFeedResource", "ms": 980 },
         { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
+      ]
+    },
+    {
+      "source": "arena",
+      "checks": [
+        { "capability": "collection", "ok": true, "ms": 820 },
+        { "capability": "get", "ok": true, "ms": 210 },
+        { "capability": "search", "ok": false, "skipped": "searching Are.na needs a token of a Premium account, …", "ms": 0 }
       ]
     }
   ]

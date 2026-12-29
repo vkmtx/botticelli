@@ -82,7 +82,7 @@ Find your question under Install, Using, Library, Pinterest and terms, or Privac
 
 ## Privacy
 
-**Does botticelli send my queries anywhere besides Pinterest?** No. It talks only to `www.pinterest.com`, `pin.it` and `*.pinimg.com` ([Privacy and terms](./privacy-and-terms.md#what-is-sent-where)).
+**Does botticelli send my queries anywhere besides Pinterest?** No. A search goes only to Pinterest (`www.pinterest.com`, `pin.it` and `*.pinimg.com`). Are.na is contacted when you open one of its channels, blocks or images, and by `health`, and gets only that address ([Privacy and terms](./privacy-and-terms.md#what-is-sent-where)).
 
 **Is there telemetry?** None ([Privacy and terms](./privacy-and-terms.md#telemetry)).
 

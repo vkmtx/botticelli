@@ -309,7 +309,7 @@ Resultado, cortado. Tem o mesmo formato do `related`, mais um objeto `collection
 }
 ```
 
-O `collection` sempre traz `url`, e `name`, `description`, `count` e `owner` quando o Pinterest fornece. As Refs vêm na ordem do próprio board. O `count` é o que o Pinterest diz. O feed pode entregar menos.
+O `collection` sempre traz `url`, e `name`, `description`, `count` e `owner` quando a Source fornece. As Refs vêm na ordem do próprio board ou canal. O `count` é o que a Source diz. O feed pode entregar menos.
 
 **Erros**
 
@@ -885,6 +885,14 @@ Resultado (o formato, sem login, com um endpoint de busca que precisou ser recup
         { "capability": "related", "ok": true, "endpoint": "RelatedModulesResource", "ms": 655 },
         { "capability": "collection", "ok": true, "endpoint": "BoardFeedResource", "ms": 980 },
         { "capability": "visualSearch", "ok": false, "skipped": "needs a Pinterest login (a cookie file at the default path or BOTTICELLI_PINTEREST_COOKIE_FILE)", "ms": 0 }
+      ]
+    },
+    {
+      "source": "arena",
+      "checks": [
+        { "capability": "collection", "ok": true, "ms": 820 },
+        { "capability": "get", "ok": true, "ms": 210 },
+        { "capability": "search", "ok": false, "skipped": "searching Are.na needs a token of a Premium account, …", "ms": 0 }
       ]
     }
   ]

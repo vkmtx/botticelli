@@ -131,7 +131,7 @@ Um cliente da API v3 pública do Are.na, sem conta e sem token. `collection` abr
 
 | Entrada | Formas aceitas |
 |---|---|
-| Canal (`collection`) | `https://www.are.na/<owner>/<channel>`, ou `https://www.are.na/channel/<channel>`. Pelo código, também `<owner>/<channel>` ou só o slug. Um link de bloco ou de perfil é recusado antes de qualquer requisição |
+| Canal (`collection`) | `https://www.are.na/<owner>/<channel>`, ou `https://www.are.na/channel/<channel>`. Pelo código, também `<owner>/<channel>` ou só o slug. Um link de bloco, um perfil ou uma aba dele, uma página de busca e o número de um canal são recusados antes de qualquer requisição. O firewall do Are.na responde 403 a um canal pedido pelo número |
 | Bloco (`get`) | `https://www.are.na/block/<id>`. Pelo código, também só o id. Qualquer outra página do site é recusada |
 
 Numa chamada de ferramenta, passe o link. Um slug ou id solto vai para a primeira Source, que é o Pinterest.
@@ -149,9 +149,9 @@ A API permite 30 leituras por minuto sem token, contadas por endereço IP, e os 
 - lê um canal em páginas de 50 blocos, da posição mais nova para a mais antiga, e no máximo 3 páginas por pedido à Source. Um canal com poucas imagens pode voltar com menos do que foi pedido, com um `next` para continuar;
 - reaproveita uma resposta por 5 minutos, como a API permite. O `health` sempre pergunta de novo;
 - espera uma vez, até 10 segundos, quando um `429` diz quanto esperar. Uma espera maior falha na hora e o erro diz de quanto ela é;
-- nunca percorre um canal inteiro por conta própria.
+- só lê as páginas seguintes quando você devolve o `next`.
 
-As imagens não contam nessas 30 leituras. Elas vêm de outro host.
+As imagens não contam nessas 30 leituras (medido em 2026-12-29). Elas vêm de outros hosts.
 
 ### Tamanhos de imagem no Are.na
 
