@@ -200,6 +200,30 @@ describe('image', () => {
       expect(performance.now() - started).toBeLessThan(500);
     });
 
+    it('refuses frame headers that add up to more rows than any image has, before the decoder builds them', () => {
+      const frame = (height: number, width: number, ids: number[], sampling = 0x1f) =>
+        segment(0xc0, [8, height >> 8, height & 255, width >> 8, width & 255, ids.length, ...ids.flatMap((id) => [id, sampling, 0])]);
+      const every = Array.from({ length: 255 }, (_, i) => i);
+      const small = frame(8, 8, [1], 0x11);
+      const file = (...parts: number[][]) => Uint8Array.from([0xff, 0xd8, ...small, ...parts.flat(), 0xff, 0xd9]);
+      const started = performance.now();
+      expect(() => decode(file(...new Array(6).fill(frame(65535, 0, every))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(() => decode(file(...new Array(300).fill(frame(4096, 0, every))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(() => decode(file(frame(65535, 8, new Array(255).fill(1))), 'image/jpeg')).toThrow(/frame headers/);
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('stays quick on headers that overlap all over a large file', () => {
+      const started = performance.now();
+      for (const marker of [0xc0, 0xda]) {
+        const bytes = new Uint8Array(8_000_000).fill(0x11);
+        bytes.set([0xff, 0xd8, ...segment(0xc0, [8, 0, 8, 0, 8, 1, 0x11, 0x11, 0])]);
+        for (let i = 40; i < bytes.length - 12; i += 12) bytes.set([0xff, marker, 0, 0, 8, 0, 1, 0, 1, 255], i);
+        expect(() => decode(bytes, 'image/jpeg')).toThrow();
+      }
+      expect(performance.now() - started).toBeLessThan(1500);
+    });
+
     it('refuses a scan that goes past the 64 coefficients of a block', () => {
       expect(() => decode(starved(64, 64, [0, 0xff, 0xd9]), 'image/jpeg')).toThrow(/coefficients/);
     });
