@@ -1,6 +1,6 @@
 // The Are.na source: public channels and blocks through the v3 API (https://api.are.na/v3), with no token.
-// The API allows 30 reads a minute without one and forbids bulk collection, so a call reads few pages,
-// an answer is used again for as long as the API says it may be, and no channel is walked to its end.
+// The API allows 30 reads a minute without one and forbids bulk collection, so a call reads at most
+// MAX_PAGES pages, and an answer is used again for as long as the API says it may be.
 import { CapabilityError, RefusedError, SourceError } from '../../core/errors.js';
 import { imageType } from '../../core/image-type.js';
 import type {
@@ -78,6 +78,9 @@ function decodeCursor(raw: string): Cursor {
   throw new RefusedError('Not a cursor from this source. Pass `next` back unchanged.');
 }
 
+/** Pages of the site at `/<user>/<tab>`, where a channel's link has its slug. */
+const PROFILE_TABS = ['index', 'channels', 'blocks'];
+
 const segmentsOf = (url: URL) => url.pathname.split('/').filter(Boolean);
 const isPage = (url: URL) => PAGE_HOSTS.includes(url.hostname);
 
@@ -89,6 +92,7 @@ function slugOf(input: string): string {
   if (url && !isPage(url)) throw refuse();
   const parts = url ? segmentsOf(url) : text.split('/');
   if (url && parts[0] === 'block') throw new RefusedError(`${text} is a block, not a channel. The get tool opens it.`);
+  if (url && (parts[0] === 'search' || (parts.length === 2 && PROFILE_TABS.includes(parts[1]!)))) throw refuse();
   // One part of a link is a profile; on its own it is a slug.
   const raw = parts.length === 1 && !url ? parts[0] : parts[1];
   let slug: string | undefined;
@@ -98,6 +102,8 @@ function slugOf(input: string): string {
     // refused below
   }
   if (!slug || !/^[\p{L}\p{N}_-]+$/u.test(slug)) throw refuse();
+  // Checked 2026-12-29: the site's firewall answers 403 to every channel asked for by number.
+  if (/^\d+$/.test(slug)) throw new RefusedError(`Are.na does not open a channel by its number (${slug}). Pass the link the site shows for it.`);
   return slug;
 }
 
@@ -151,6 +157,8 @@ export function createArenaSource(opts: ArenaOptions = {}): Source {
   }
 
   function refusal(res: Response, what: string): string {
+    // The API answers in JSON; a page is the firewall in front of it, which knows nothing of the channel.
+    if (res.status === 403 && !/json/i.test(res.headers.get('content-type') ?? '')) return `Are.na's firewall blocked this request for the ${what} (HTTP 403). It may be blocking your network or proxy; try again later`;
     if (res.status === 401 || res.status === 403) return `The Are.na ${what} is not public, and this Source reads without an account (HTTP ${res.status})`;
     if (res.status === 404) return `Are.na has no ${what}, or it is not public (HTTP 404)`;
     if (res.status === 429) return `Are.na allows 30 reads a minute without an account, and refused this one (HTTP 429)${waitText(res, 'Are.na')}`;
@@ -236,7 +244,7 @@ export function createArenaSource(opts: ArenaOptions = {}): Source {
     const start = Date.now();
     const done = (rest: Pick<CapabilityHealth, 'ok' | 'error'>) => ({ capability, ...rest, ms: Date.now() - start });
     try {
-      return (await run()) > 0 ? done({ ok: true }) : done({ ok: false, error: 'the answer held no refs' });
+      return (await run()) > 0 ? done({ ok: true }) : done({ ok: false, error: 'answered with no refs' });
     } catch (err) {
       signal?.throwIfAborted();
       return done({ ok: false, error: err instanceof Error && err.message ? err.message : 'failed' });

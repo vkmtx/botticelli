@@ -75,6 +75,12 @@ describe('a channel', () => {
     ['a slug that would change the request', 'https://www.are.na/a/b%2F..%2F..%2Fme', /is not a channel/],
     ['broken escapes', 'https://www.are.na/a/%E0%A4%A', /is not a channel/],
     ['nothing', '  ', /is not a channel/],
+    ['a tab of a profile', 'https://www.are.na/ada-example/channels', /is not a channel/],
+    ['the index of a profile', 'https://www.are.na/ada-example/index', /is not a channel/],
+    ['the blocks of a profile', 'https://www.are.na/ada-example/blocks', /is not a channel/],
+    ['a search page', 'https://www.are.na/search/poster', /is not a channel/],
+    ['a channel by its number, which Are.na blocks', '275', /by its number/],
+    ['a link with only a number', 'https://www.are.na/channel/275', /by its number/],
   ])('refuses %s before any request', async (_n, input, text) => {
     const { src, seen } = site(many(2));
     const err = await failure(src.collection!(input));
@@ -229,6 +235,14 @@ describe('failures', () => {
     expect(err).toBeInstanceOf(SourceError);
     expect((err as SourceError).status).toBe(status);
     expect(err!.message).toContain(text);
+  });
+
+  it('a 403 that is not from the API names the block, not the channel', async () => {
+    const page = () => new Response('<title>Attention Required! | Cloudflare</title>', { status: 403, headers: { 'content-type': 'text/html' } });
+    const err = await failure(site([], page).src.collection!(URL_));
+    expect((err as SourceError).status).toBe(403);
+    expect(err!.message).toContain('blocked this request');
+    expect(err!.message).not.toContain('not public');
   });
 
   it.each([

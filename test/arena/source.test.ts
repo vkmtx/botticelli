@@ -106,7 +106,7 @@ describe('health', () => {
 
   it('a channel that comes back with no Refs is a failure', async () => {
     const { src } = site([], (url) => (url.pathname.startsWith('/v3/blocks/') ? json(fixture('block-image.json')) : undefined));
-    expect((await src.health!()).checks[0]).toMatchObject({ ok: false, error: expect.stringContaining('no refs') });
+    expect((await src.health!()).checks[0]).toMatchObject({ ok: false, error: expect.stringContaining('answered with no refs') });
   });
 
   it('a cancel stops it', async () => {
