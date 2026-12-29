@@ -126,7 +126,7 @@ describe('a session Pinterest quietly serves as logged out', () => {
   });
 
   /** The first answer renews the session cookie to SESS2; the second one comes back as logged out. */
-  const renewing = (visualSearch: (c: Call) => Response) => {
+  const renewing = (visualSearch: (c: Call) => Response | Promise<Response>) => {
     const t = make((c) => {
       if (c.name === VS) return visualSearch(c);
       const nth = t.calls.filter((x) => x.name !== VS).length;
@@ -189,6 +189,17 @@ describe('a session Pinterest quietly serves as logged out', () => {
     await expect(t.src.search('cats', { limit: 1 })).resolves.toBeDefined();
     expect(t.src.notice!()).toBeUndefined();
     expect(t.calls.at(-1)!.cookie).toBeNull();
+  });
+
+  it('a logout while the check runs asks nothing more with the cookies of the file', async () => {
+    const t = renewing(async (c) => {
+      if (c.name === VS) await t.src.logout!();
+      return refused();
+    });
+    await threeSearches(t);
+    expect(t.probes().map((c) => c.cookie)).toEqual([`_pinterest_sess=${SESS2}`]);
+    expect(t.calls.at(-1)!.cookie).toBeNull();
+    expect(t.src.notice!()).toBeUndefined();
   });
 
   it('a cancel while the check runs ends the call at once and says nothing about the session', async () => {
