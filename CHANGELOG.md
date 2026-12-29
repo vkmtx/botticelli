@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Fixed
 
 - Different logos, wordmarks and minimalist posters on a plain background are no longer dropped as Reposts of each other. A close dhash is now confirmed by comparing the pixels of the two thumbnails.
@@ -184,7 +186,8 @@ First release, on GitHub only (no npm package yet). It ships the Pinterest sourc
 - CI runs on Node 22, 22.19 and 24 with `npm pack --dry-run` and a coverage report; CodeQL scans pull requests; a `v*` tag runs the release workflow (#19).
 - Biome lint (lint only, the formatter stays off) in `npm run lint` and in CI.
 
-[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.5.0...dev
+[Unreleased]: https://github.com/vkmtx/botticelli/compare/v0.6.0...dev
+[0.6.0]: https://github.com/vkmtx/botticelli/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/vkmtx/botticelli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/vkmtx/botticelli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/vkmtx/botticelli/compare/v0.2.0...v0.3.0
