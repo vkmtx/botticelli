@@ -155,7 +155,7 @@ These appear in `look`, `palette` and `save` results, and in `dropped` as `thumb
 | `<url> is over the <n> MB limit` | A file over 30 MB (images) | Pick another Ref |
 | `Unsupported image type "<mime>": only JPEG and PNG are decoded locally` | The thumbnail was another format | Report it with the URL |
 | `Not a valid PNG: …`, `Refusing PNG with …`, `Refusing interlaced PNG: …` | A damaged or unsafe PNG | Skip the Ref |
-| `Refusing JPEG with more than 64 scans` | An ordinary progressive JPEG has about 10 scans. One with this many would keep the server busy for a long time | Skip the Ref |
+| `Refusing JPEG whose scans go over the image more than 64 times` | Each scan goes over the image once for each colour component it names. An ordinary progressive JPEG adds up to about 15. This many would keep the server busy for a long time | Skip the Ref |
 | `Image is <w>×<h>; refusing to decode anything over 4096×4096` | An image too big to decode safely | Skip the Ref |
 
 ### Video

@@ -155,17 +155,36 @@ describe('image', () => {
     });
 
     it('refuses more than 64 scans, before the decoder spends time on each', () => {
-      expect(() => decode(manyScans(65), 'image/jpeg')).toThrow(/64 scans/);
+      expect(() => decode(manyScans(65), 'image/jpeg')).toThrow(/64 times/);
       const started = performance.now();
-      expect(() => decode(manyScans(3000, 2048), 'image/jpeg')).toThrow(/64 scans/);
+      expect(() => decode(manyScans(3000, 2048), 'image/jpeg')).toThrow(/64 times/);
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('refuses scans that name the same component again and again', () => {
+      const naming = (perScan: number, scans: number, side = 64): Uint8Array => {
+        const bytes = manyScans(scans, side);
+        const header = Buffer.from(segment(0xda, [1, 1, 0, 1, 63, 0]));
+        const wide = segment(0xda, [perScan, ...new Array(perScan).fill([1, 0]).flat(), 1, 63, 0]);
+        const parts: number[] = [];
+        for (let at = 0; at < bytes.length; ) {
+          const scan = header.equals(bytes.subarray(at, at + header.length));
+          parts.push(...(scan ? wide : [bytes[at]!]));
+          at += scan ? header.length : 1;
+        }
+        return Uint8Array.from(parts);
+      };
+      const started = performance.now();
+      expect(() => decode(naming(255, 1, 2048), 'image/jpeg')).toThrow(/64 times/);
+      expect(() => decode(naming(4, 17), 'image/jpeg')).toThrow(/64 times/);
       expect(performance.now() - started).toBeLessThan(500);
     });
 
     it('counts scans that a wrong segment length hides', () => {
       // The decoder reads a restart interval as 4 bytes, whatever its length says.
       const hiding = manyScans(65, 64, [0xff, 0xdd, 0xff, 0xf0, 0, 0]);
-      expect(() => decode(hiding, 'image/jpeg')).toThrow(/64 scans/);
-      expect(() => decode(spliced(manyScans(65), 2, [0xff, 0xe0, 0, 0]), 'image/jpeg')).toThrow(/64 scans/);
+      expect(() => decode(hiding, 'image/jpeg')).toThrow(/64 times/);
+      expect(() => decode(spliced(manyScans(65), 2, [0xff, 0xe0, 0, 0]), 'image/jpeg')).toThrow(/64 times/);
     });
 
     it('does not count what a thumbnail or a colour profile holds', () => {

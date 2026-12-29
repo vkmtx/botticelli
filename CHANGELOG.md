@@ -78,7 +78,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Text from third parties in tool results has its control characters removed and its length capped.
 - Pinterest resource calls follow at most 3 redirects, only over https and only to Pinterest's own hosts, and session data is sent to and accepted from those hosts only.
 - The length of Board names, `index.json` keys and Ref keys is limited before they are processed, so a Library shipped with a project cannot keep the server busy.
-- A JPEG with more than 64 scans is refused before it is decoded. A small file made of thousands of scans could keep the server busy for a long time; an ordinary progressive JPEG has about 10.
+- A JPEG whose scans go over the image more than 64 times is refused before it is decoded. A file of a few kilobytes could keep the server busy for a long time; an ordinary progressive JPEG adds up to about 15.
 
 ## [0.5.0] - 2026-12-07
 
