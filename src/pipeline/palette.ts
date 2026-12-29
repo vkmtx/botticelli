@@ -19,6 +19,11 @@ const SMALL_SHARE = 0.04;
 const MIX_TOLERANCE = 12;
 /** Grain spreads one area over many shades: clusters this close to its colour can be part of it. */
 const SHADE_DELTA_E = 25;
+/**
+ * Two such clusters are pieces of one spread when their own spreads (RMS, added up) reach this share of the
+ * distance between them. Grain fills the space between its pieces; the tones of a pattern leave a gap.
+ */
+const SPREAD_REACH = 0.6;
 /** An unchosen colour this close to a chosen one counts towards that one's dominance. */
 const ABSORB_DELTA_E = 25;
 const MERGE_DELTA_E = 8;
@@ -208,20 +213,31 @@ function coversArea(members: number[], label: Int32Array, cell: number[], grid: 
  * A grainy area may be in clusters that are each small and full of holes, and that look like
  * blends of each other. So the clusters that are no colour `alone` are joined around one shade
  * and judged together: when they hold `large` pixels and cover an area, they are one colour.
+ * Only pieces that run into each other are joined, so the tones of a small pattern stay apart.
  */
 function joinShades(
   clusters: Bucket[],
   alone: Bucket[],
   label: Int32Array,
+  labs: Vec[],
   large: number,
   covers: (members: number[], label: Int32Array) => boolean
 ): { areas: Bucket[]; rest: Bucket[] } {
   const areas = [...alone];
   let rest = clusters.filter((b) => !areas.includes(b));
+  const spread = new Map(
+    rest.map((b) => {
+      const centre = labOf(b);
+      return [b, Math.sqrt(b.members!.reduce((sum, i) => sum + dist2(labs[i]!, centre), 0) / b.members!.length)];
+    })
+  );
+  const touch = (a: Bucket, b: Bucket) => spread.get(a)! + spread.get(b)! >= SPREAD_REACH * deltaE76(labOf(a), labOf(b));
   for (const seed of [...rest]) {
     if (!rest.includes(seed)) continue;
     const centre = labOf(seed);
-    const shades = rest.filter((b) => deltaE76(labOf(b), centre) <= SHADE_DELTA_E);
+    const near = rest.filter((b) => deltaE76(labOf(b), centre) <= SHADE_DELTA_E);
+    const shades = [seed];
+    for (const from of shades) shades.push(...near.filter((b) => !shades.includes(b) && touch(from, b)));
     if (shades.length < 2 || shades.reduce((sum, b) => sum + b.weight, 0) < large) continue;
     const joined: Bucket = { weight: 0, r: 0, g: 0, b: 0, members: shades.flatMap((b) => b.members!) };
     for (const b of shades) {
@@ -382,7 +398,7 @@ export function palette(img: RawImage, k = 5): string[] {
   const covers = (members: number[], of: Int32Array) => coversArea(members, of, cell, grid, w);
   const large = rgb.length * SMALL_SHARE;
   const alone = clusters.filter((b) => b.weight >= large || (b.weight >= min && covers(b.members!, label)));
-  const { areas, rest } = joinShades(clusters, alone, label, large, covers);
+  const { areas, rest } = joinShades(clusters, alone, label, labs, large, covers);
   const sure = areas.map(coloured);
   const small = rest.filter((b) => b.weight >= min).map(coloured);
   // Two small shades of one colour are no edge, so neither makes the other a blend.
