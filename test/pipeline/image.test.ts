@@ -180,6 +180,46 @@ describe('image', () => {
       expect(performance.now() - started).toBeLessThan(500);
     });
 
+    /** A grey JPEG with one scan and no data after it: 16-bit codes, each with 15 more bits, for every coefficient. */
+    const starved = (side: number, lastCoefficient: number, end: number[] = []): Uint8Array =>
+      Uint8Array.from([
+        ...[0xff, 0xd8],
+        ...segment(0xdb, [0, ...new Array(64).fill(1)]),
+        ...segment(0xc2, [8, side >> 8, side & 255, side >> 8, side & 255, 1, 1, 0x11, 0]),
+        ...segment(0xc4, [0x10, ...new Array(15).fill(0), 1, 0x0f]),
+        ...segment(0xda, [1, 1, 0, 1, lastCoefficient, 0]),
+        ...end,
+      ]);
+
+    it('stops at the end of the data, instead of reading on for every block', () => {
+      const started = performance.now();
+      expect(() => decode(starved(2048, 63), 'image/jpeg')).toThrow();
+      expect(() => decode(starved(2048, 63, [0, 0, 0, 0]), 'image/jpeg')).toThrow();
+      // cut inside the scan header, at every byte of it
+      for (let cut = 1; cut <= 8; cut++) expect(() => decode(starved(2048, 63).slice(0, -cut), 'image/jpeg')).toThrow();
+      expect(performance.now() - started).toBeLessThan(500);
+    });
+
+    it('refuses a scan that goes past the 64 coefficients of a block', () => {
+      expect(() => decode(starved(64, 64, [0, 0xff, 0xd9]), 'image/jpeg')).toThrow(/coefficients/);
+    });
+
+    it('reads a JPEG with other data after its end, as a phone puts a video there', () => {
+      const rand = (() => {
+        let s = 7;
+        return () => {
+          s = (Math.imul(s, 1103515245) + 12345) >>> 0;
+          return s >>> 24;
+        };
+      })();
+      const video = Array.from({ length: 1_000_000 }, rand);
+      for (let i = 0; i < 100; i++) video.splice(i * 1000, 3, 0xff, 0xda, 0);
+      const both = new Uint8Array(progressive.length + video.length);
+      both.set(progressive);
+      both.set(video, progressive.length);
+      expect(decode(both, 'image/jpeg').width).toBe(24);
+    });
+
     it('counts scans that a wrong segment length hides', () => {
       // The decoder reads a restart interval as 4 bytes, whatever its length says.
       const hiding = manyScans(65, 64, [0xff, 0xdd, 0xff, 0xf0, 0, 0]);
