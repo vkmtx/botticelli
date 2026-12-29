@@ -391,7 +391,7 @@ describe('filling the limit', () => {
       registryFile: tmpFile(),
       defaultCookieFile: tmpFile('none.cookie'),
       transport: async (url) => {
-        if (url.includes('i.pinimg.com')) {
+        if (new URL(url).host === 'i.pinimg.com') {
           return new Response(new Uint8Array(pngBytes(seededImage(url.split('/').pop()!))), { headers: { 'content-type': 'image/png' } });
         }
         if (!url.includes('/resource/')) return new Response('');

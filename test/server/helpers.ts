@@ -179,7 +179,7 @@ export function fakeSource(refs: Ref[], opts: FakeSourceOptions = {}): FakeSourc
   if (opts.notice) source.notice = opts.notice;
   if (opts.logout) source.logout = opts.logout;
   if (opts.login) source.login = opts.login;
-  if (opts.host) source.owns = (input) => new RegExp(`^https?://${opts.host}/`).test(input);
+  if (opts.host) source.owns = (input) => URL.canParse(input) && new URL(input).host === opts.host;
   if (opts.prepare) source.prepare = opts.prepare;
   for (const m of opts.omit ?? []) delete (source as unknown as Record<string, unknown>)[m];
   return source;
