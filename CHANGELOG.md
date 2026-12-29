@@ -73,11 +73,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `undici` 8.14.1 (the minimum is raised too) and `hono` 4.13.27, for their published advisories.
 - `save` and `moodboard` no longer follow a `refs/index.json` that is a symlink out of the Library, and a repeat `save` no longer answers with a file name taken from the Sidecar. A cloned project could ship both.
-- On Windows, `frames` starts ffmpeg by its full path: a plain name is looked up only in the full folder paths of `PATH`, `.exe` files only, and never in the folder the server runs in. A relative `BOTTICELLI_FFMPEG` is refused there. On every system ffmpeg now runs in the temp folder of the video ([Configuration](https://github.com/vkmtx/botticelli/blob/main/docs/configuration.md#environment-variables-built)).
+- On Windows, `frames` starts ffmpeg by its full path: a plain name is looked up only in the full folder paths of `PATH`, `.exe` files only, and never in the folder the server runs in. A `BOTTICELLI_FFMPEG` that is relative, or has no drive, is refused there. On every system ffmpeg now runs in the temp folder of the video ([Configuration](https://github.com/vkmtx/botticelli/blob/main/docs/configuration.md#environment-variables-built)).
 - The Windows entry for clients with no working-directory setting names every file in full and uses no shell. If you copied the earlier `cmd /c` entry, replace it ([Install](https://github.com/vkmtx/botticelli/blob/main/docs/install.md#where-the-server-starts-matters)).
 - Text from third parties in tool results has its control characters removed and its length capped.
 - Pinterest resource calls follow at most 3 redirects, only over https and only to Pinterest's own hosts, and session data is sent to and accepted from those hosts only.
 - The length of Board names, `index.json` keys and Ref keys is limited before they are processed, so a Library shipped with a project cannot keep the server busy.
+- A JPEG with more than 64 scans is refused before it is decoded. A small file made of thousands of scans could keep the server busy for a long time; an ordinary progressive JPEG has about 10.
 
 ## [0.5.0] - 2026-12-07
 
