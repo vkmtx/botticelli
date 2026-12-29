@@ -33,7 +33,7 @@ const dashed = (text: string) =>
 
 /** What makes two typed names the same Board: case, spacing, dashes and Unicode encoding do not count. */
 function foldName(name: string): string {
-  return name.normalize('NFC').toLowerCase().normalize('NFC').replace(/[\s-]+/g, '-').replace(/^-|-$/g, '');
+  return name.normalize('NFC').toLowerCase().normalize('NFC').replace(/[\s\p{Pd}]+/gu, '-').replace(/^-|-$/g, '');
 }
 
 export function sameName(a: string, b: string): boolean {

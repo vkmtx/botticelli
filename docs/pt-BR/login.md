@@ -13,7 +13,7 @@ O botticelli funciona sem login e sempre vai funcionar. O login é opcional e s�
 | Capability | Sem login | Com login (testado em 2026-12-05) |
 |---|---|---|
 | Ids reais de pin nos resultados de `search` | Não. Os ids são anônimos (`e1_…`) | Sim |
-| `related` sobre um resultado de busca | Não. "… is not a pin" | Sim, então o `related` pode dar um salto atrás do outro |
+| `related` sobre um resultado de busca | Não. "… has no page of its own to look up" | Sim, então o `related` pode dar um salto atrás do outro |
 | `visual_search` (um pin, ou um recorte dele) | Não. O Pinterest responde 401 | Sim |
 | `RelatedModulesResource` (um segundo endpoint de related) | Não. Responde 412 | Sim |
 

@@ -264,6 +264,15 @@ describe('different names, different boards', () => {
     expect((await listBoards(root)).map((b) => b.name)).toEqual([one, two]);
   });
 
+  it('any kind of dash is a dash', async () => {
+    const first = await save('São Paulo – fotos', 'a');
+    for (const name of ['São Paulo - fotos', 'são paulo—fotos', 'sao paulo - fotos']) {
+      expect(folder(await save(name, name))).toBe(folder(first));
+    }
+    expect(folder(first)).toBe('sao-paulo-fotos');
+    expect(await listBoards(root)).toHaveLength(1);
+  });
+
   it('case, spacing, dashes and encoding do not make another board', async () => {
     const first = await save('Ação Já', 'a');
     for (const name of ['ação já', ' Ação  Já ', 'Ação-Já', 'Ação Já'.normalize('NFD')]) {

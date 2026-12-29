@@ -71,7 +71,7 @@ The file is strict. An unknown key, at any level, is an error. This is on purpos
 [botticelli] botticelli.config.json: (root): Unrecognized key: "cookie"
 ```
 
-This file sits in the project folder, so a cloned repo can ship it. That is why `library` must stay inside the working directory: an absolute path elsewhere, a `../` path, or a folder that is a symlink out of it (or sits under one) makes the MCP server's `save`, `remove`, `moodboard` and `library` refuse to run. Everything the tools write stays inside the Library folder either way. To keep the Library outside the project (for example `../shared-refs`), set `BOTTICELLI_LIBRARY` in the server's environment: it wins over `library` and may point anywhere, a symlink included, because only whoever launches the server sets it. If you set neither, `save`, `moodboard` and `library` also refuse when the default `refs/` folder is itself a symlink.
+This file sits in the project folder, so a cloned repo can ship it. That is why `library` must stay inside the working directory: an absolute path elsewhere, a `../` path, or a folder that is a symlink out of it (or sits under one) makes the MCP server's `save`, `remove`, `moodboard` and `library` refuse to run. Everything the tools write stays inside the Library folder either way. To keep the Library outside the project (for example `../shared-refs`), set `BOTTICELLI_LIBRARY` in the server's environment: it wins over `library` and may point anywhere, a symlink included, because only whoever launches the server sets it. If you set neither, `save`, `remove`, `moodboard` and `library` also refuse when the default `refs/` folder is itself a symlink.
 
 ## Options in code (built)
 

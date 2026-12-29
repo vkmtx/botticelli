@@ -32,7 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - A cookie file replaced while the login still works is used from the next call, with no restart. If the new file is refused, the working login stays, and the notice and `health` say why.
 - Two servers running at the same time keep each other's learned endpoints, and the file is replaced in one step.
 - Two sessions that `save` to the same Library at the same time no longer lose each other's entries in `index.json`. A save holds `index.lock` while it changes files; a lock left by a process that ended is taken over ([Library](https://github.com/vkmtx/botticelli/blob/main/docs/library-and-moodboards.md#path-confinement-and-safety)).
-- Two Board names that differ only in accents, symbols or letters of another script no longer share a folder. `Ação` becomes `acao`, and names in any script work: `日本 2026` becomes `2026-` plus a short hash of the name. Boards already saved keep their folders.
+- Two Board names that differ only in accents, symbols or letters of another script no longer share a folder. `Ação` becomes `acao`, and names in any script work: `日本 2026` becomes `2026-` plus a short hash of the name. A name typed with no accents opens the Board that has them, unless that name is a Board of its own: `acao grafica` opens `Ação Gráfica`. Boards already saved keep their folders.
 - Board names that Windows keeps for devices (`con`, `nul`, `com1`) get a suffix, so their folders can be made there.
 - A save that ran while another process created the Library folder no longer fails with "goes through a broken symlink".
 - `palette` answers with the palette stored in the Sidecar when the thumbnail of a saved Ref cannot be fetched.

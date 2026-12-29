@@ -13,7 +13,7 @@ botticelli works logged out and always will. Login is optional and opt-in. To tu
 | Capability | Logged out | Logged in (probed 2026-12-05) |
 |---|---|---|
 | Real pin ids in `search` results | No. Ids are anonymous `e1_…` | Yes |
-| `related` on a search result | No. "… is not a pin" | Yes, so `related` can hop again and again |
+| `related` on a search result | No. "… has no page of its own to look up" | Yes, so `related` can hop again and again |
 | `visual_search` (a pin, or a crop of it) | No. Pinterest answers 401 | Yes |
 | `RelatedModulesResource` (a second related endpoint) | No. Answers 412 | Yes |
 

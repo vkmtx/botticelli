@@ -48,7 +48,7 @@ As ferramentas MCP sempre passam um `limit` ao adapter, então os 20 e 25 do ada
 
 O que foi medido em 2026-12-02, a partir do plano e dos ADRs:
 
-- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `related` em um Handle desses resultados é recusado com "… is not a pin". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
+- Os resultados de busca, de board e de related sem login não trazem pin id real (visto em capturas ao vivo em 2026-12-02). Por isso `related` em um Handle desses resultados é recusado com "… has no page of its own to look up". Passe um link de pin (`pinterest.com/pin/<id>/`), um link `pin.it` ou o id numérico. Encadear `related` a partir de resultados de busca precisa de um [login](./login.md) (M5), que dá pin ids reais.
 - `RelatedPinFeedResource` funciona sem login. `RelatedModulesResource` precisa de login.
 - `VisualSearchFlashlightUnifiedResource` responde 401 sem login. Com login funciona (testado em 2026-12-05).
 - 30 buscas seguidas e 10 em paralelo, sem login, não foram bloqueadas.
@@ -63,7 +63,7 @@ Pronto no M1. Lê os recursos JSON de `www.pinterest.com` sem navegador e sem lo
 |---|---|
 | Pin (`related`, `get`, `visualSearch`) | Um id numérico. Uma URL `pinterest.<tld>/pin/<id>/` em qualquer domínio regional do Pinterest. Um link curto `pin.it` |
 | Board (`collection`) | `https://www.pinterest.com/<user>/<board>/` em qualquer domínio regional do Pinterest, ou `<user>/<board>`. Seções de board não são suportadas: um link que passa do board é recusado e o erro diz o link do board. As páginas do próprio Pinterest (`/pin/…`, `/search/…`, `/ideas/…`, `/today/…`, `/settings/…`) e as abas de um perfil (`/<user>/_saved/`) são recusadas com "is not a board" antes de qualquer requisição |
-| Id anônimo | Um id `e1_…`, quando aparece, é recusado com um `CapabilityError` que diz o que fazer. Resultados sem id nenhum são recusados com "… is not a pin" |
+| Id anônimo | Um id `e1_…`, quando aparece, é recusado com um `CapabilityError` que diz o que fazer. Resultados sem id nenhum são recusados com "… has no page of its own to look up" |
 
 Uma URL de pin pode trazer um slug antes do id (`/pin/<slug>--<id>`). O id é extraído.
 
