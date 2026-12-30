@@ -4,7 +4,7 @@
 
 ![TAB. I — Architectura](../assets/plates/tab-i-architectura.jpg)
 
-> **Status:** os módulos `core`, `sources/pinterest`, `pipeline`, `library`, `cache` e o servidor MCP `src/server/` estão prontos (M0 a M3b). As caixas com borda tracejada abaixo são planejadas.
+> **Status:** os módulos `core`, `sources/pinterest`, `sources/arena`, `pipeline`, `library`, `cache` e o servidor MCP `src/server/` estão prontos (M0 a M6). A busca do Are.na está planejada.
 
 ## Em um minuto
 
@@ -18,7 +18,7 @@ O botticelli tem uma regra: o Pipeline, a Library e o servidor só enxergam `Ref
 flowchart LR
   subgraph sources["src/sources"]
     pin["pinterest (built, M1)"]
-    arena["arena (planned, M6)"]
+    arena["arena (built, M6)"]
   end
   subgraph pipeline["src/pipeline (built, M2)"]
     filters["filters"] --> dedupe["dedupe (dhash)"] --> pal["palette"] --> rank["rank"] --> sheet["sheet"]
@@ -30,21 +30,19 @@ flowchart LR
   server["src/server: MCP tools, handles (built, M3b)"]
 
   pin --> filters
-  arena -.-> filters
+  arena --> filters
   rank --> lib
   sheet --> server
   lib --> server
   cache --- server
   server --> pin
-  server -.-> arena
-
-  style arena stroke-dasharray: 5 5
+  server --> arena
 ```
 
 | Módulo | Caminho | Papel | Status |
 |---|---|---|---|
 | core | `src/core/` | `Ref`, `Page`, `Capabilities` e as classes de erro | pronto (M0) |
-| sources | `src/sources/` | A interface `Source` e uma pasta por adaptador | interface pronta (M0), Pinterest pronto (M1) |
+| sources | `src/sources/` | A interface `Source`, uma pasta por adaptador e o que eles compartilham: `transport.ts` (limites de tempo, novas tentativas, leituras com teto) e `parse.ts` | interface pronta (M0), Pinterest pronto (M1), canais e blocos do Are.na prontos (M6) |
 | pipeline | `src/pipeline/` | Filtros, dedupe, paleta, rank, Sheet e código de imagem em JS puro | pronto (M2) |
 | library | `src/library/` | Refs salvas em disco, Sidecars, `index.json` e segurança de caminhos | pronto (M3a) |
 | cache | `src/cache/` | Cache em disco com TTL e limite de tamanho | pronto (M3a). Ligado pelo servidor (M3b) |
@@ -52,7 +50,7 @@ flowchart LR
 
 O servidor liga o cache em disco. As páginas de busca ficam em cache por 24 horas e as miniaturas por 7 dias ([Biblioteca e moodboards](./library-and-moodboards.md#o-cache)). A Source do Pinterest em si não usa o cache. A página de Moodboard é escrita por `src/library/moodboard.ts` e faz parte do módulo `library`.
 
-Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `remove`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico do Pinterest.
+Dentro de `src/server/`: `config.ts` lê o `botticelli.config.json`, `handles.ts` guarda os Handles de uma sessão, `context.ts` guarda o estado compartilhado e as chamadas com cache, `tools/read.ts` tem as sete ferramentas somente leitura, `tools/library.ts` tem `save`, `remove`, `moodboard` e `library`, `summary.ts` escolhe os campos que uma Ref listada mostra, `tools/video.ts` tem `frames`, `tools/health.ts` tem `health`, `server.ts` monta o servidor MCP a partir de um `ServerContext` (`createBotticelliServer`), e `index.ts` é a entrada stdio e a raiz de composição, onde as Sources são registradas ([Escrevendo uma Source](./writing-a-source.md#registre-a-source)). O servidor só enxerga `Ref`s e `Source`s. Ele não tem código específico de uma Source.
 
 ## A interface `Source`
 

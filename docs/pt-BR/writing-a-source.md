@@ -2,7 +2,7 @@
 
 # Escrevendo uma Source
 
-> **Status:** pronto (M0). A interface `Source` e as regras abaixo estão em `src/`. O Pinterest é o único adaptador hoje. O Are.na está planejado (M6, #7).
+> **Status:** pronto (M0). A interface `Source` e as regras abaixo estão em `src/`. Dois adaptadores as seguem: o Pinterest (M1) e o Are.na (M6).
 
 ## Em um minuto
 
@@ -273,7 +273,7 @@ Notas sobre o adaptador mínimo:
 
 - `createExampleSource` recebe um `transport`. Esse é o ponto de entrada dos testes. O padrão é `fetch`.
 - `send` transforma uma conexão que falhou em `NetworkError` e um erro HTTP em `SourceError`.
-- Ele usa o `Transport` diretamente. Um adaptador de verdade também precisa de um limite de tempo em cada requisição e de um limite de tamanho em cada corpo. O Pinterest faz isso em `createHttp`, em `src/sources/pinterest/transport.ts`. Esse helper ainda não é compartilhado entre adaptadores.
+- Ele usa o `Transport` diretamente. Um adaptador de verdade também precisa de um limite de tempo em cada requisição e de um limite de tamanho em cada corpo. Use `createHttp`, de `src/sources/transport.ts`, que todos os adaptadores compartilham.
 - `fetchImage` ignora `_size`. Um de verdade o mapeia para as versões da CDN.
 - Exporte a factory e os tipos das suas opções pelo `index.ts` do adaptador.
 
@@ -450,6 +450,6 @@ Uma funcionalidade pronta diz `built (Mx)`. O trabalho planejado diz `planned`. 
 
 **O servidor diz que `visualSearch` não está disponível.** A ferramenta `visual_search` só chama `visualSearch` quando `capabilities().visualSearch` é `true`. Informe `true` quando a Source tiver uma sessão que consiga fazer isso, e `false` antes. Lance `CapabilityError` com o motivo se o método for chamado sem ela.
 
-**Onde coloco o código que dois adaptadores compartilham?** Ainda não existe um helper de adaptador compartilhado. Abra uma issue antes de importar da pasta de outro adaptador.
+**Onde coloco o código que dois adaptadores compartilham?** Em `src/sources/`: `transport.ts` tem as regras de rede e `parse.ts` os pequenos leitores de entrada não confiável. Nunca importe da pasta de outro adaptador.
 
-**Onde está um adaptador de verdade?** Em `src/sources/pinterest/`. Comece por `pinterest.ts` (a `Source`), `transport.ts` (timeouts e novas tentativas), `extract.ts` (transformar JSON em `Ref`s) e pelos testes em `test/pinterest/`.
+**Onde está um adaptador de verdade?** `src/sources/arena/` é o pequeno, sobre uma API pública: `arena.ts` (a `Source`), `blocks.ts` (transformar JSON em `Ref`s), `images.ts` (hosts e tamanhos) e os testes em `test/arena/`. `src/sources/pinterest/` é o grande, com login e endpoints que mudam.

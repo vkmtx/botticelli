@@ -4,7 +4,7 @@
 
 <p align="center"><em>Ex multis pulcherrima</em>: out of many, the most beautiful.</p>
 
-botticelli is a visual reference engine for AI agents, delivered as an MCP server. An agent searches Pinterest (Are.na is next), drops the noise (template shops, low-res thumbnails, reposts), sees the survivors on one numbered contact sheet, saves the picks with their origin and palette, and builds a moodboard.
+botticelli is a visual reference engine for AI agents, delivered as an MCP server. An agent searches Pinterest or opens an Are.na channel, drops the noise (template shops, low-res thumbnails, reposts), sees the survivors on one numbered contact sheet, saves the picks with their origin and palette, and builds a moodboard.
 
 ## v0.6.0 is out
 
@@ -18,7 +18,7 @@ claude mcp add -s project botticelli -- botticelli
 
 The full steps, Windows included, are in [Install](./install.md). The npm package is not published yet.
 
-> **Status:** the Pinterest adapter, the pipeline, the library and the MCP server (fifteen tools) work and are tested, and an optional Pinterest [login](./login.md) is built. The Hunter repairs a broken Pinterest endpoint by itself, and the `health` tool checks every Capability ([Resilience](./resilience.md#hunter-and-health)). Are.na (M6) and the npm package (M7) are next. See the [Roadmap](./roadmap.md).
+> **Status:** the Pinterest adapter, the pipeline, the library and the MCP server (fifteen tools) work and are tested, and an optional Pinterest [login](./login.md) is built. The Hunter repairs a broken Pinterest endpoint by itself, and the `health` tool checks every Capability ([Resilience](./resilience.md#hunter-and-health)). Are.na channels and blocks (M6) are built and ship with the next release; its search and the npm package (M7) come after. See the [Roadmap](./roadmap.md).
 
 <p align="center"><img src="assets/examples/sheet.jpg" width="760" alt="A contact sheet: search results as numbered thumbnails in one grid"></p>
 

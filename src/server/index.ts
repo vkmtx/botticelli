@@ -2,6 +2,7 @@
 // stdio entry. stdout carries the MCP protocol only: diagnostics go to stderr.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createDiskCache } from '../cache/disk.js';
+import { createArenaSource } from '../sources/arena/index.js';
 import { createPinterestSource } from '../sources/pinterest/index.js';
 import { createFfmpegFrames } from '../video/ffmpeg.js';
 import { runCli } from './cli.js';
@@ -16,7 +17,7 @@ function fail(err: unknown): never {
 
 // A subcommand (`botticelli login pinterest`, `botticelli logout pinterest`) runs before the config, so it works when the server cannot start.
 const code = await runCli(process.argv.slice(2), {
-  sources: [createPinterestSource()],
+  sources: [createPinterestSource(), createArenaSource()],
   out: (s) => process.stdout.write(`${s}\n`),
   err: (s) => process.stderr.write(`[botticelli] ${s}\n`),
 });
@@ -31,7 +32,7 @@ try {
 
 try {
   const server = createBotticelliServer({
-    sources: [createPinterestSource()],
+    sources: [createPinterestSource(), createArenaSource()],
     config: loaded.config,
     root: loaded.root,
     cache: createDiskCache(),

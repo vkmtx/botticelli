@@ -2,6 +2,7 @@ import type { Stats } from 'node:fs';
 import { lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { RefusedError } from '../core/errors.js';
+import { imageType } from '../core/image-type.js';
 import type { FetchedImage, Ref } from '../core/types.js';
 import { createExclusive, replaceFile, retryBusy } from './files.js';
 import { isLibraryFile, isSavedFile, isSavedName, type LibraryIndex, loadIndex, openIndex, readIndex, readSidecar, repairIndex, writeIndex } from './index-file.js';
@@ -459,16 +460,6 @@ async function onDisk(file: string): Promise<Stats | undefined> {
 export interface SavedImage {
   image: FetchedImage;
   sidecar: Sidecar;
-}
-
-/** The image type by its first bytes: neither a Sidecar nor a file name proves what a file is. */
-function imageType(bytes: Uint8Array): string | undefined {
-  const head = Buffer.from(bytes.buffer, bytes.byteOffset, Math.min(12, bytes.byteLength)).toString('latin1');
-  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
-  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
-  if (/^GIF8[79]a/.test(head)) return 'image/gif';
-  if (/^RIFF.{4}WEBP$/s.test(head)) return 'image/webp';
-  return undefined;
 }
 
 /**

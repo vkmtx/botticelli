@@ -1,10 +1,10 @@
-// The network layer of the Pinterest adapter: a default transport (undici, optional proxy)
+// The network layer every adapter shares: a default transport (undici, optional proxy)
 // plus the rules every request obeys: time limits, retries and capped body reads.
 // The environment variables it honours (BOTTICELLI_PROXY, BOTTICELLI_TIMEOUT_MS and the
 // standard proxy variables) are documented in docs/configuration.md.
 import { fetch as undiciFetch, ProxyAgent } from 'undici';
-import { NetworkError, RefusedError } from '../../core/errors.js';
-import type { Transport } from '../../core/types.js';
+import { NetworkError, RefusedError } from '../core/errors.js';
+import type { Transport } from '../core/types.js';
 
 /** Used when BOTTICELLI_TIMEOUT_MS is unset or not a wait a timer can hold. */
 export const DEFAULT_TIMEOUT_MS = 20_000;
@@ -51,12 +51,12 @@ function retryAfterMs(res: Response): number {
   return Number.isNaN(ms) ? 0 : Math.max(ms, 0);
 }
 
-/** ` (Pinterest asks to wait 10 minutes…)`, to end an error message with; empty when the answer names no wait. */
-export function waitText(res: Response): string {
+/** ` (<site> asks to wait 10 minutes…)`, to end an error message with; empty when the answer names no wait. */
+export function waitText(res: Response, site: string): string {
   const s = Math.ceil(retryAfterMs(res) / 1000);
   if (s === 0) return '';
   const wait = s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} minutes` : s <= 86_400 ? `${Math.ceil(s / 3600)} hours` : 'more than a day';
-  return ` (Pinterest asks to wait ${wait} before the next request)`;
+  return ` (${site} asks to wait ${wait} before the next request)`;
 }
 
 /** undici's fetch, routed through the proxy when one is configured. */

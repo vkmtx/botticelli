@@ -23,6 +23,8 @@ import type {
   VisualSearchOptions,
 } from '../../core/types.js';
 import { cropProblem } from '../../core/types.js';
+import { asUrl, clip, isObj, tidy } from '../parse.js';
+import { abortable, createHttp, defaultTransport, sleep, waitText } from '../transport.js';
 import type { LoginOptions, Source } from '../types.js';
 import {
   type BrowserCookie,
@@ -35,7 +37,7 @@ import {
   removeCookieFile,
   writeCookieFile,
 } from './cookie-file.js';
-import { CAPS, clip, extractRefs } from './extract.js';
+import { CAPS, extractRefs } from './extract.js';
 import { defaultLaunchBrowser, hunt, type HuntResult, type LaunchBrowser } from './hunter.js';
 import {
   defaultLaunchLoginBrowser,
@@ -47,7 +49,6 @@ import {
 } from './login-window.js';
 import { createRegistry, DEFAULT_ENDPOINTS, defaultRegistryFile, type Candidate, type EndpointTable } from './registry.js';
 import { answeredLoggedOut, createSession, type Session } from './session.js';
-import { abortable, createHttp, defaultTransport, sleep, waitText } from './transport.js';
 
 export interface PinterestOptions {
   /** The network seam. Defaults to undici's fetch through the configured proxy. */
@@ -148,8 +149,6 @@ const isMissingItem = (err: SourceError): boolean => err.status === 404 && /^\w+
 /** The source or the network failed: what the call read before it is still good. */
 const isFailedRead = (err: unknown): boolean => err instanceof SourceError || err instanceof NetworkError;
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const tidy = (v: unknown): string | undefined => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() || undefined : undefined);
 
 // ---------------------------------------------------------------------------------------
 // Inputs: cursors, pin references, short links, boards
@@ -181,17 +180,6 @@ function decodeCursor(raw: string): Cursor {
   if (r !== undefined && (typeof r !== 'string' || r === '')) throw refuse();
   if (bm !== undefined && (typeof bm !== 'string' || bm === '')) throw refuse();
   return { ...(r === undefined ? {} : { r }), ...(bm === undefined ? {} : { bm }), skip };
-}
-
-/** A URL, with or without scheme; null when the text does not look like one. */
-function asUrl(text: string): URL | null {
-  try {
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return new URL(text);
-    if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#]|$)/i.test(text)) return new URL(`https://${text}`);
-  } catch {
-    // fall through
-  }
-  return null;
 }
 
 type PinCapability = 'related' | 'get' | 'visualSearch';
@@ -646,7 +634,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       }
     }
     if (!res.ok || error) {
-      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res);
+      const reason = (tidy(error?.message) ?? `HTTP ${res.status}`) + waitText(res, 'Pinterest');
       throw new SourceError(SOURCE, `${candidate.resource}: ${reason}`, status);
     }
     if (body === undefined) {
@@ -1056,7 +1044,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       const res = await http.send(current.href, { redirect: 'manual', headers: navHeaders, signal }, 2);
       const location = res.headers.get('location');
       void res.body?.cancel().catch(() => {});
-      if (res.status === 429) throw new SourceError(SOURCE, `${start.href} answered HTTP ${res.status}${waitText(res)}`, res.status);
+      if (res.status === 429) throw new SourceError(SOURCE, `${start.href} answered HTTP ${res.status}${waitText(res, 'Pinterest')}`, res.status);
       if (res.status < 300 || res.status >= 400 || !location) throw dead();
 
       let next: URL;
@@ -1114,7 +1102,7 @@ export function createPinterestSource(opts: PinterestOptions = {}): PinterestSou
       );
       if (!res.ok) {
         void res.body?.cancel().catch(() => {});
-        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}${waitText(res)}`, res.status);
+        last = new SourceError(SOURCE, `${url} answered HTTP ${res.status}${waitText(res, 'Pinterest')}`, res.status);
         continue;
       }
       const type = mimeOf(res);

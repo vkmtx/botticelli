@@ -1,0 +1,37 @@
+{
+ "id": 275,
+ "type": "Channel",
+ "created_at": "2011-08-12T17:53:48Z",
+ "updated_at": "2026-12-04T21:15:45Z",
+ "slug": "arena-influences",
+ "title": "Arena Influences",
+ "description": {
+  "markdown": " *We are as gods and might as well get good at it.*  - Stewart Brand\n",
+  "html": "<p><em>We are as gods and might as well get good at it.</em>  - Stewart Brand</p>",
+  "plain": " We are as gods and might as well get good at it.  - Stewart Brand"
+ },
+ "state": "available",
+ "visibility": "closed",
+ "metadata": null,
+ "owner": {
+  "id": 289,
+  "type": "Group",
+  "name": "Are.na Team",
+  "slug": "are-na-team",
+  "avatar": null,
+  "initials": "AT"
+ },
+ "counts": {
+  "blocks": 126,
+  "channels": 2,
+  "contents": 128,
+  "collaborators": 9
+ },
+ "can": {
+  "add_to": false,
+  "update": false,
+  "destroy": false,
+  "manage_collaborators": false
+ },
+ "collaborators": []
+}
